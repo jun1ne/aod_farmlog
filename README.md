@@ -1,0 +1,55 @@
+# 팜로그
+
+실제 스마트팜 온실 데이터로 배우는 토마토 재배 체험 시뮬레이션 게임
+2026 AOD 공공데이터 활용 앱 개발 경진대회 4조 (박서우, 최준원)
+
+- 핵심 데이터: 경기도 파주시_스마트팜시설별환경센서데이터 (연동·단동 온실, 30분 간격 실측)
+- 기획서: `docs/팜로그기획서/`, 역할·일정: `docs/역할분담일정/`
+- 이전 주제(우리가족 건강백서) 코드는 `jun1ne/aod_family-health-book` 저장소에 보관되어 있습니다.
+
+## 실행
+
+```powershell
+npm install
+Copy-Item .env.example .env   # 처음 한 번만. 데이터 스크립트를 돌릴 때만 값 채우기
+npx expo start
+```
+
+휴대폰에 **Expo Go**를 설치하고 화면의 QR 코드를 찍으면 앱이 열립니다. (아이폰은 기본 카메라로 스캔)
+컴퓨터와 휴대폰이 같은 와이파이에 있어야 하며, 안 열리면 `npx expo start --tunnel`.
+
+패키지를 추가할 때는 `npm install` 대신 `npx expo install <패키지>`를 씁니다.
+
+### 환경변수 (`.env`)
+
+- 어떤 값이 필요한지는 `.env.example`에 적혀 있습니다. `.env`는 저장소에 올라가지 않으니 인증키는 팀원끼리 따로 전달합니다.
+- 인증키(KAMIS 등)는 앱에 넣지 않고 `data/`의 정제 스크립트에서만 씁니다. 앱은 정제된 JSON만 읽습니다.
+
+## 폴더 구조와 담당
+
+| 폴더 | 내용 | 담당 |
+|---|---|---|
+| `data/` | 원본 데이터와 정제 스크립트 (파주 센서 CSV, KAMIS 시세 등) | 박서우 |
+| `src/data/` | 앱이 읽는 정제된 주 단위 JSON. 지금은 가짜 데이터(`sample-weeks.ts`)만 있음 | 박서우 |
+| `src/engine/` | 게임 엔진: 판정 규칙, 행동 카드 효과, 결과 계산. 화면 없는 TypeScript 함수만 | 박서우 |
+| `src/screens/` | 시작·플레이·이벤트·결과 화면, 게임 진행 상태 관리(`game-store.tsx`) | 최준원 |
+| `src/app/` | 화면 연결(화면 이동). 각 파일은 `src/screens/`의 화면을 불러오기만 함 | 최준원 |
+| `src/components/`, `src/constants/` | 공통 부품·색상 | 최준원 (고칠 때 알리기) |
+| `docs/` | 기획서, 역할·일정 문서 | 함께 |
+
+## 데이터 형식 (엔진 ↔ 화면 약속)
+
+자세한 타입은 `src/engine/types.ts`. 모양을 바꾸면 서로 바로 알리고 이 절도 고칩니다.
+
+- 주 단위 데이터 `WeekData`: `{ week, startDate, temp[], humidity[], co2[], light[], event? }`
+  - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`
+  - `event`: 실제 기록에서 뽑은 위기 구간 `{ id, title, detail, choices[] }`
+- 엔진 함수: `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`
+  - 지금은 화면 확인용 임시 계산입니다. 판정 규칙(기획서 6.2)과 카드 효과(6.3)는 박서우가 채웁니다.
+- 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배) | 'forcing'(촉성), year }`
+
+## 화면 흐름
+
+`/` 시작(작물·온실·연도·작형) → `/play` 플레이(주마다 할 일 카드) → `/event` 위기 이벤트(해당 주만) → `/result` 수확 결과
+
+디자인 부품 미리보기는 `/design` 화면에 있습니다.

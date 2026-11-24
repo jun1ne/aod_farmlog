@@ -1,0 +1,4 @@
+# 한글·엑셀 문서는 바이너리로 취급 (줄바꿈 변환·텍스트 비교 안 함)
+*.hwpx binary
+*.hwp binary
+*.xlsx binary
