@@ -1,0 +1,188 @@
+import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
+
+import { FarmColors } from '@/constants/theme';
+import type { DexArt as DexArtKind } from '@/data/dex-cards';
+
+/**
+ * 도감 카드 그림 (간단한 SVG). 카드 앞면 위쪽과 상세 보기에 같이 씀
+ * color: 카드 색(진한 색), soft: 카드 바탕색
+ */
+export function DexArt({ kind, color, width = 120 }: { kind: DexArtKind; color: string; width?: number }) {
+  const height = width * 0.75;
+  return (
+    <Svg width={width} height={height} viewBox="0 0 120 90">
+      {ART[kind](color)}
+    </Svg>
+  );
+}
+
+const leaf = FarmColors.leaf;
+const stem = FarmColors.stem;
+const soil = FarmColors.soil;
+
+/** 작은 온실 틀 (환기·커튼 그림에 같이 씀) */
+function House({ color }: { color: string }) {
+  return (
+    <>
+      <Path d="M18 80 L18 42 L60 18 L102 42 L102 80 Z" fill="#FFFFFF" stroke={color} strokeWidth="3" strokeLinejoin="round" />
+      <Line x1="10" y1="80" x2="110" y2="80" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+    </>
+  );
+}
+
+function Seedling({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+  const s = scale;
+  return (
+    <>
+      <Line x1={x} y1={y} x2={x} y2={y - 22 * s} stroke={stem} strokeWidth={3 * s} strokeLinecap="round" />
+      <Ellipse cx={x - 8 * s} cy={y - 18 * s} rx={8 * s} ry={4 * s} fill={leaf} transform={`rotate(-25 ${x - 8 * s} ${y - 18 * s})`} />
+      <Ellipse cx={x + 8 * s} cy={y - 24 * s} rx={8 * s} ry={4 * s} fill={leaf} transform={`rotate(25 ${x + 8 * s} ${y - 24 * s})`} />
+    </>
+  );
+}
+
+const ART: Record<DexArtKind, (c: string) => React.ReactNode> = {
+  // 저온 생육 정지: 축 처진 모종 + 눈송이 + 낮은 온도계
+  coldStop: (c) => (
+    <>
+      <Line x1="20" y1="80" x2="100" y2="80" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="50" y1="80" x2="50" y2="58" stroke={stem} strokeWidth="3" strokeLinecap="round" />
+      <Ellipse cx="42" cy="62" rx="8" ry="3.5" fill={leaf} transform="rotate(35 42 62)" />
+      <Ellipse cx="58" cy="62" rx="8" ry="3.5" fill={leaf} transform="rotate(-35 58 62)" />
+      {[0, 60, 120].map((deg) => {
+        const a = (deg * Math.PI) / 180;
+        return (
+          <Line key={deg} x1={30 - Math.cos(a) * 10} y1={24 - Math.sin(a) * 10} x2={30 + Math.cos(a) * 10} y2={24 + Math.sin(a) * 10} stroke={c} strokeWidth="3" strokeLinecap="round" />
+        );
+      })}
+      <Rect x="86" y="18" width="10" height="48" rx="5" fill="#FFFFFF" stroke={c} strokeWidth="3" />
+      <Circle cx="91" cy="70" r="8" fill={c} />
+      <Rect x="89" y="52" width="4" height="14" fill={c} />
+    </>
+  ),
+  // 고온 착과 불량: 강한 해 + 떨어지는 꽃
+  heatFlower: (c) => (
+    <>
+      <Circle cx="34" cy="30" r="12" fill={c} />
+      {Array.from({ length: 8 }, (_, i) => {
+        const a = (i * Math.PI) / 4;
+        return <Line key={i} x1={34 + Math.cos(a) * 17} y1={30 + Math.sin(a) * 17} x2={34 + Math.cos(a) * 23} y2={30 + Math.sin(a) * 23} stroke={c} strokeWidth="3" strokeLinecap="round" />;
+      })}
+      <Path d="M84 14 Q80 30 86 44" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Circle cx="86" cy="48" r="5" fill={FarmColors.tomatoOrange} />
+      {[0, 72, 144, 216, 288].map((deg) => {
+        const a = (deg * Math.PI) / 180;
+        return <Circle key={deg} cx={78 + Math.cos(a) * 5} cy={72 + Math.sin(a) * 5} r="3.5" fill="#F2C94C" />;
+      })}
+      <Path d="M86 54 Q82 62 80 64" stroke="#C9B98A" strokeWidth="2" strokeDasharray="3 3" fill="none" />
+      <Line x1="20" y1="82" x2="100" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  // 잿빛곰팡이병: 잎에 잿빛 반점
+  mold: (c) => (
+    <>
+      <Path d="M20 70 C30 20 80 10 102 18 C96 50 70 80 20 70 Z" fill={leaf} />
+      <Path d="M22 68 C45 50 70 32 100 20" stroke={stem} strokeWidth="2.5" fill="none" />
+      <Circle cx="52" cy="46" r="8" fill="#9A9A92" />
+      <Circle cx="70" cy="34" r="6" fill="#B3B3AA" />
+      <Circle cx="44" cy="60" r="5" fill="#B3B3AA" />
+      <Circle cx="78" cy="50" r="4" fill="#9A9A92" />
+      {[
+        [96, 62],
+        [104, 72],
+        [88, 76],
+      ].map(([x, y]) => (
+        <Circle key={`${x}-${y}`} cx={x} cy={y} r="2.5" fill={c} />
+      ))}
+    </>
+  ),
+  // 여름 환기의 한계: 창 열린 온실 + 해 + 더운 바람
+  vent: (c) => (
+    <>
+      <House color={FarmColors.frame} />
+      <Path d="M60 18 L78 28 L72 8 Z" fill={FarmColors.glass} stroke={FarmColors.frame} strokeWidth="2.5" strokeLinejoin="round" />
+      <Circle cx="100" cy="14" r="8" fill={c} />
+      <Path d="M30 60 q6 -6 12 0 t12 0" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Path d="M56 70 q6 -6 12 0 t12 0" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Seedling x={88} y={80} scale={0.7} />
+    </>
+  ),
+  // 포그 냉방: 위 배관에서 고운 물방울
+  fog: (c) => (
+    <>
+      <Line x1="12" y1="14" x2="108" y2="14" stroke={FarmColors.frame} strokeWidth="4" strokeLinecap="round" />
+      {[28, 60, 92].map((x) => (
+        <Rect key={x} x={x - 3} y="14" width="6" height="7" fill={FarmColors.frame} />
+      ))}
+      {[28, 60, 92].flatMap((x) =>
+        [
+          [-8, 32],
+          [0, 30],
+          [8, 32],
+          [-4, 42],
+          [4, 42],
+          [-10, 48],
+          [10, 48],
+          [0, 52],
+        ].map(([dx, y]) => <Circle key={`${x}-${dx}-${y}`} cx={x + dx} cy={y} r="2.2" fill={c} opacity={0.75} />),
+      )}
+      <Seedling x={44} y={82} scale={0.8} />
+      <Seedling x={78} y={82} scale={0.8} />
+      <Line x1="12" y1="82" x2="108" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  // 보온 커튼: 밤(달) + 온실 안 커튼
+  curtain: (c) => (
+    <>
+      <House color={FarmColors.frame} />
+      <Path d="M24 44 Q34 52 30 78 L24 78 Z" fill={c} opacity={0.85} />
+      <Path d="M96 44 Q86 52 90 78 L96 78 Z" fill={c} opacity={0.85} />
+      <Path d="M24 44 L60 24 L96 44" stroke={c} strokeWidth="4" fill="none" strokeLinejoin="round" />
+      <Path d="M100 8 A8 8 0 1 0 110 20 A6 6 0 1 1 100 8 Z" fill="#F2C94C" />
+      <Seedling x={60} y={80} scale={0.8} />
+    </>
+  ),
+  // 고습과 환기 타이밍: 구름 뒤로 해 + 열린 창
+  ventTiming: (c) => (
+    <>
+      <Circle cx="40" cy="24" r="11" fill="#F2C94C" />
+      <Path d="M24 40 a10 10 0 0 1 14 -12 a13 13 0 0 1 24 4 a9 9 0 0 1 2 18 h-38 a8 8 0 0 1 -2 -10 z" fill="#FFFFFF" stroke={c} strokeWidth="2.5" />
+      <Rect x="70" y="30" width="34" height="44" rx="3" fill="#FFFFFF" stroke={FarmColors.frame} strokeWidth="3" />
+      <Path d="M70 30 L58 22 L58 66 L70 74 Z" fill={FarmColors.glass} stroke={FarmColors.frame} strokeWidth="2.5" strokeLinejoin="round" />
+      <Path d="M76 46 h20 M76 56 h14" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="12" y1="82" x2="108" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  // 적엽과 통풍: 아랫잎이 정리된 포기 + 바람
+  leafThin: (c) => (
+    <>
+      <Line x1="50" y1="82" x2="50" y2="12" stroke={stem} strokeWidth="3.5" strokeLinecap="round" />
+      <Ellipse cx="38" cy="22" rx="12" ry="5" fill={leaf} transform="rotate(-20 38 22)" />
+      <Ellipse cx="62" cy="30" rx="12" ry="5" fill={leaf} transform="rotate(20 62 30)" />
+      <Ellipse cx="38" cy="40" rx="12" ry="5" fill={leaf} transform="rotate(-20 38 40)" />
+      <Circle cx="58" cy="44" r="5" fill={FarmColors.tomatoRed} />
+      <Line x1="50" y1="58" x2="42" y2="62" stroke={stem} strokeWidth="2.5" strokeLinecap="round" />
+      <Line x1="50" y1="66" x2="58" y2="70" stroke={stem} strokeWidth="2.5" strokeLinecap="round" />
+      <Ellipse cx="96" cy="78" rx="10" ry="4" fill="#C9B98A" transform="rotate(10 96 78)" />
+      <Path d="M68 56 h30 M72 64 h22 M66 48 h20" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="12" y1="84" x2="108" y2="84" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  // 난방과 연료비: 불꽃 + 동전
+  heater: (c) => (
+    <>
+      <Rect x="18" y="40" width="44" height="40" rx="6" fill="#FFFFFF" stroke={FarmColors.frame} strokeWidth="3" />
+      <Path d="M40 70 C28 62 32 52 38 44 C38 52 44 52 44 46 C52 54 52 64 40 70 Z" fill={FarmColors.tomatoRed} />
+      <Path d="M40 70 C35 66 36 60 40 56 C42 62 46 62 40 70 Z" fill="#F2C94C" />
+      {[
+        [86, 74],
+        [86, 64],
+        [86, 54],
+      ].map(([x, y]) => (
+        <Ellipse key={y} cx={x} cy={y} rx="16" ry="6" fill="#F2C94C" stroke={c} strokeWidth="2.5" />
+      ))}
+      <Path d="M80 30 l6 -12 l6 12" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Line x1="86" y1="18" x2="86" y2="40" stroke={c} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+};
