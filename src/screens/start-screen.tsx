@@ -77,7 +77,7 @@ export default function StartScreen() {
           무엇을 키울까요?
         </AppText>
         <View style={sharedStyles.row}>
-          <SelectCard title="토마토" sub="입문 · 20주" selected />
+          <SelectCard title="토마토" sub="20주" selected />
           <SelectCard title="딸기" sub="잠금" locked />
           <SelectCard title="파프리카" sub="잠금" locked />
         </View>
