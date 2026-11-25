@@ -5,5 +5,6 @@
 export { getAdvice, growthStage } from './advice';
 export { adjustTemps, applyWeek, createInitialState, hoursWhere } from './apply-week';
 export { ACTION_CARDS, CARD_ORDER, LABOR_PER_WEEK, START_BUDGET } from './cards';
+export { EVENT_CHOICES, getChoices } from './event-choices';
 export { summarize } from './summary';
 export type * from './types';

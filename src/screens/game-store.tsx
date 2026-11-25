@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SAMPLE_WEEKS } from '@/data/sample-weeks';
+import { loadWeeks } from '@/data';
 import {
   applyWeek,
   createInitialState,
+  getChoices,
   LABOR_PER_WEEK,
   summarize,
   type CardId,
@@ -73,11 +74,6 @@ async function load<T>(key: string): Promise<T | undefined> {
   }
 }
 
-/** settings(온실·작형·연도)에 맞는 주 단위 데이터. TODO: 실제 JSON이 오면 조합별로 고르기 */
-function weeksFor(_settings: GameSettings): WeekData[] {
-  return SAMPLE_WEEKS;
-}
-
 const DEFAULT_SETTINGS: GameSettings = { greenhouse: 'multi', season: 'spring', year: 2024 };
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -92,7 +88,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   /** 저장된 판을 불러오기 전에 새 판을 시작했으면 불러온 판으로 덮어쓰지 않게 */
   const startedRef = useRef(false);
 
-  const weeks = weeksFor(settings);
+  const weeks = loadWeeks(settings);
   const currentWeek = weeks[state.week - 1];
 
   // 앱을 켤 때 기기에 저장된 도감·기록·하던 판 불러오기
@@ -105,10 +101,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     load<SavedGame>(KEY.save).then((saved) => {
       if (!saved?.settings || !saved.state || startedRef.current) return;
-      const savedWeek = weeksFor(saved.settings)[saved.state.week - 1];
+      const savedEvent = loadWeeks(saved.settings)[saved.state.week - 1]?.event;
       setSettings(saved.settings);
       setState(saved.state);
-      setEventChoice(savedWeek?.event?.choices.find((c) => c.id === saved.eventChoiceId));
+      setEventChoice(savedEvent && getChoices(savedEvent).find((c) => c.id === saved.eventChoiceId));
     });
   }, []);
 

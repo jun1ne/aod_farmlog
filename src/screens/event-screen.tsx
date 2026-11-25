@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
-import { LABOR_PER_WEEK, type EventKind } from '@/engine';
+import { getChoices, LABOR_PER_WEEK, type EventKind } from '@/engine';
 
 import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
@@ -57,7 +57,8 @@ export default function EventScreen() {
   }
 
   const look = KIND_STYLE[event.kind];
-  const choice = event.choices.find((c) => c.id === choiceId);
+  const choices = getChoices(event);
+  const choice = choices.find((c) => c.id === choiceId);
   // 그래프는 위기가 몰린 앞쪽 3일만 보여 줌
   const series = currentWeek[look.series].slice(0, 48 * 3);
 
@@ -108,7 +109,7 @@ export default function EventScreen() {
       </View>
 
       <View style={{ gap: Spacing.md }}>
-        {event.choices.map((c) => {
+        {choices.map((c) => {
           const on = c.id === choiceId;
           const tooMuch = c.labor > LABOR_PER_WEEK;
           return (

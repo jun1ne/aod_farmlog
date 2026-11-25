@@ -16,21 +16,21 @@
   함수                                          돌려주는 것        파일              상태
   -------------------------------------------   ----------------   ---------------   ---------------
   createInitialState()                          GameState          apply-week.ts     [현재 코드]
-  getChoices(event)                             EventChoice[]      (새 파일 예정)     [확정·반영 전]
+  getChoices(event)                             EventChoice[]      event-choices.ts  [11/25 반영·임시]
   adjustTemps(temps, cards, choice?)            (number|null)[]    apply-week.ts     [현재 코드·임시]
   applyWeek(state, weekData, cards, choice?)    GameState          apply-week.ts     [현재 코드·임시]
   summarize(state)                              GameSummary        summary.ts        [현재 코드·임시]
   getAdvice(week)                               string             advice.ts         [현재 코드·임시]
   growthStage(week)                             string             advice.ts         [현재 코드·임시]
   hoursWhere(values, test)                      number             apply-week.ts     [현재 코드] 보조
-  loadWeeks(settings)                           WeekData[]         src/data/ (예정)   [확정·반영 전]
+  loadWeeks(settings)                           WeekData[]         src/data/index.ts [11/25 반영]
 
   상수 (cards.ts)
   ACTION_CARDS      할 일 카드 6장 정보
   CARD_ORDER        화면에 카드를 보여 줄 순서
   LABOR_PER_WEEK    한 주 노동력 칸 수 = 3
   START_BUDGET      시작 예산 = 1,500,000원 (게임 설정값)
-  EVENT_CHOICES     위기 종류별 선택지 표   [확정·반영 전]
+  EVENT_CHOICES     위기 종류별 선택지 표 (event-choices.ts)   [11/25 반영·임시]
 
 
 ==================================================
@@ -51,7 +51,7 @@
 
 
 ==================================================
-2. getChoices(event)  [확정·반영 전]
+2. getChoices(event)  [11/25 반영]
 ==================================================
 
   하는 일: 그 주 위기(event)에 맞는 선택지 목록을 엔진의 표에서 가져온다.
@@ -71,7 +71,16 @@
     }
 
   EventChoice 필드는 03_타입_게임상태.txt 참고.
-  쓰는 곳: event-screen.tsx (선택지 카드 보여 주기, 고른 선택지 찾기)
+  지금 표 [임시]
+    heat   환기만 최대로 / 환기 + 차광막 / 포그 설치
+    cold   그냥 버틴다 / 보온 커튼 치기 / 난방 더 하기
+    humid  지켜본다 / 맑은 시간에 환기 / 아랫잎 따기 + 환기
+    dark   그냥 기다린다 / 비닐 닦고 커튼 걷기 / 보광등 켜기   ← 새로 쓴 초안, 도감 카드가 없어 dex 없음
+    heat·cold·humid는 원래 가짜 데이터에 있던 선택지를 그대로 옮긴 것.
+    dex 이름은 src/data/dex-cards.ts 의 카드 name과 같아야 도감에 기록된다.
+
+  쓰는 곳: event-screen.tsx (선택지 카드 보여 주기, 고른 선택지 찾기),
+           game-store.tsx (하던 판을 불러올 때 저장된 선택지 id로 선택지 되찾기)
   왜 따로 두나: 00_개요_결정사항.txt 안건 1 참고. 밸런스 값을 한 곳에서 고치기 위함.
 
 
@@ -200,15 +209,19 @@
 
 
 ==================================================
-8. loadWeeks(settings)  [확정·반영 전]
+8. loadWeeks(settings)  [11/25 반영]
 ==================================================
 
   하는 일: 시작 화면에서 고른 조합에 맞는 주 데이터 JSON을 불러온다.
   입력: settings: GameSettings  { greenhouse, season, year }
   출력: WeekData[]  (그 조합의 약 20주)
   위치: src/data/ (박서우)
-  동작: src/data/{greenhouse}_{year}_{season}.json 을 돌려준다.
+  동작: src/data/index.ts 의 WEEKS 표에서 "{greenhouse}_{year}_{season}" 이름으로 찾아 돌려준다.
         React Native는 파일 이름을 실행 중에 조립해서 불러올 수 없으므로,
-        모든 JSON을 미리 import 해 두고 조합 → 데이터 표에서 찾는 방식으로 만든다.
+        JSON을 만들 때마다 WEEKS 표에 import 한 줄을 더한다.
+          import multi_2024_spring from './multi_2024_spring.json';
+          const WEEKS = { multi_2024_spring: multi_2024_spring as WeekData[] };
+        표에 없는 조합이면 지금은 가짜 데이터 SAMPLE_WEEKS를 돌려준다 (진짜 JSON이 생기기 전까지 임시).
+  같이 있는 함수: weeksKey(settings) → "multi_2024_spring" 같은 조합 이름
   같이 있으면 좋은 것: 있는 조합 목록 (시작 화면이 만들 수 있는 조합만 보여 주도록)
-  쓰는 곳: game-store.tsx 48번째 줄 (지금은 SAMPLE_WEEKS 고정)
+  쓰는 곳: game-store.tsx (지금 판의 주 데이터, 하던 판 불러오기)

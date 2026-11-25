@@ -9,7 +9,7 @@
 
 ※ 표시
   [현재 코드]  지금 저장소 코드에 이미 있는 것
-  [확정·반영 전]  킥오프에서 정했지만 아직 코드에 반영하지 않은 것
+  [11/25 반영]  킥오프에서 정하고 같은 날 코드에 반영한 것
   [임시]  모양은 정해졌지만 안의 계산·숫자는 화면 확인용 임시 값 (박서우가 채움)
 
 
@@ -44,12 +44,12 @@
 ==================================================
 
   1) 시작 화면에서 온실·연도·작형 선택 → GameSettings
-  2) loadWeeks(settings)로 그 조합의 주 데이터 약 20주를 불러옴      [확정·반영 전]
-     (지금은 game-store.tsx에서 늘 가짜 데이터 SAMPLE_WEEKS를 씀)
+  2) loadWeeks(settings)로 그 조합의 주 데이터 약 20주를 불러옴      [11/25 반영]
+     (진짜 JSON이 아직 없어서 지금은 어떤 조합이든 가짜 데이터 SAMPLE_WEEKS를 돌려줌)
   3) createInitialState()로 새 판 상태를 만듦
   4) 매주 반복
      a. 그 주 데이터에 event가 있으면 이벤트 화면을 띄움
-        - getChoices(event)로 선택지를 가져와 보여 줌             [확정·반영 전]
+        - getChoices(event)로 선택지를 가져와 보여 줌             [11/25 반영]
         - 고른 선택지는 노동력(labor)을 먼저 씀
      b. 플레이 화면에서 남은 노동력(3칸 − 위기 대응 칸)으로 할 일 카드 고르기
         - 그래프의 "내 선택" 선은 adjustTemps()로 그림
@@ -85,12 +85,12 @@
         따로 계산하면 효과가 겹치거나 두 번 들어가기 쉽다.
   화면에 주는 함수 (자세한 설명은 02_엔진_함수.txt)
     createInitialState()                          새 판 시작 상태
-    getChoices(event)                             위기 선택지 가져오기        [확정·반영 전]
+    getChoices(event)                             위기 선택지 가져오기        [11/25 반영]
     adjustTemps(temps, cards, choice?)            그래프 "내 선택" 선
     applyWeek(state, weekData, cards, choice?)    한 주 진행
     summarize(state)                              결과 화면 계산 (노션 안의 getResult)
     getAdvice(week), growthStage(week)            멘토 조언, 생육 단계 이름
-    loadWeeks(settings)                           조합에 맞는 JSON 불러오기 (src/data/, 박서우) [확정·반영 전]
+    loadWeeks(settings)                           조합에 맞는 JSON 불러오기 (src/data/, 박서우) [11/25 반영]
 
 
 ==================================================

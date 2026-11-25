@@ -31,7 +31,7 @@ npx expo start
 | 폴더 | 내용 | 담당 |
 |---|---|---|
 | `data/` | 원본 데이터와 정제 스크립트 (파주 센서 CSV, KAMIS 시세 등) | 박서우 |
-| `src/data/` | 앱이 읽는 정제된 주 단위 JSON. 지금은 가짜 데이터(`sample-weeks.ts`)만 있음 | 박서우 |
+| `src/data/` | 앱이 읽는 정제된 주 단위 JSON과 불러오기(`index.ts`). 지금은 가짜 데이터(`sample-weeks.ts`)만 있음 | 박서우 |
 | `src/engine/` | 게임 엔진: 판정 규칙, 행동 카드 효과, 결과 계산. 화면 없는 TypeScript 함수만 | 박서우 |
 | `src/screens/` | 시작·플레이·이벤트·결과 화면, 게임 진행 상태 관리(`game-store.tsx`) | 최준원 |
 | `src/app/` | 화면 연결(화면 이동). 각 파일은 `src/screens/`의 화면을 불러오기만 함 | 최준원 |
@@ -44,10 +44,15 @@ npx expo start
 
 - 주 단위 데이터 `WeekData`: `{ week, startDate, temp[], humidity[], co2[], light[], event? }`
   - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`. 광량은 lux
-  - `event`: 실제 기록에서 뽑은 위기 구간 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail, choices[] }`
-  - 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), result, dex? }`
+  - `event`: 실제 기록에서 뽑은 위기 구간. 실제로 일어난 일만 담음 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail }`. 여러 주에 걸친 위기는 걸친 주마다 같은 `id`
+  - 파일은 온실 × 연도 × 작형 조합마다 하나: `src/data/{온실}_{연도}_{작형}.json` (예: `multi_2024_spring.json`). 아직 없어서 가짜 데이터(`sample-weeks.ts`)를 씀
+- 위기 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), result, dex? }`
+  - 주 데이터에 넣지 않고 엔진의 `EVENT_CHOICES` 표(`src/engine/event-choices.ts`)에 위기 종류별로 한 번만 씀
+- 데이터 불러오기: `loadWeeks(settings) → WeekData[]` (`src/data/index.ts`)
 - 엔진 함수 (지금은 모두 화면 확인용 임시 계산, 박서우가 기획서 6.2·6.3·7장 기준으로 채움)
-  - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`
+  - `createInitialState() → GameState`: 새 판 시작 상태
+  - `getChoices(event) → EventChoice[]`: 그 주 위기의 선택지
+  - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`: 위기 대응도 여기서 카드와 함께 계산
   - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식

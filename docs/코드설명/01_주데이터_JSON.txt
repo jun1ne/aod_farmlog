@@ -6,7 +6,7 @@
 
 
 ==================================================
-1. 파일 나누는 방법과 이름  [확정·반영 전]
+1. 파일 나누는 방법과 이름  [11/25 결정, 진짜 JSON은 아직 없음]
 ==================================================
 
   온실 × 연도 × 작형 조합마다 JSON 파일 하나.
@@ -29,8 +29,10 @@
   - 파일 크기: 한 파일 대략 100~200KB 예상. 12개여도 앱에 넣기에 충분히 작다.
 
   지금 상태 [현재 코드]
-  - 진짜 JSON은 아직 없고, src/data/sample-weeks.ts 의 가짜 데이터 SAMPLE_WEEKS(20주)를
-    game-store.tsx 48번째 줄에서 늘 같은 것으로 쓴다. 진짜 JSON이 나오면 loadWeeks(settings)로 바꾼다.
+  - game-store.tsx는 loadWeeks(settings) (src/data/index.ts)로 주 데이터를 받는다.
+  - 진짜 JSON은 아직 없어서, loadWeeks는 어떤 조합이든 가짜 데이터 SAMPLE_WEEKS(src/data/sample-weeks.ts, 20주)를 돌려준다.
+  - JSON을 하나 만들 때마다 src/data/index.ts 의 WEEKS 표에 import 한 줄을 더하면 그 조합부터 진짜 데이터로 바뀐다.
+    (React Native는 실행 중에 파일 이름을 조립해서 불러올 수 없어서 미리 import 해 둬야 함)
 
 
 ==================================================
@@ -73,7 +75,7 @@
 
 
 ==================================================
-4. WeekEvent — 그 주에 실제로 일어난 위기  [확정·반영 전]
+4. WeekEvent — 그 주에 실제로 일어난 위기  [11/25 반영]
 ==================================================
 
   킥오프 결정: 주 데이터에는 "실제로 일어난 사실"만 넣는다.
@@ -114,8 +116,6 @@
   - 첫 주에만 이벤트 화면을 띄울지 매주 띄울지는 나중에 게임 규칙으로 정한다.
 
   지금 상태 [현재 코드]
-  - types.ts의 WeekEvent에는 아직 choices: EventChoice[] 가 들어 있고,
-    가짜 데이터(sample-weeks.ts)의 이벤트 3개(cold-spring, heat-summer, 장마 고습)가 선택지를 직접 품고 있다.
-  - 화면 event-screen.tsx 60번째·111번째 줄이 event.choices 를 직접 읽는다.
-  - 반영할 때: WeekEvent에서 choices를 빼고, 화면은 getChoices(event)를 쓰도록 바꾼다
-    (types.ts는 박서우, event-screen.tsx는 최준원 — 같이 바꿀 것).
+  - types.ts의 WeekEvent에서 choices를 뺐다. 가짜 데이터의 이벤트 3개(cold-spring, heat-summer, humid-monsoon)도
+    사실만 남기고, 선택지는 src/engine/event-choices.ts 의 EVENT_CHOICES 표로 옮겼다.
+  - 이벤트 화면(event-screen.tsx)과 하던 판 불러오기(game-store.tsx)는 getChoices(event)로 선택지를 가져온다.

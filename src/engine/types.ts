@@ -22,8 +22,12 @@ export type GameSettings = {
 /** 위기 종류 (화면 아이콘·색과 원인 분석에 사용) */
 export type EventKind = 'heat' | 'cold' | 'humid' | 'dark';
 
-/** 실제 데이터에서 뽑은 위기 구간 */
+/**
+ * 실제 데이터에서 뽑은 위기 구간 — 실제로 일어난 일만 담음.
+ * 고를 수 있는 대응(선택지)은 엔진의 EVENT_CHOICES 표에서 getChoices(event)로 가져옴.
+ */
 export type WeekEvent = {
+  /** 위기 구간 이름. 여러 주에 걸친 위기는 걸친 주마다 같은 id (예: "heat-2024-08") */
   id: string;
   kind: EventKind;
   /** 예: "폭염 사흘 연속" */
@@ -32,9 +36,9 @@ export type WeekEvent = {
   source: string;
   /** 상황 설명 (예: "실제 이 온실은 사흘 내내 한낮에 위험선 가까이 올라갔어요.") */
   detail: string;
-  choices: EventChoice[];
 };
 
+/** 위기 선택지 하나 (엔진의 EVENT_CHOICES 표에 위기 종류별로 있음) */
 export type EventChoice = {
   id: string;
   label: string;
