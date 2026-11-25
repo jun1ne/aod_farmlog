@@ -66,9 +66,11 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: Colors.background },
           }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="play" options={{ title: '온실 관리' }} />
-          <Stack.Screen name="event" options={{ title: '위기 상황', presentation: 'modal' }} />
-          <Stack.Screen name="result" options={{ title: '수확 결과', headerBackVisible: false }} />
+          <Stack.Screen name="play" options={{ headerShown: false }} />
+          <Stack.Screen name="event" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="result" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="dex" options={{ title: '농사 도감' }} />
+          <Stack.Screen name="records" options={{ title: '내 기록' }} />
           <Stack.Screen name="design" options={{ title: '디자인 부품' }} />
         </Stack>
       </ThemeProvider>

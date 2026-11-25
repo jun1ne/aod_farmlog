@@ -1,55 +1,227 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText, Button, Card, Divider, Screen } from '@/components/ui';
-import { START_BUDGET } from '@/engine';
+import { AppText } from '@/components/ui';
+import { Colors, FarmColors, Spacing } from '@/constants/theme';
+import { summarize } from '@/engine';
 
 import { useGame } from './game-store';
+import { GameLayout } from './parts/game-layout';
+import { GameButton } from './parts/widgets';
 
-/** ④ 결과 화면: 등급·수확량·예상 매출·주차별 원인 분석·교육 연결 */
+const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
+const CAUSE_COLOR = {
+  heat: FarmColors.causeHeat,
+  cold: FarmColors.causeCold,
+  humid: FarmColors.causeHumid,
+  dark: FarmColors.light,
+  water: FarmColors.causeWater,
+} as const;
+
+/** ④ 결과 화면: 등급·수확률·주차별 원인 분석·얻은 지식·교육 연결 */
 export default function ResultScreen() {
   const router = useRouter();
   const { state, settings, start } = useGame();
+  const [tab, setTab] = useState<'cause' | 'lesson'>('cause');
+  const summary = summarize(state);
 
-  // TODO(박서우): 등급·수확량·KAMIS 시세 매출 계산(기획서 7장)을 엔진 함수로
-  const spent = START_BUDGET - state.budget;
-  const hardWeeks = state.log.filter((l) => l.hotHours > 10 || l.coldHours > 10);
+  const hero = (
+    <View style={styles.hero}>
+      <AppText style={{ color: '#D9E8CF' }}>
+        토마토 · {GREENHOUSE_LABEL[settings.greenhouse]} · {settings.year}년 실제 날씨
+      </AppText>
+      <View style={styles.heroRow}>
+        <View style={{ flex: 1, gap: Spacing.xs }}>
+          <AppText weight="bold" style={styles.done}>
+            수확 완료!
+          </AppText>
+          <AppText style={{ color: Colors.onPrimary, fontSize: 17 }}>
+            목표의 <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 17 }}>{summary.harvestPct}%</AppText> 수확 · 상품 비율 {summary.qualityPct}%
+          </AppText>
+        </View>
+        <View style={styles.grade}>
+          <AppText weight="bold" style={styles.gradeText}>
+            {summary.grade}
+          </AppText>
+          <AppText weight="bold" style={{ color: FarmColors.gradeText, fontSize: 12 }}>
+            등급
+          </AppText>
+        </View>
+      </View>
+      <View style={styles.tiles}>
+        <Tile label="남은 예산" value={`${Math.round(summary.budgetLeft / 10_000)}만원`} />
+        <Tile label="위기 대응" value={`${summary.crisisHandled} / ${summary.crisisTotal}`} />
+        <Tile label="새 도감" value={`${summary.lessons.length}장`} />
+      </View>
+    </View>
+  );
 
   return (
-    <Screen withTabs={false} eyebrow="수확 결과" title="이번 작기 결과">
-      <Card raised>
-        <AppText variant="display">등급 계산 전</AppText>
-        <AppText variant="body">
-          성장 점수 {Math.round(state.growth)} · 착과율 {Math.round(state.fruitSet * 100)}% · 활력{' '}
-          {Math.round(state.vitality)}
-        </AppText>
-        <AppText variant="body">사용한 예산 {spent.toLocaleString()}원</AppText>
-      </Card>
+    <GameLayout
+      hero={hero}
+      footer={
+        <View style={styles.buttons}>
+          <View style={{ flex: 1 }}>
+            <GameButton
+              label="같은 해로 재도전"
+              outline
+              onPress={() => {
+                start(settings);
+                router.replace('/play');
+              }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <GameButton label="다른 해 도전" onPress={() => router.dismissTo('/')} />
+          </View>
+        </View>
+      }>
+      <View style={styles.tabs}>
+        <TabButton label="원인 분석" on={tab === 'cause'} onPress={() => setTab('cause')} />
+        <TabButton label="얻은 지식" on={tab === 'lesson'} onPress={() => setTab('lesson')} />
+      </View>
 
-      <Card>
-        <AppText variant="section">힘들었던 주</AppText>
-        {hardWeeks.length === 0 ? <AppText variant="caption">무난하게 넘겼어요</AppText> : null}
-        {hardWeeks.map((l) => (
-          <AppText key={l.week} variant="body">
-            {l.week}주차: {l.note} (30°C 넘은 시간 {l.hotHours}시간, 10°C 아래 {l.coldHours}시간)
+      {tab === 'cause' ? (
+        <View style={{ gap: Spacing.md }}>
+          <AppText variant="body" style={{ color: Colors.textMuted }}>
+            수확이 줄어든 이유를 주차별로 봤어요
           </AppText>
-        ))}
-      </Card>
+          {summary.losses.length === 0 ? (
+            <AppText variant="body">큰 손해 없이 한 작기를 넘겼어요!</AppText>
+          ) : (
+            summary.losses.map((l, i) => (
+              <View key={`${l.week}-${i}`} style={styles.cause}>
+                <View style={[styles.weekBadge, { backgroundColor: CAUSE_COLOR[l.kind] }]}>
+                  <AppText weight="bold" style={{ color: Colors.onPrimary }}>
+                    {l.week}주
+                  </AppText>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <View style={styles.causeHead}>
+                    <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
+                      {l.title}
+                    </AppText>
+                    <AppText weight="bold" style={{ fontSize: 16, color: Colors.dangerDark }}>
+                      −{l.lossPct}%
+                    </AppText>
+                  </View>
+                  <AppText variant="body">{l.detail}</AppText>
+                </View>
+              </View>
+            ))
+          )}
+          <AppText variant="caption">
+            사용한 예산 {summary.budgetUsed.toLocaleString()}원 · 예상 매출(KAMIS 시세 기준)은 연결 예정
+          </AppText>
+        </View>
+      ) : (
+        <View style={{ gap: Spacing.md }}>
+          {summary.lessons.length === 0 ? (
+            <AppText variant="body">이번 판에는 새로 얻은 지식이 없어요.</AppText>
+          ) : (
+            summary.lessons.map((lesson) => (
+              <View key={lesson} style={styles.lesson}>
+                <AppText weight="bold" style={{ fontSize: 16, color: Colors.text }}>
+                  📖 {lesson}
+                </AppText>
+              </View>
+            ))
+          )}
+        </View>
+      )}
 
-      <Card>
-        <AppText variant="section">실제로 배워 보기</AppText>
-        {/* TODO(최준원): 농업기술센터 교육·농촌체험농장 연결 카드 (군산시 데이터 예시) */}
-        <AppText variant="caption">교육·체험 연결 카드 자리</AppText>
-      </Card>
-
-      <Divider />
-      <Button
-        label="같은 조건으로 다시 하기"
-        onPress={() => {
-          start(settings);
-          router.replace('/play');
-        }}
-      />
-      <Button label="처음으로" variant="outline" onPress={() => router.dismissTo('/')} />
-    </Screen>
+      <View style={styles.learn}>
+        <AppText weight="bold" style={{ fontSize: 16, color: Colors.text }}>
+          진짜로 배워보기
+        </AppText>
+        {/* TODO: 군산시 농업기술센터 행사일정·농촌체험농장 데이터로 연결 (예시) */}
+        <AppText style={styles.link}>군산시 농업기술센터 교육 일정 보기</AppText>
+        <AppText style={styles.link}>가까운 농촌체험농장 찾기</AppText>
+      </View>
+    </GameLayout>
   );
 }
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.tile}>
+      <AppText variant="caption" style={{ color: '#D9E8CF' }}>
+        {label}
+      </AppText>
+      <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 20 }}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+function TabButton({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[styles.tab, on ? styles.tabOn : styles.tabOff]}>
+      <AppText weight="bold" style={{ fontSize: 16, color: on ? Colors.onPrimary : Colors.text }}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xxl * 1.5,
+    paddingBottom: Spacing.xl,
+    gap: Spacing.lg,
+  },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  done: { fontSize: 40, lineHeight: 52, color: Colors.onPrimary },
+  grade: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: FarmColors.grade,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gradeText: { fontSize: 38, lineHeight: 46, color: FarmColors.gradeText },
+  tiles: { flexDirection: 'row', gap: Spacing.sm },
+  tile: {
+    flex: 1,
+    backgroundColor: FarmColors.resultTile,
+    borderRadius: 14,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+    gap: 2,
+  },
+  tabs: { flexDirection: 'row', gap: Spacing.sm },
+  tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tabOn: { backgroundColor: '#1F2A1F' },
+  tabOff: { backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
+  cause: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  weekBadge: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  causeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  lesson: { padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
+  learn: {
+    padding: Spacing.lg,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#EED9A8',
+    backgroundColor: Colors.parentSoft,
+    gap: Spacing.sm,
+  },
+  link: { color: Colors.primary, textDecorationLine: 'underline', fontSize: 16 },
+  buttons: { flexDirection: 'row', gap: Spacing.md },
+});

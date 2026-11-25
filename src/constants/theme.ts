@@ -1,7 +1,7 @@
 /**
- * 우리가족 건강백서 디자인 값 (앱 디자인 v2 "크림 + 청남색" 기준, 11-19 확정)
+ * 팜로그 디자인 값 (기획서 5장 화면 시안 기준: 크림 바탕 + 진한 초록)
  * 색·글꼴·간격은 여기서만 정하고, 화면에서는 이 값을 가져다 씁니다.
- * 원본 시안: https://claude.ai/artifact/EvMgNcoaaywJLnbwAi5u2D (이전 시안 1: MLXxAiBAmKGc8o6fyoC6qc)
+ * 원본 시안: https://claude.ai/artifact/N7S1dzDoPgikpYAVp5PfHK
  */
 
 import { Platform } from 'react-native';
@@ -11,68 +11,86 @@ export type AlertLevel = 'clear' | 'caution' | 'warning';
 
 export const Colors = {
   /** 화면 바탕 (밝은 크림) */
-  background: '#FCFAF5',
-  /** 카드·탭바 바탕 */
+  background: '#F4F1E6',
+  /** 카드 바탕 */
   surface: '#FFFFFF',
-  /** 연한 베이지 칸 (세그먼트 바탕, '상세 보기' 알약, 실내 태그 등) */
-  surfaceMuted: '#EFE5DC',
-  /** 카드 안 입력칸 바탕 */
-  inputBackground: '#FCFAF5',
-  border: '#EDE5D9',
-  borderStrong: '#E5DED3',
-  divider: '#F2ECE3',
+  /** 연한 베이지 칸 (잠긴 카드, 진행 막대 바탕 등) */
+  surfaceMuted: '#ECE7DA',
+  inputBackground: '#F4F1E6',
+  border: '#E3DCCB',
+  borderStrong: '#D8D0BC',
+  divider: '#ECE6D8',
 
   /** 제목·본문 기본 글자 */
-  text: '#2B2418',
-  /** 카드 설명 글자 */
-  textBody: '#4A4038',
-  /** 라벨·비활성 탭 글자 */
-  textMuted: '#6E6258',
-  /** 안내·캡션 글자 */
-  textSecondary: '#7D6E61',
+  text: '#232A1E',
+  textBody: '#3F4536',
+  textMuted: '#5E6455',
+  textSecondary: '#7A7A6A',
   onPrimary: '#FFFFFF',
 
-  /** 강조색 (짙은 청남색) — 버튼, 링크, 선택된 탭 */
-  primary: '#1D4453',
-  primaryDark: '#16343F',
-  /** 보조 버튼 바탕 */
-  primarySoft: '#E3EBEE',
+  /** 강조색 (진한 초록) — 큰 버튼, 선택된 카드 테두리 */
+  primary: '#2F5E2E',
+  primaryDark: '#234723',
+  /** 선택된 카드 바탕 (연한 초록) */
+  primarySoft: '#E4EFDB',
 
-  /** 부모님·어른 일정·태그 (호박빛 갈색) */
-  parent: '#9A5F1E',
-  parentDark: '#7A4A15',
-  parentSoft: '#F3E6D6',
+  /** 보조 강조 (주황) — 노동력 점, 이벤트 버튼, 고른 선택지 */
+  parent: '#E8A33A',
+  parentDark: '#B7781B',
+  parentSoft: '#FDF4E2',
 
-  /** 위험 (응급실, 일요일) — 경보 글씨와 같은 테라코타 */
-  danger: '#A84E3D',
-  dangerDark: '#8E3F31',
-  dangerSoft: '#F6E3DE',
+  /** 위험 (고온·폭염) */
+  danger: '#D9482B',
+  dangerDark: '#A9381F',
+  dangerSoft: '#FBE7DF',
 } as const;
 
 export type ColorName = keyof typeof Colors;
 
-/**
- * 가족 구성원별 색 (캘린더 칩·점·일정 꼬리표)
- * 등록 순서대로 하나씩 쓰고, 7번째부터는 다시 처음 색. 모두 흰 바탕에서 글자로 써도 잘 읽히는 진한 색
- */
-export const MemberColors = ['#1D4453', '#9A5F1E', '#6B5A8E', '#3E7A7A', '#A0526B', '#5E7038'] as const;
-
-/** 의료 지도 핀 색 (시안 기준) */
-export const MapPinColors = {
-  clinic: '#1D4453',
-  pharmacy: '#D08A2E',
-  emergency: '#A84E3D',
-  care: '#5B6BB5',
-  healthCenter: '#2F6B3A',
-  /** 명절 비상진료기관 */
-  holiday: '#8A4FA8',
-  /** 자동심장충격기 */
-  aed: '#0E8A7E',
-  /** 내 위치 */
-  me: '#2F6FEB',
-  /** 지도 자리 바탕·길 */
-  ground: '#F1EBE1',
-  road: '#FFFDFB',
+/** 게임 화면 전용 색 (시안 기준) */
+export const FarmColors = {
+  /** 시작 화면 위쪽 연두 배경 */
+  headerGreen: '#D1E3C3',
+  /** 진행 막대·활력 막대 */
+  growth: '#4E9A44',
+  /** 결과 화면 요약 칸 */
+  resultTile: '#3E7B3A',
+  /** 등급 배지 */
+  grade: '#F2C94C',
+  gradeText: '#4A3410',
+  /** 이벤트 화면 바탕 (어두운 갈색) */
+  eventBg: '#3A2B20',
+  eventCard: '#FFF7EC',
+  eventChoice: '#F5EADB',
+  /** 결과·좋은 소식 칸 */
+  goodSoft: '#E3F0DC',
+  goodText: '#2F5E2E',
+  /** 센서 칸 */
+  temp: '#C2412A',
+  tempSoft: '#FBE7DF',
+  humid: '#2D5C99',
+  humidSoft: '#E2ECF6',
+  co2: '#4A4D42',
+  co2Soft: '#EDEDE6',
+  light: '#8A6A10',
+  lightSoft: '#FCF2D9',
+  /** 수분·병해 막대 */
+  water: '#2F6FB3',
+  disease: '#DE8432',
+  /** 원인 분석 배지 */
+  causeHeat: '#D9482B',
+  causeHumid: '#2F6FB3',
+  causeWater: '#DE8432',
+  causeCold: '#5B6BB5',
+  /** 그림 색 */
+  soil: '#8B6A45',
+  leaf: '#4E9A44',
+  stem: '#3A7A33',
+  tomatoRed: '#D9452B',
+  tomatoOrange: '#E8A33A',
+  tomatoGreen: '#9CCB7A',
+  glass: '#EAF2F4',
+  frame: '#7FA8B8',
 } as const;
 
 /** 예보 단계별 색 (경보·주의·맑음) */
