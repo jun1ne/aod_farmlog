@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { SAMPLE_WEEKS } from '@/data/sample-weeks';
 import {
   applyWeek,
   createInitialState,
   LABOR_PER_WEEK,
+  summarize,
   type CardId,
   type EventChoice,
   type GameSettings,
@@ -13,11 +14,18 @@ import {
   type WeekData,
 } from '@/engine';
 
+import { addRecord, type RecordBook, type RecordResult } from './records';
+
 /**
  * 게임 진행 상태 관리 (담당: 최준원)
  * 화면들이 같은 판을 공유하도록 앱 전체를 감쌉니다. 계산은 모두 엔진(src/engine/)이 합니다.
  *
  * 한 주 흐름: (위기 주면) 이벤트에서 선택 → 남은 노동력으로 할 일 카드 고르기 → "다음 주로"
+ *
+ * 기기에 저장하는 것 (AsyncStorage, 앱을 지우면 사라짐)
+ * - farmlog.dex: 모든 판에서 모은 도감 카드
+ * - farmlog.records: 연도 × 작형 × 온실 조합별 최고 기록 (판을 끝까지 했을 때)
+ * - farmlog.save: 하던 판 (주가 끝날 때마다 저장, 앱을 껐다 켜도 이어 하기)
  */
 
 type GameContextValue = {
@@ -35,14 +43,39 @@ type GameContextValue = {
   chooseEvent: (choice: EventChoice) => void;
   /** 고른 카드로 이번 주 진행 */
   playWeek: (cards: CardId[]) => void;
-  /** 지금까지 모든 판에서 모은 도감 카드 이름 (기기에 저장) */
+  /** 지금까지 모든 판에서 모은 도감 카드 이름 */
   collected: string[];
+  /** 조합별 최고 기록 */
+  records: RecordBook;
+  /** 방금 끝난 판이 기록에 어떻게 반영됐는지 (결과 화면용) */
+  lastResult?: RecordResult;
 };
 
-const DEX_STORAGE_KEY = 'farmlog.dex';
+const KEY = { dex: 'farmlog.dex', records: 'farmlog.records', save: 'farmlog.save' } as const;
+
+/** 하던 판 저장 모양 */
+type SavedGame = { settings: GameSettings; state: GameState; eventChoiceId?: string };
 
 function union(a: string[], b: string[]) {
   return [...a, ...b.filter((x) => !a.includes(x))];
+}
+
+function save(key: string, value: unknown) {
+  AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+}
+
+async function load<T>(key: string): Promise<T | undefined> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** settings(온실·작형·연도)에 맞는 주 단위 데이터. TODO: 실제 JSON이 오면 조합별로 고르기 */
+function weeksFor(_settings: GameSettings): WeekData[] {
+  return SAMPLE_WEEKS;
 }
 
 const DEFAULT_SETTINGS: GameSettings = { greenhouse: 'multi', season: 'spring', year: 2024 };
@@ -54,20 +87,33 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GameState>(createInitialState);
   const [eventChoice, setEventChoice] = useState<EventChoice>();
   const [collected, setCollected] = useState<string[]>([]);
+  const [records, setRecords] = useState<RecordBook>({});
+  const [lastResult, setLastResult] = useState<RecordResult>();
+  /** 저장된 판을 불러오기 전에 새 판을 시작했으면 불러온 판으로 덮어쓰지 않게 */
+  const startedRef = useRef(false);
 
-  // 앱을 켤 때 전에 모은 도감 카드 불러오기
-  useEffect(() => {
-    AsyncStorage.getItem(DEX_STORAGE_KEY)
-      .then((raw) => {
-        const saved: unknown = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(saved)) setCollected((prev) => union(saved.filter((x) => typeof x === 'string'), prev));
-      })
-      .catch(() => {});
-  }, []);
-  // TODO: settings(온실·작형·연도)에 맞는 실제 JSON으로 바꾸기. 지금은 가짜 데이터 하나
-  const weeks = SAMPLE_WEEKS;
-
+  const weeks = weeksFor(settings);
   const currentWeek = weeks[state.week - 1];
+
+  // 앱을 켤 때 기기에 저장된 도감·기록·하던 판 불러오기
+  useEffect(() => {
+    load<unknown>(KEY.dex).then((saved) => {
+      if (Array.isArray(saved)) setCollected((prev) => union(saved.filter((x) => typeof x === 'string'), prev));
+    });
+    load<RecordBook>(KEY.records).then((saved) => {
+      if (saved && typeof saved === 'object') setRecords((prev) => ({ ...saved, ...prev }));
+    });
+    load<SavedGame>(KEY.save).then((saved) => {
+      if (!saved?.settings || !saved.state || startedRef.current) return;
+      const savedWeek = weeksFor(saved.settings)[saved.state.week - 1];
+      setSettings(saved.settings);
+      setState(saved.state);
+      setEventChoice(savedWeek?.event?.choices.find((c) => c.id === saved.eventChoiceId));
+    });
+  }, []);
+
+  const saveGame = (s: GameSettings, st: GameState, choice?: EventChoice) =>
+    save(KEY.save, { settings: s, state: st, eventChoiceId: choice?.id } satisfies SavedGame);
 
   const value: GameContextValue = {
     settings,
@@ -78,23 +124,46 @@ export function GameProvider({ children }: { children: ReactNode }) {
     eventChoice,
     laborLeft: LABOR_PER_WEEK - (eventChoice?.labor ?? 0),
     start: (next) => {
+      startedRef.current = true;
+      const fresh = createInitialState();
       setSettings(next);
-      setState(createInitialState());
+      setState(fresh);
       setEventChoice(undefined);
+      setLastResult(undefined);
+      saveGame(next, fresh);
     },
-    chooseEvent: setEventChoice,
+    chooseEvent: (choice) => {
+      startedRef.current = true;
+      setEventChoice(choice);
+      saveGame(settings, state, choice);
+    },
     playWeek: (cards) => {
       if (!currentWeek) return;
+      startedRef.current = true;
       const next = applyWeek(state, currentWeek, cards, eventChoice);
       setState(next);
       setEventChoice(undefined);
+
       const merged = union(collected, next.dex);
       if (merged.length !== collected.length) {
         setCollected(merged);
-        AsyncStorage.setItem(DEX_STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+        save(KEY.dex, merged);
+      }
+
+      if (next.week > weeks.length) {
+        // 마지막 주가 끝남 → 기록 남기고 하던 판 지우기
+        const { book, result } = addRecord(records, settings, summarize(next));
+        setRecords(book);
+        setLastResult(result);
+        save(KEY.records, book);
+        AsyncStorage.removeItem(KEY.save).catch(() => {});
+      } else {
+        saveGame(settings, next);
       }
     },
     collected,
+    records,
+    lastResult,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

@@ -7,22 +7,10 @@ import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import type { CropSeason, GreenhouseType } from '@/engine';
 
 import { useGame } from './game-store';
+import { GREENHOUSES, SEASONS, YEARS } from './game-options';
 import { GreenhouseArt } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
 import { GameButton, SelectCard, sharedStyles } from './parts/widgets';
-
-const GREENHOUSES: { id: GreenhouseType; label: string; desc: string }[] = [
-  { id: 'multi', label: '연동온실', desc: '넓은 온실 · 여름 고온 잦음' },
-  { id: 'single', label: '단동온실', desc: '작은 온실 · 습도 높음' },
-];
-
-const SEASONS: { id: CropSeason; label: string; desc: string }[] = [
-  { id: 'spring', label: '봄재배', desc: '3월 정식' },
-  { id: 'forcing', label: '촉성재배', desc: '9월 정식' },
-];
-
-/** 고를 수 있는 실제 날씨 연도 — 파주 데이터 사용 기간(2023-11-22 ~ 2026-06-30) 기준 */
-const YEARS = [2024, 2025];
 
 /** ① 시작 화면: 작물·온실·실제 날씨 연도·작형 고르기 */
 export default function StartScreen() {
