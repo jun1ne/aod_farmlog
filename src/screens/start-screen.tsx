@@ -28,7 +28,9 @@ const YEARS = [2024, 2025];
 export default function StartScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { start } = useGame();
+  const { start, state, finished } = useGame();
+  // "처음으로"를 눌러 나왔으면 하던 판을 이어 할 수 있게
+  const inProgress = state.week > 1 && !finished;
   const [greenhouse, setGreenhouse] = useState<GreenhouseType>('multi');
   const [season, setSeason] = useState<CropSeason>('spring');
   const [year, setYear] = useState(2024);
@@ -50,8 +52,11 @@ export default function StartScreen() {
       hero={hero}
       footer={
         <>
+          {inProgress ? (
+            <GameButton label={`하던 농사 이어서 하기 · ${state.week}주 차`} outline onPress={() => router.push('/play')} />
+          ) : null}
           <GameButton
-            label="농사 시작하기"
+            label={inProgress ? '새로 시작하기' : '농사 시작하기'}
             onPress={() => {
               start({ greenhouse, season, year });
               router.push('/play');

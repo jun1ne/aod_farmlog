@@ -10,7 +10,7 @@ import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
 import { TempChart, type ChartThreshold } from './parts/temp-chart';
-import { GameButton } from './parts/widgets';
+import { GameButton, HomeButton } from './parts/widgets';
 
 /** 위기 종류별 그래프 기준선과 강조색 */
 const KIND_STYLE: Record<EventKind, { color: string; soft: string; thresholds: ChartThreshold[]; series: 'temp' | 'humidity' }> = {
@@ -77,6 +77,7 @@ export default function EventScreen() {
           }}
         />
       }>
+      <HomeButton light />
       <View style={styles.topRow}>
         <View style={styles.tag}>
           <AppText weight="bold" style={{ color: Colors.onPrimary }}>

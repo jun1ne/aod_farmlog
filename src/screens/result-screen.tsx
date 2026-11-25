@@ -8,7 +8,7 @@ import { summarize } from '@/engine';
 
 import { useGame } from './game-store';
 import { GameLayout } from './parts/game-layout';
-import { GameButton } from './parts/widgets';
+import { GameButton, HomeButton } from './parts/widgets';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 const CAUSE_COLOR = {
@@ -28,6 +28,7 @@ export default function ResultScreen() {
 
   const hero = (
     <View style={styles.hero}>
+      <HomeButton light />
       <AppText style={{ color: '#D9E8CF' }}>
         토마토 · {GREENHOUSE_LABEL[settings.greenhouse]} · {settings.year}년 실제 날씨
       </AppText>
@@ -174,7 +175,7 @@ const styles = StyleSheet.create({
   hero: {
     backgroundColor: Colors.primary,
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xxl * 1.5,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.xl,
     gap: Spacing.lg,
   },

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
@@ -33,6 +34,23 @@ export function GameButton({
         pressed && { opacity: 0.8 },
       ]}>
       <AppText style={[styles.buttonText, { color: outline ? color : textColor }]}>{label}</AppText>
+    </Pressable>
+  );
+}
+
+/** 처음 화면으로 가는 작은 버튼 (모든 게임 화면 위쪽). 진행 중인 판은 지워지지 않아 시작 화면에서 이어 할 수 있음 */
+export function HomeButton({ light }: { light?: boolean }) {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="처음 화면으로"
+      onPress={() => router.dismissTo('/')}
+      hitSlop={8}
+      style={({ pressed }) => [styles.home, light && styles.homeLight, pressed && { opacity: 0.7 }]}>
+      <AppText weight="semibold" style={{ fontSize: 14, color: light ? Colors.onPrimary : Colors.primary }}>
+        ⌂ 처음으로
+      </AppText>
     </Pressable>
   );
 }
@@ -222,6 +240,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   buttonText: { fontSize: 18, fontFamily: 'IBMPlexSansKR_600SemiBold' },
+  home: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  homeLight: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: 'rgba(255,255,255,0.12)' },
   select: {
     flex: 1,
     minHeight: 64,

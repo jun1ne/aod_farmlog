@@ -19,7 +19,18 @@ import { useGame } from './game-store';
 import { EventIcon, TomatoPlant } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
 import { TempChart } from './parts/temp-chart';
-import { ActionTile, Bar, GameButton, LaborDots, MentorBubble, MeterRow, Panel, SensorTile, sharedStyles } from './parts/widgets';
+import {
+  ActionTile,
+  Bar,
+  GameButton,
+  HomeButton,
+  LaborDots,
+  MentorBubble,
+  MeterRow,
+  Panel,
+  SensorTile,
+  sharedStyles,
+} from './parts/widgets';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 
@@ -62,6 +73,7 @@ export default function PlayScreen() {
   if (!currentWeek) {
     return (
       <GameLayout footer={<GameButton label="결과 보기" onPress={() => router.replace('/result')} />}>
+        <HomeButton />
         <AppText variant="title">수확 끝!</AppText>
       </GameLayout>
     );
@@ -87,6 +99,7 @@ export default function PlayScreen() {
   return (
     <GameLayout
       footer={<GameButton label={isLastWeek ? '수확하기' : '다음 주로'} onPress={next} disabled={needsEvent} />}>
+      <HomeButton />
       {/* 머리: 주차·예산·노동력 */}
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
