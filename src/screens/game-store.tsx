@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { SAMPLE_WEEKS } from '@/data/sample-weeks';
 import {
@@ -34,7 +35,15 @@ type GameContextValue = {
   chooseEvent: (choice: EventChoice) => void;
   /** 고른 카드로 이번 주 진행 */
   playWeek: (cards: CardId[]) => void;
+  /** 지금까지 모든 판에서 모은 도감 카드 이름 (기기에 저장) */
+  collected: string[];
 };
+
+const DEX_STORAGE_KEY = 'farmlog.dex';
+
+function union(a: string[], b: string[]) {
+  return [...a, ...b.filter((x) => !a.includes(x))];
+}
 
 const DEFAULT_SETTINGS: GameSettings = { greenhouse: 'multi', season: 'spring', year: 2024 };
 
@@ -44,6 +53,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [state, setState] = useState<GameState>(createInitialState);
   const [eventChoice, setEventChoice] = useState<EventChoice>();
+  const [collected, setCollected] = useState<string[]>([]);
+
+  // 앱을 켤 때 전에 모은 도감 카드 불러오기
+  useEffect(() => {
+    AsyncStorage.getItem(DEX_STORAGE_KEY)
+      .then((raw) => {
+        const saved: unknown = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(saved)) setCollected((prev) => union(saved.filter((x) => typeof x === 'string'), prev));
+      })
+      .catch(() => {});
+  }, []);
   // TODO: settings(온실·작형·연도)에 맞는 실제 JSON으로 바꾸기. 지금은 가짜 데이터 하나
   const weeks = SAMPLE_WEEKS;
 
@@ -65,9 +85,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     chooseEvent: setEventChoice,
     playWeek: (cards) => {
       if (!currentWeek) return;
-      setState((prev) => applyWeek(prev, currentWeek, cards, eventChoice));
+      const next = applyWeek(state, currentWeek, cards, eventChoice);
+      setState(next);
       setEventChoice(undefined);
+      const merged = union(collected, next.dex);
+      if (merged.length !== collected.length) {
+        setCollected(merged);
+        AsyncStorage.setItem(DEX_STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+      }
     },
+    collected,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

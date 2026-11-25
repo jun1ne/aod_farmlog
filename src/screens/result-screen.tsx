@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
+import { findDexCard } from '@/data/dex-cards';
 import { summarize } from '@/engine';
 
 import { useGame } from './game-store';
@@ -126,9 +127,13 @@ export default function ResultScreen() {
                 <AppText weight="bold" style={{ fontSize: 16, color: Colors.text }}>
                   📖 {lesson}
                 </AppText>
+                {findDexCard(lesson) ? <AppText variant="body">{findDexCard(lesson)?.short}</AppText> : null}
               </View>
             ))
           )}
+          <AppText style={styles.link} onPress={() => router.push('/dex')}>
+            농사 도감에서 자세히 보기
+          </AppText>
         </View>
       )}
 
@@ -214,7 +219,7 @@ const styles = StyleSheet.create({
   },
   weekBadge: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   causeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lesson: { padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
+  lesson: { gap: Spacing.xs, padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
   learn: {
     padding: Spacing.lg,
     borderRadius: 20,
