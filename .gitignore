@@ -53,3 +53,6 @@ __pycache__/
 
 # 인증키 등 비밀값
 .env
+
+# 개인 Claude 대화 기록
+claude 기록/
