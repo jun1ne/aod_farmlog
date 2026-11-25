@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
+import { findDexCard } from '@/data/dex-cards';
 import { summarize } from '@/engine';
 
 import { useGame } from './game-store';
@@ -22,7 +23,7 @@ const CAUSE_COLOR = {
 /** ④ 결과 화면: 등급·수확률·주차별 원인 분석·얻은 지식·교육 연결 */
 export default function ResultScreen() {
   const router = useRouter();
-  const { state, settings, start } = useGame();
+  const { state, settings, start, lastResult } = useGame();
   const [tab, setTab] = useState<'cause' | 'lesson'>('cause');
   const summary = summarize(state);
 
@@ -50,6 +51,18 @@ export default function ResultScreen() {
           </AppText>
         </View>
       </View>
+      {lastResult ? (
+        <Pressable onPress={() => router.push('/records')} accessibilityRole="link" style={[styles.record, lastResult.isNewBest && { backgroundColor: FarmColors.grade }]}>
+          <AppText weight="bold" style={{ color: lastResult.isNewBest ? FarmColors.gradeText : Colors.onPrimary, fontSize: 15 }}>
+            {lastResult.isNewBest
+              ? lastResult.previous
+                ? `🏆 새 최고 기록! 지난 최고 ${lastResult.previous.grade} → 이번 ${summary.grade}`
+                : '🏆 이 조합 첫 기록이에요!'
+              : `이 조합 최고 기록은 ${lastResult.previous?.grade ?? '-'} · 수확 ${lastResult.previous?.harvestPct ?? '-'}%`}
+          </AppText>
+          <AppText style={{ color: lastResult.isNewBest ? FarmColors.gradeText : Colors.onPrimary, fontSize: 13 }}>내 기록 ›</AppText>
+        </Pressable>
+      ) : null}
       <View style={styles.tiles}>
         <Tile label="남은 예산" value={`${Math.round(summary.budgetLeft / 10_000)}만원`} />
         <Tile label="위기 대응" value={`${summary.crisisHandled} / ${summary.crisisTotal}`} />
@@ -126,9 +139,13 @@ export default function ResultScreen() {
                 <AppText weight="bold" style={{ fontSize: 16, color: Colors.text }}>
                   📖 {lesson}
                 </AppText>
+                {findDexCard(lesson) ? <AppText variant="body">{findDexCard(lesson)?.short}</AppText> : null}
               </View>
             ))
           )}
+          <AppText style={styles.link} onPress={() => router.push('/dex')}>
+            농사 도감에서 자세히 보기
+          </AppText>
         </View>
       )}
 
@@ -191,6 +208,16 @@ const styles = StyleSheet.create({
   },
   gradeText: { fontSize: 38, lineHeight: 46, color: FarmColors.gradeText },
   tiles: { flexDirection: 'row', gap: Spacing.sm },
+  record: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: 12,
+    backgroundColor: FarmColors.resultTile,
+  },
   tile: {
     flex: 1,
     backgroundColor: FarmColors.resultTile,
@@ -214,7 +241,7 @@ const styles = StyleSheet.create({
   },
   weekBadge: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   causeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lesson: { padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
+  lesson: { gap: Spacing.xs, padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
   learn: {
     padding: Spacing.lg,
     borderRadius: 20,
