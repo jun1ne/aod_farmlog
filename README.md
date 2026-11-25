@@ -42,14 +42,19 @@ npx expo start
 자세한 타입은 `src/engine/types.ts`. 모양을 바꾸면 서로 바로 알리고 이 절도 고칩니다.
 
 - 주 단위 데이터 `WeekData`: `{ week, startDate, temp[], humidity[], co2[], light[], event? }`
-  - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`
-  - `event`: 실제 기록에서 뽑은 위기 구간 `{ id, title, detail, choices[] }`
-- 엔진 함수: `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`
-  - 지금은 화면 확인용 임시 계산입니다. 판정 규칙(기획서 6.2)과 카드 효과(6.3)는 박서우가 채웁니다.
+  - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`. 광량은 lux
+  - `event`: 실제 기록에서 뽑은 위기 구간 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail, choices[] }`
+  - 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), result, dex? }`
+- 엔진 함수 (지금은 모두 화면 확인용 임시 계산, 박서우가 기획서 6.2·6.3·7장 기준으로 채움)
+  - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`
+  - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선
+  - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
+  - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
 - 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배) | 'forcing'(촉성), year }`
 
 ## 화면 흐름
 
-`/` 시작(작물·온실·연도·작형) → `/play` 플레이(주마다 할 일 카드) → `/event` 위기 이벤트(해당 주만) → `/result` 수확 결과
+`/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
+`/dex` 농사 도감, `/records` 내 기록은 아직 뼈대입니다.
 
 디자인 부품 미리보기는 `/design` 화면에 있습니다.
