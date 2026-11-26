@@ -22,6 +22,8 @@ const TONE: Record<DexTone, { color: string; soft: string }> = {
   humid: { color: FarmColors.humid, soft: FarmColors.humidSoft },
   water: { color: FarmColors.water, soft: '#E0EEF8' },
   money: { color: Colors.parentDark, soft: Colors.parentSoft },
+  growth: { color: FarmColors.growth, soft: FarmColors.goodSoft },
+  light: { color: FarmColors.light, soft: FarmColors.lightSoft },
 };
 
 /**

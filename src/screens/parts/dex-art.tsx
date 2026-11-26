@@ -185,4 +185,162 @@ const ART: Record<DexArtKind, (c: string) => React.ReactNode> = {
       <Line x1="86" y1="18" x2="86" y2="40" stroke={c} strokeWidth="3" strokeLinecap="round" />
     </>
   ),
+  // 정식: 모종 화분 → 땅에 심는 모종
+  transplant: (c) => (
+    <>
+      <Line x1="10" y1="80" x2="110" y2="80" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Path d="M18 56 L38 56 L35 72 L21 72 Z" fill="#FFFFFF" stroke={c} strokeWidth="3" strokeLinejoin="round" />
+      <Seedling x={28} y={56} scale={0.8} />
+      <Path d="M46 44 Q60 34 72 44" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" strokeDasharray="4 4" />
+      <Path d="M68 40 l5 4 l-6 3" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M70 80 Q84 74 98 80" fill={soil} />
+      <Seedling x={84} y={78} />
+    </>
+  ),
+  // 줄기와 열매의 균형: 저울 위 잎과 토마토
+  vegetative: (c) => (
+    <>
+      <Line x1="60" y1="20" x2="60" y2="78" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Path d="M44 80 L76 80" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="22" y1="34" x2="98" y2="34" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="30" y1="34" x2="30" y2="46" stroke={c} strokeWidth="2" />
+      <Line x1="90" y1="34" x2="90" y2="46" stroke={c} strokeWidth="2" />
+      <Path d="M16 48 L44 48 Q30 62 16 48 Z" fill="#FFFFFF" stroke={c} strokeWidth="2.5" />
+      <Path d="M76 48 L104 48 Q90 62 76 48 Z" fill="#FFFFFF" stroke={c} strokeWidth="2.5" />
+      <Ellipse cx="26" cy="42" rx="7" ry="3.5" fill={leaf} transform="rotate(-20 26 42)" />
+      <Ellipse cx="34" cy="42" rx="7" ry="3.5" fill={leaf} transform="rotate(20 34 42)" />
+      <Circle cx="90" cy="41" r="7" fill={FarmColors.tomatoRed} />
+      <Path d="M86 35 l4 2 l4 -2" stroke={stem} strokeWidth="2" fill="none" strokeLinecap="round" />
+    </>
+  ),
+  // 토마토 꽃과 수정: 노란 꽃 + 뒤영벌
+  pollinate: (c) => (
+    <>
+      <Path d="M40 84 Q42 60 50 46" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      {[0, 72, 144, 216, 288].map((deg) => {
+        const a = ((deg - 90) * Math.PI) / 180;
+        const x = 50 + Math.cos(a) * 10;
+        const y = 38 + Math.sin(a) * 10;
+        return <Ellipse key={deg} cx={x} cy={y} rx="7" ry="4" fill="#F2C94C" transform={`rotate(${deg} ${x} ${y})`} />;
+      })}
+      <Circle cx="50" cy="38" r="4" fill={FarmColors.tomatoOrange} />
+      <Ellipse cx="88" cy="30" rx="11" ry="8" fill="#F2C94C" stroke={c} strokeWidth="2.5" />
+      <Line x1="84" y1="23" x2="84" y2="37" stroke="#3A3A2E" strokeWidth="3" />
+      <Line x1="91" y1="23" x2="91" y2="37" stroke="#3A3A2E" strokeWidth="3" />
+      <Ellipse cx="84" cy="18" rx="6" ry="4" fill="#FFFFFF" stroke={c} strokeWidth="1.5" />
+      <Ellipse cx="94" cy="18" rx="6" ry="4" fill="#FFFFFF" stroke={c} strokeWidth="1.5" />
+      <Path d="M76 36 Q66 44 62 40" stroke={c} strokeWidth="2" fill="none" strokeDasharray="3 3" />
+    </>
+  ),
+  // 열매가 익는 시간: 초록 → 주황 → 빨강 토마토
+  ripening: (c) => (
+    <>
+      <Path d="M14 30 Q60 18 106 30" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      {[
+        { x: 30, fill: FarmColors.tomatoGreen },
+        { x: 60, fill: FarmColors.tomatoOrange },
+        { x: 90, fill: FarmColors.tomatoRed },
+      ].map(({ x, fill }) => (
+        <Circle key={x} cx={x} cy={52} r={13} fill={fill} />
+      ))}
+      {[30, 60, 90].map((x) => (
+        <Line key={x} x1={x} y1={26} x2={x} y2={39} stroke={stem} strokeWidth="2.5" />
+      ))}
+      <Path d="M24 76 L96 76" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      <Path d="M90 71 l6 5 l-6 5" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  // 첫 수확: 토마토 담긴 바구니
+  harvest: (c) => (
+    <>
+      <Path d="M26 44 Q60 8 94 44" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" />
+      {[
+        [42, 44],
+        [60, 40],
+        [78, 44],
+        [51, 34],
+        [69, 34],
+      ].map(([x, y]) => (
+        <Circle key={`${x}-${y}`} cx={x} cy={y} r="9" fill={FarmColors.tomatoRed} />
+      ))}
+      <Path d="M20 46 L100 46 L92 80 L28 80 Z" fill="#E9D3A8" stroke={c} strokeWidth="3" strokeLinejoin="round" />
+      <Line x1="26" y1="58" x2="94" y2="58" stroke={c} strokeWidth="2" />
+      <Line x1="29" y1="69" x2="91" y2="69" stroke={c} strokeWidth="2" />
+    </>
+  ),
+  // 환기의 기본: 열린 천창 + 위로 빠지는 열기, 들어오는 바깥 공기
+  ventBasic: (c) => (
+    <>
+      <House color={c} />
+      <Path d="M60 18 L84 6" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      {[44, 60].map((x) => (
+        <Path key={x} d={`M${x} 62 Q${x - 4} 50 ${x} 40 Q${x + 4} 30 ${x + 2} 22`} stroke={FarmColors.tomatoRed} strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      ))}
+      <Path d="M108 54 L84 54" stroke={c} strokeWidth="2.5" strokeLinecap="round" strokeDasharray="4 3" />
+      <Path d="M90 49 l-6 5 l6 5" stroke={c} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Seedling x={76} y={80} scale={0.9} />
+    </>
+  ),
+  // 차광막: 해 + 그물 막 + 아래 그늘의 모종
+  shadeNet: (c) => (
+    <>
+      <Circle cx="60" cy="14" r="9" fill={c} />
+      <Path d="M14 36 L106 36" stroke={c} strokeWidth="3" strokeLinecap="round" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <Line key={i} x1={18 + i * 8} y1={36} x2={22 + i * 8} y2={44} stroke={c} strokeWidth="2" />
+      ))}
+      <Path d="M14 44 L106 44" stroke={c} strokeWidth="2" strokeLinecap="round" />
+      {[30, 60, 90].map((x) => (
+        <Line key={x} x1={x} y1={20} x2={x} y2={30} stroke={c} strokeWidth="2.5" strokeLinecap="round" />
+      ))}
+      <Line x1="10" y1="82" x2="110" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Seedling x={46} y={82} />
+      <Seedling x={76} y={82} />
+    </>
+  ),
+  // 물 주기와 열과: 물방울 + 갈라진 토마토
+  waterCrack: (c) => (
+    <>
+      {[
+        [24, 22],
+        [38, 34],
+        [22, 48],
+      ].map(([x, y]) => (
+        <Path key={`${x}-${y}`} d={`M${x} ${y - 9} Q${x + 7} ${y} ${x} ${y + 5} Q${x - 7} ${y} ${x} ${y - 9} Z`} fill={c} />
+      ))}
+      <Circle cx="78" cy="52" r="24" fill={FarmColors.tomatoRed} />
+      <Path d="M72 28 l6 6 l6 -6" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Path d="M70 40 L76 50 L70 58 L78 68" stroke="#FFF3D6" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  // 곁순 따기: 원줄기 + 잎겨드랑이 곁순에 가위
+  sideShoot: (c) => (
+    <>
+      <Line x1="10" y1="84" x2="110" y2="84" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Line x1="50" y1="84" x2="50" y2="10" stroke={stem} strokeWidth="4" strokeLinecap="round" />
+      <Path d="M50 60 Q34 56 24 62" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Ellipse cx="24" cy="62" rx="9" ry="4.5" fill={leaf} />
+      <Path d="M50 34 Q66 30 78 36" stroke={stem} strokeWidth="3" fill="none" strokeLinecap="round" />
+      <Ellipse cx="80" cy="36" rx="9" ry="4.5" fill={leaf} />
+      <Path d="M50 56 Q60 50 62 42" stroke={stem} strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <Ellipse cx="63" cy="40" rx="5" ry="3" fill={leaf} transform="rotate(-50 63 40)" />
+      <Circle cx="80" cy="56" r="5" fill="none" stroke={c} strokeWidth="2.5" />
+      <Circle cx="92" cy="60" r="5" fill="none" stroke={c} strokeWidth="2.5" />
+      <Line x1="84" y1="54" x2="62" y2="46" stroke={c} strokeWidth="2.5" strokeLinecap="round" />
+      <Line x1="88" y1="56" x2="64" y2="50" stroke={c} strokeWidth="2.5" strokeLinecap="round" />
+    </>
+  ),
+  // 보광: 구름 + 등에서 나오는 빛
+  growLight: (c) => (
+    <>
+      <Path d="M14 22 Q14 12 24 12 Q28 4 38 8 Q46 4 50 14 Q58 14 58 22 Z" fill="#D8D8CC" />
+      <Rect x="64" y="12" width="40" height="8" rx="4" fill={c} />
+      {[70, 84, 98].map((x) => (
+        <Path key={x} d={`M${x} 24 L${x - 6} 52 M${x} 24 L${x + 6} 52`} stroke="#F2C94C" strokeWidth="2.5" strokeLinecap="round" />
+      ))}
+      <Line x1="10" y1="82" x2="110" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Seedling x={34} y={82} scale={0.9} />
+      <Seedling x={84} y={82} />
+    </>
+  ),
 };
