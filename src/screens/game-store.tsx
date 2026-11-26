@@ -44,6 +44,11 @@ type GameContextValue = {
   chooseEvent: (choice: EventChoice) => void;
   /** 고른 카드로 이번 주 진행 */
   playWeek: (cards: CardId[]) => void;
+  /**
+   * ⚠ 개발용: 남은 주를 한 번에 진행해 결과까지 감 (할 일 카드 없음, 위기 선택지는 무작위)
+   * 화면 확인용이라 배포 전에 버튼과 함께 지움
+   */
+  devFinish: () => void;
   /** 지금까지 모든 판에서 모은 도감 카드 이름 */
   collected: string[];
   /** 조합별 최고 기록 */
@@ -111,6 +116,30 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const saveGame = (s: GameSettings, st: GameState, choice?: EventChoice) =>
     save(KEY.save, { settings: s, state: st, eventChoiceId: choice?.id } satisfies SavedGame);
 
+  /** 한 주(또는 여러 주)를 진행한 뒤 상태 반영·도감·기록·하던 판 저장 */
+  const commit = (next: GameState) => {
+    startedRef.current = true;
+    setState(next);
+    setEventChoice(undefined);
+
+    const merged = union(collected, next.dex);
+    if (merged.length !== collected.length) {
+      setCollected(merged);
+      save(KEY.dex, merged);
+    }
+
+    if (next.week > weeks.length) {
+      // 마지막 주가 끝남 → 기록 남기고 하던 판 지우기
+      const { book, result } = addRecord(records, settings, summarize(next));
+      setRecords(book);
+      setLastResult(result);
+      save(KEY.records, book);
+      AsyncStorage.removeItem(KEY.save).catch(() => {});
+    } else {
+      saveGame(settings, next);
+    }
+  };
+
   const value: GameContextValue = {
     settings,
     state,
@@ -135,27 +164,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     },
     playWeek: (cards) => {
       if (!currentWeek) return;
-      startedRef.current = true;
-      const next = applyWeek(state, currentWeek, cards, eventChoice);
-      setState(next);
-      setEventChoice(undefined);
-
-      const merged = union(collected, next.dex);
-      if (merged.length !== collected.length) {
-        setCollected(merged);
-        save(KEY.dex, merged);
+      commit(applyWeek(state, currentWeek, cards, eventChoice));
+    },
+    devFinish: () => {
+      let next = state;
+      for (let i = state.week - 1; i < weeks.length; i++) {
+        const week = weeks[i];
+        const choices = week.event ? getChoices(week.event) : [];
+        const choice = i === state.week - 1 && eventChoice ? eventChoice : choices[Math.floor(Math.random() * choices.length)];
+        next = applyWeek(next, week, [], choice);
       }
-
-      if (next.week > weeks.length) {
-        // 마지막 주가 끝남 → 기록 남기고 하던 판 지우기
-        const { book, result } = addRecord(records, settings, summarize(next));
-        setRecords(book);
-        setLastResult(result);
-        save(KEY.records, book);
-        AsyncStorage.removeItem(KEY.save).catch(() => {});
-      } else {
-        saveGame(settings, next);
-      }
+      commit(next);
     },
     collected,
     records,

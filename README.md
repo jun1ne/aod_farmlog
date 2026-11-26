@@ -61,6 +61,10 @@ npx expo start
 ## 화면 흐름
 
 `/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
+`/result` 결과: 기본 온실(파주 실측 그대로) vs 내 온실(내 선택 더함) 비교(`src/screens/result-compare.ts`, 임시 계산), 원인 분석·농사 장부·얻은 지식 탭, 전국 교육 안내 링크
+
+개발용: 플레이 화면의 "⏩ 개발용: 바로 결과" 버튼은 남은 주를 한 번에 넘김(`__DEV__`에서만 보임, 배포 전에 지움)
+
 `/dex` 농사 도감(카드 목록은 `src/data/dex-cards.ts`), `/records` 내 기록(조합별 최고 기록, 칸을 누르면 그 조합으로 새 판)
 
 기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
