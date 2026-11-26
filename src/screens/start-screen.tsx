@@ -4,6 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
+import { loadWeeks } from '@/data';
 import type { CropSeason, GreenhouseType } from '@/engine';
 
 import { useGame } from './game-store';
@@ -22,6 +23,8 @@ export default function StartScreen() {
   const [greenhouse, setGreenhouse] = useState<GreenhouseType>('multi');
   const [season, setSeason] = useState<CropSeason>('spring');
   const [year, setYear] = useState(2024);
+  // 한 작기 주 수는 고른 조합의 데이터 길이 그대로 (v0.4: 작형에 따라 약 12~15주, 정제 스크립트가 자름)
+  const totalWeeks = loadWeeks({ greenhouse, season, year }).length;
 
   const hero = (
     <View style={styles.hero}>
@@ -65,7 +68,7 @@ export default function StartScreen() {
           무엇을 키울까요?
         </AppText>
         <View style={sharedStyles.row}>
-          <SelectCard title="토마토" sub="20주" selected />
+          <SelectCard title="토마토" sub={`${totalWeeks}주`} selected />
           <SelectCard title="딸기" sub="잠금" locked />
           <SelectCard title="파프리카" sub="잠금" locked />
         </View>
