@@ -124,8 +124,8 @@ export default function ResultScreen() {
           ) : (
             summary.losses.map((l, i) => (
               <View key={`${l.week}-${i}`} style={styles.cause}>
-                <View style={[styles.weekBadge, { backgroundColor: CAUSE_COLOR[l.kind] }]}>
-                  <WeekNo week={l.week} size={20} />
+                <View style={styles.weekCol}>
+                  <WeekNo week={l.week} size={26} color={CAUSE_COLOR[l.kind]} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={styles.causeHead}>
@@ -213,14 +213,14 @@ export default function ResultScreen() {
   );
 }
 
-/** 주차 배지 안 글자: 숫자 크게 + "주 차" 작게 (예: 15 / 주 차) */
-function WeekNo({ week, size }: { week: number; size: number }) {
+/** 주차 표시: 상자 없이 위기 색 숫자 크게 + 회색 "주 차" 작게 (예: 15 / 주 차) */
+function WeekNo({ week, size, color }: { week: number; size: number; color: string }) {
   return (
     <View style={{ alignItems: 'center' }}>
-      <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: size, lineHeight: size * 1.15 }}>
+      <AppText weight="bold" style={{ color, fontSize: size, lineHeight: Math.round(size * 1.15) }}>
         {week}
       </AppText>
-      <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: Math.round(size * 0.55), lineHeight: Math.round(size * 0.75) }}>
+      <AppText style={{ color: Colors.textMuted, fontSize: Math.max(10, Math.round(size * 0.42)), lineHeight: Math.round(size * 0.65) }}>
         주 차
       </AppText>
     </View>
@@ -268,8 +268,8 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
           </AppText>
           {crises.map((c) => (
             <View key={c.week} style={styles.crisis}>
-              <View style={[styles.crisisBadge, { backgroundColor: CAUSE_COLOR[c.kind] }]}>
-                <WeekNo week={c.week} size={15} />
+              <View style={styles.crisisWeek}>
+                <WeekNo week={c.week} size={18} color={CAUSE_COLOR[c.kind]} />
               </View>
               <View style={{ flex: 1 }}>
                 <AppText weight="bold" style={{ fontSize: 14, color: Colors.text }} numberOfLines={1}>
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Colors.surface,
   },
-  crisisBadge: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  crisisWeek: { width: 40, alignItems: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.sm },
   tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: '#1F2A1F' },
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
   },
-  weekBadge: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  weekCol: { width: 48, paddingRight: Spacing.md, borderRightWidth: 2, borderRightColor: Colors.border, alignItems: 'center' },
   causeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   ledger: {
     padding: Spacing.lg,
