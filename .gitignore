@@ -56,3 +56,8 @@ __pycache__/
 
 # 개인 Claude 대화 기록
 claude 기록/
+
+# data/ 원본 데이터는 올리지 않음 (용량 큼, AI허브 재배포 금지). 스크립트와 README만 올리고 원본은 팀원끼리 따로 전달
+data/*
+!data/README.md
+!data/*.mjs

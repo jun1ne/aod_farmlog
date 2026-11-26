@@ -57,6 +57,11 @@ npx expo start
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
 - 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배) | 'forcing'(촉성), year }`
+- 교육·체험 연결 `src/data/education.json` (결과 화면 "진짜로 배워보기"): `npm run data:education`(`data/fetch-education.mjs`)이 만듦
+  - `{ eventsUpdatedAt, events[], villages[], sources[] }`
+  - `events[]`: 농촌진흥청 지방농촌진흥기관 행사일정 API(15160057), 전국 농업기술원·시군 농업기술센터 행사 중 아직 끝나지 않은 것. 파주 → 경기도 → 그 밖 순서 `{ id, center, region('paju'|'gyeonggi'|'other'), title, start, end, applyStart, applyEnd, place, capacity }` (날짜는 `YYYY-MM-DD`, 모르는 값은 `null`)
+  - `villages[]`: 한국농어촌공사 농촌체험휴양마을 체험프로그램(15148474 CSV), 경기도 마을. 파주시 마을을 맨 앞에 둠 `{ village, program, detail, sido, sigungu }`. 가격·운영 여부는 없으니 웰촌포털(welchon.com) 링크로 안내
+  - 화면에서도 오늘 이후 행사만 보이고, 남은 행사가 없으면 전국 안내 링크를 보여 줌
 
 ## 화면 흐름
 

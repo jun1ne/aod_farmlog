@@ -42,7 +42,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "docs": "node scripts/hwpx-to-md.mjs"
+    "docs": "node scripts/hwpx-to-md.mjs",
+    "data:education": "node data/fetch-education.mjs"
   },
   "private": true
 }

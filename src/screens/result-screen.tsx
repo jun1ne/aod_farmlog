@@ -22,7 +22,7 @@ const CAUSE_COLOR = {
   water: FarmColors.causeWater,
 } as const;
 
-/** 전국 단위 교육·귀농 안내 (기획서 9: 교육 연결 = 군산 예시 + 전국 안내 링크) */
+/** 전국 단위 교육·귀농 안내 (기획서 9: 교육 연결 = 행사일정·체험마을 데이터 + 전국 안내 링크) */
 const EDU_LINKS = [
   { title: '농업교육포털', desc: '농업·스마트팜 교육 과정 찾기', url: 'https://agriedu.net/' },
   { title: '그린대로', desc: '귀농귀촌 교육·정책 안내', url: 'https://www.greendaero.go.kr/' },
@@ -206,8 +206,8 @@ export default function ResultScreen() {
             </AppText>
           </Pressable>
         ))}
-        {/* TODO: 군산시 농업기술센터 행사일정·농촌체험농장 데이터로 실제 일정 카드 (예시, 파일 확인 후) */}
-        <AppText variant="tiny">군산시 농업기술센터 교육 일정·농촌체험농장 안내는 데이터 연결 후 추가돼요.</AppText>
+        {/* TODO: src/data/education.json 으로 실제 일정 카드 (events: 전국 농업기술센터 행사, villages: 경기도 농촌체험휴양마을). 모양은 README "데이터 형식" */}
+        <AppText variant="tiny">농업기술센터 교육 일정·농촌체험휴양마을 안내는 데이터 연결 후 추가돼요.</AppText>
       </View>
     </GameLayout>
   );
