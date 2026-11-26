@@ -8,6 +8,7 @@ import { loadWeeks } from '@/data';
 import type { CropSeason, GreenhouseType } from '@/engine';
 
 import { useGame } from './game-store';
+import { ConfirmDialog } from './parts/confirm-dialog';
 import { GREENHOUSES, SEASONS, YEARS } from './game-options';
 import { GreenhouseArt } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
@@ -25,6 +26,13 @@ export default function StartScreen() {
   const [year, setYear] = useState(2024);
   // 한 작기 주 수는 고른 조합의 데이터 길이 그대로 (v0.4: 작형에 따라 약 12~15주, 정제 스크립트가 자름)
   const totalWeeks = loadWeeks({ greenhouse, season, year }).length;
+  const [confirmNew, setConfirmNew] = useState(false);
+
+  const startNew = () => {
+    setConfirmNew(false);
+    start({ greenhouse, season, year });
+    router.push('/play');
+  };
 
   const hero = (
     <View style={styles.hero}>
@@ -48,10 +56,16 @@ export default function StartScreen() {
           ) : null}
           <GameButton
             label={inProgress ? '새로 시작하기' : '농사 시작하기'}
-            onPress={() => {
-              start({ greenhouse, season, year });
-              router.push('/play');
-            }}
+            onPress={() => (inProgress ? setConfirmNew(true) : startNew())}
+          />
+          <ConfirmDialog
+            visible={confirmNew}
+            title="새로 시작할까요?"
+            message={`하던 농사(${state.week}주 차)는 사라지고 다시 1주 차부터 시작해요. 모은 도감 카드와 기록은 그대로 남아요.`}
+            confirmLabel="새로 시작"
+            danger
+            onConfirm={startNew}
+            onCancel={() => setConfirmNew(false)}
           />
           <View style={styles.links}>
             <AppText style={styles.link} onPress={() => router.push('/dex')}>

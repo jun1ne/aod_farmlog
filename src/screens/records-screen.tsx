@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Screen } from '@/components/ui';
@@ -6,6 +7,7 @@ import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import type { GameSettings } from '@/engine';
 
 import { useGame } from './game-store';
+import { ConfirmDialog } from './parts/confirm-dialog';
 import { allCombos, comboKey, GREENHOUSE_LABEL, SEASON_LABEL, YEARS } from './game-options';
 import type { GameRecord } from './records';
 
@@ -17,7 +19,11 @@ export default function RecordsScreen() {
   const combos = allCombos();
   const played = combos.filter((c) => records[comboKey(c)]).length;
 
+  // 하던 판이 있으면 먼저 물어봄
+  const [pending, setPending] = useState<GameSettings>();
+
   const play = (combo: GameSettings) => {
+    setPending(undefined);
     start(combo);
     router.push('/play');
   };
@@ -38,7 +44,7 @@ export default function RecordsScreen() {
         </AppText>
         {inProgress ? (
           <AppText variant="tiny" style={{ color: Colors.parentDark }}>
-            하던 판({state.week}주 차)이 있어요. 새 판을 시작하면 하던 판은 사라져요.
+            하던 판({state.week}주 차)이 있어요. 칸을 누르면 새로 시작할지 먼저 물어봐요.
           </AppText>
         ) : null}
       </View>
@@ -52,13 +58,27 @@ export default function RecordsScreen() {
             {combos
               .filter((c) => c.year === year)
               .map((combo) => (
-                <RecordCell key={comboKey(combo)} combo={combo} record={records[comboKey(combo)]} onPress={() => play(combo)} />
+                <RecordCell key={comboKey(combo)} combo={combo} record={records[comboKey(combo)]} onPress={() => (inProgress ? setPending(combo) : play(combo))} />
               ))}
           </View>
         </View>
       ))}
 
       <AppText variant="tiny">기록은 이 휴대폰에만 저장돼요. 앱을 지우면 함께 사라져요.</AppText>
+
+      <ConfirmDialog
+        visible={!!pending}
+        title="새로 시작할까요?"
+        message={
+          pending
+            ? `${pending.year}년 ${SEASON_LABEL[pending.season]} · ${GREENHOUSE_LABEL[pending.greenhouse]}로 새 판을 시작해요. 하던 농사(${state.week}주 차)는 사라져요.`
+            : undefined
+        }
+        confirmLabel="새로 시작"
+        danger
+        onConfirm={() => pending && play(pending)}
+        onCancel={() => setPending(undefined)}
+      />
     </Screen>
   );
 }
