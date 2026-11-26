@@ -82,13 +82,17 @@ export default function PlayScreen() {
   const usedLabor = chosen.reduce((sum, id) => sum + ACTION_CARDS[id].labor, 0);
   const remaining = laborLeft - usedLabor;
   const needsEvent = !!currentWeek.event && !eventChoice;
+  // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
+  const budgetLeft = state.budget - (eventChoice?.cost ?? 0) - chosen.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0);
+  const canAfford = (id: CardId) => remaining >= ACTION_CARDS[id].labor && budgetLeft >= ACTION_CARDS[id].cost;
+  const shortOfMoney = !needsEvent && CARD_ORDER.some((id) => !chosen.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft < ACTION_CARDS[id].cost);
   const isLastWeek = currentWeek.week === weeks.length;
   const snap = snapshot(currentWeek);
   const [y, m] = currentWeek.startDate.split('-');
 
   const toggle = (id: CardId) =>
     setChosen((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : remaining >= ACTION_CARDS[id].labor ? [...prev, id] : prev,
+      prev.includes(id) ? prev.filter((c) => c !== id) : canAfford(id) ? [...prev, id] : prev,
     );
 
   const next = () => {
@@ -128,7 +132,7 @@ export default function PlayScreen() {
         </View>
         <View style={styles.headRight}>
           <AppText weight="bold" style={{ color: Colors.text, fontSize: 15 }}>
-            예산 {state.budget.toLocaleString()}원
+            예산 {budgetLeft.toLocaleString()}원
           </AppText>
           <View style={styles.laborRow}>
             <AppText variant="caption">노동력</AppText>
@@ -249,12 +253,17 @@ export default function PlayScreen() {
               label={ACTION_CARDS[id].label}
               hint={ACTION_CARDS[id].hint}
               selected={chosen.includes(id)}
-              disabled={needsEvent || (!chosen.includes(id) && remaining < ACTION_CARDS[id].labor)}
+              disabled={needsEvent || (!chosen.includes(id) && !canAfford(id))}
               onPress={() => toggle(id)}
             />
           ))}
         </View>
         {needsEvent ? <AppText variant="caption">위기에 먼저 대응해야 할 일을 고를 수 있어요.</AppText> : null}
+        {shortOfMoney ? (
+          <AppText variant="caption" style={{ color: Colors.dangerDark }}>
+            예산이 모자라 고를 수 없는 카드가 있어요.
+          </AppText>
+        ) : null}
       </View>
     </GameLayout>
   );
