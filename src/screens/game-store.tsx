@@ -45,7 +45,7 @@ type GameContextValue = {
   /** 고른 카드로 이번 주 진행 */
   playWeek: (cards: CardId[]) => void;
   /**
-   * ⚠ 개발용: 남은 주를 한 번에 진행해 결과까지 감 (할 일 카드 없음, 위기는 두 번째 선택지)
+   * ⚠ 개발용: 남은 주를 한 번에 진행해 결과까지 감 (할 일 카드 없음, 위기 선택지는 무작위)
    * 화면 확인용이라 배포 전에 버튼과 함께 지움
    */
   devFinish: () => void;
@@ -171,7 +171,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       for (let i = state.week - 1; i < weeks.length; i++) {
         const week = weeks[i];
         const choices = week.event ? getChoices(week.event) : [];
-        const choice = i === state.week - 1 && eventChoice ? eventChoice : (choices[1] ?? choices[0]);
+        const choice = i === state.week - 1 && eventChoice ? eventChoice : choices[Math.floor(Math.random() * choices.length)];
         next = applyWeek(next, week, [], choice);
       }
       commit(next);
