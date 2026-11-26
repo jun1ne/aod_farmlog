@@ -44,7 +44,7 @@ const KIND_STYLE: Record<EventKind, { color: string; soft: string; thresholds: C
 /** ③ 이벤트 화면: 실제 기록에서 뽑은 위기 구간에 대응하기 */
 export default function EventScreen() {
   const router = useRouter();
-  const { currentWeek, chooseEvent } = useGame();
+  const { currentWeek, state, chooseEvent } = useGame();
   const [choiceId, setChoiceId] = useState<string>();
 
   const event = currentWeek?.event;
@@ -111,7 +111,8 @@ export default function EventScreen() {
       <View style={{ gap: Spacing.md }}>
         {choices.map((c) => {
           const on = c.id === choiceId;
-          const tooMuch = c.labor > LABOR_PER_WEEK;
+          const noMoney = c.cost > state.budget;
+          const tooMuch = c.labor > LABOR_PER_WEEK || noMoney;
           return (
             <Pressable
               key={c.id}
@@ -119,7 +120,7 @@ export default function EventScreen() {
               accessibilityState={{ selected: on, disabled: tooMuch }}
               disabled={tooMuch}
               onPress={() => setChoiceId(c.id)}
-              style={[styles.choice, on && styles.choiceOn]}>
+              style={[styles.choice, on && styles.choiceOn, tooMuch && { opacity: 0.45 }]}>
               <View style={styles.choiceHead}>
                 <AppText weight="bold" style={styles.choiceTitle}>
                   {c.label}
@@ -129,8 +130,8 @@ export default function EventScreen() {
                   {c.cost ? ` · ${c.cost >= 10_000 ? `${c.cost / 10_000}만원` : `${c.cost.toLocaleString()}원`}` : ''}
                 </AppText>
               </View>
-              <AppText variant="body" style={{ color: Colors.textMuted }}>
-                {c.summary}
+              <AppText variant="body" style={{ color: noMoney ? Colors.dangerDark : Colors.textMuted }}>
+                {noMoney ? `예산이 모자라요 (남은 예산 ${state.budget.toLocaleString()}원)` : c.summary}
               </AppText>
             </Pressable>
           );
