@@ -169,9 +169,9 @@ export default function PlayScreen() {
           />
           <View style={styles.legend}>
             <View style={[styles.legendLine, { backgroundColor: FarmColors.temp }]} />
-            <AppText variant="tiny">실제 농부의 온실</AppText>
+            <AppText variant="tiny">기본 온실</AppText>
             <View style={[styles.legendLine, { backgroundColor: FarmColors.growth }]} />
-            <AppText variant="tiny">내 선택을 더하면</AppText>
+            <AppText variant="tiny">내 온실</AppText>
           </View>
         </View>
       </Panel>
