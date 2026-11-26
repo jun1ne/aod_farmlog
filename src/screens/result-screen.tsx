@@ -125,9 +125,7 @@ export default function ResultScreen() {
             summary.losses.map((l, i) => (
               <View key={`${l.week}-${i}`} style={styles.cause}>
                 <View style={[styles.weekBadge, { backgroundColor: CAUSE_COLOR[l.kind] }]}>
-                  <AppText weight="bold" style={{ color: Colors.onPrimary }}>
-                    {l.week}주
-                  </AppText>
+                  <WeekNo week={l.week} size={20} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={styles.causeHead}>
@@ -215,6 +213,20 @@ export default function ResultScreen() {
   );
 }
 
+/** 주차 배지 안 글자: 숫자 크게 + "주 차" 작게 (예: 15 / 주 차) */
+function WeekNo({ week, size }: { week: number; size: number }) {
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: size, lineHeight: size * 1.15 }}>
+        {week}
+      </AppText>
+      <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: Math.round(size * 0.55), lineHeight: Math.round(size * 0.75) }}>
+        주 차
+      </AppText>
+    </View>
+  );
+}
+
 function won(n: number) {
   return n >= 10_000 ? `${(n / 10_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}만원` : `${n.toLocaleString()}원`;
 }
@@ -257,9 +269,7 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
           {crises.map((c) => (
             <View key={c.week} style={styles.crisis}>
               <View style={[styles.crisisBadge, { backgroundColor: CAUSE_COLOR[c.kind] }]}>
-                <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 13 }}>
-                  {c.week}주
-                </AppText>
+                <WeekNo week={c.week} size={15} />
               </View>
               <View style={{ flex: 1 }}>
                 <AppText weight="bold" style={{ fontSize: 14, color: Colors.text }} numberOfLines={1}>
@@ -429,7 +439,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Colors.surface,
   },
-  crisisBadge: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  crisisBadge: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.sm },
   tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: '#1F2A1F' },
