@@ -15,6 +15,7 @@ import {
   type WeekData,
 } from '@/engine';
 
+import { unlocksForWeek } from './dex-unlocks';
 import { addRecord, type RecordBook, type RecordResult } from './records';
 
 /**
@@ -64,6 +65,12 @@ type SavedGame = { settings: GameSettings; state: GameState; eventChoiceId?: str
 
 function union(a: string[], b: string[]) {
   return [...a, ...b.filter((x) => !a.includes(x))];
+}
+
+/** 위기 대응 말고 다른 길(할 일 카드 첫 사용·생육 단계)로 얻은 도감 카드를 이번 판 기록에 더함 */
+function withUnlocks(state: GameState, names: string[]): GameState {
+  const dex = union(state.dex, names);
+  return dex.length === state.dex.length ? state : { ...state, dex };
 }
 
 function save(key: string, value: unknown) {
@@ -164,7 +171,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     },
     playWeek: (cards) => {
       if (!currentWeek) return;
-      commit(applyWeek(state, currentWeek, cards, eventChoice));
+      commit(withUnlocks(applyWeek(state, currentWeek, cards, eventChoice), unlocksForWeek(currentWeek.week, cards)));
     },
     devFinish: () => {
       let next = state;
@@ -173,7 +180,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         // 예산 안에서 고를 수 있는 대응 중 무작위 (게임 화면과 같은 규칙)
         const choices = week.event ? getChoices(week.event).filter((c) => c.cost <= next.budget) : [];
         const choice = i === state.week - 1 && eventChoice ? eventChoice : choices[Math.floor(Math.random() * choices.length)];
-        next = applyWeek(next, week, [], choice);
+        next = withUnlocks(applyWeek(next, week, [], choice), unlocksForWeek(week.week, []));
       }
       commit(next);
     },
