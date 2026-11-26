@@ -14,7 +14,7 @@ import {
 
 import { useGame } from './game-store';
 import { DexArt } from './parts/dex-art';
-import { Bar } from './parts/widgets';
+import { Bar, HomeButton } from './parts/widgets';
 
 const TONE: Record<DexTone, { color: string; soft: string }> = {
   heat: { color: FarmColors.temp, soft: FarmColors.tempSoft },
@@ -43,6 +43,10 @@ export default function DexScreen() {
 
   return (
     <Screen withTabs={false}>
+      <HomeButton />
+      <AppText variant="title" accessibilityRole="header" style={{ fontSize: 26, lineHeight: 34 }}>
+        농사 도감
+      </AppText>
       <View style={styles.summary}>
         <View style={styles.summaryHead}>
           <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>

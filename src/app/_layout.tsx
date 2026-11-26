@@ -69,8 +69,8 @@ export default function RootLayout() {
           <Stack.Screen name="play" options={{ headerShown: false }} />
           <Stack.Screen name="event" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
           <Stack.Screen name="result" options={{ headerShown: false, gestureEnabled: false }} />
-          <Stack.Screen name="dex" options={{ title: '농사 도감' }} />
-          <Stack.Screen name="records" options={{ title: '내 기록' }} />
+          <Stack.Screen name="dex" options={{ headerShown: false }} />
+          <Stack.Screen name="records" options={{ headerShown: false }} />
           <Stack.Screen name="design" options={{ title: '디자인 부품' }} />
         </Stack>
       </ThemeProvider>

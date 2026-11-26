@@ -8,6 +8,7 @@ import type { GameSettings } from '@/engine';
 
 import { useGame } from './game-store';
 import { ConfirmDialog } from './parts/confirm-dialog';
+import { HomeButton } from './parts/widgets';
 import { allCombos, comboKey, GREENHOUSE_LABEL, SEASON_LABEL, YEARS } from './game-options';
 import type { GameRecord } from './records';
 
@@ -30,6 +31,10 @@ export default function RecordsScreen() {
 
   return (
     <Screen withTabs={false}>
+      <HomeButton />
+      <AppText variant="title" accessibilityRole="header" style={{ fontSize: 26, lineHeight: 34 }}>
+        내 기록
+      </AppText>
       <View style={styles.summary}>
         <View style={styles.summaryHead}>
           <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
