@@ -63,7 +63,7 @@ function snapshot(week: WeekData) {
 /** ② 플레이 화면: 이번 주 온실 상태 보고 할 일 카드 고르기 */
 export default function PlayScreen() {
   const router = useRouter();
-  const { settings, state, weeks, currentWeek, eventChoice, laborLeft, playWeek } = useGame();
+  const { settings, state, weeks, currentWeek, eventChoice, laborLeft, playWeek, devFinish } = useGame();
   // 고른 카드는 "주차 + 위기 선택"마다 새로 시작 (위기 선택에 노동력을 쓰면 다시 고르게 함)
   const pickKey = `${currentWeek?.week ?? 0}-${eventChoice?.id ?? ''}`;
   const [picked, setPicked] = useState<{ key: string; cards: CardId[] }>({ key: '', cards: [] });
@@ -99,7 +99,23 @@ export default function PlayScreen() {
   return (
     <GameLayout
       footer={<GameButton label={isLastWeek ? '수확하기' : '다음 주로'} onPress={next} disabled={needsEvent} />}>
-      <HomeButton />
+      <View style={sharedStyles.between}>
+        <HomeButton />
+        {/* ⚠ 개발용: 남은 주를 한 번에 넘겨 결과 화면 확인. 배포 빌드(__DEV__ false)에서는 안 보임 — 나중에 지움 */}
+        {__DEV__ ? (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.devSkip}
+            onPress={() => {
+              devFinish();
+              router.replace('/result');
+            }}>
+            <AppText weight="bold" style={{ fontSize: 13, color: Colors.parentDark }}>
+              ⏩ 개발용: 바로 결과
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
       {/* 머리: 주차·예산·노동력 */}
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
@@ -276,4 +292,13 @@ const styles = StyleSheet.create({
   },
   eventDone: { padding: Spacing.lg, borderRadius: 16, backgroundColor: FarmColors.goodSoft, gap: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
+  devSkip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: Colors.parent,
+    backgroundColor: Colors.parentSoft,
+  },
 });

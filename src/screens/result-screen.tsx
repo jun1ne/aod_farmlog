@@ -1,15 +1,17 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { openBrowserAsync } from 'expo-web-browser';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { findDexCard } from '@/data/dex-cards';
-import { summarize } from '@/engine';
+import { START_BUDGET, summarize } from '@/engine';
 
 import { useGame } from './game-store';
 import { GameLayout } from './parts/game-layout';
 import { GameButton, HomeButton } from './parts/widgets';
+import { buildLedger, compareWithFarmer, type FarmerCompare } from './result-compare';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 const CAUSE_COLOR = {
@@ -20,12 +22,22 @@ const CAUSE_COLOR = {
   water: FarmColors.causeWater,
 } as const;
 
-/** ④ 결과 화면: 등급·수확률·주차별 원인 분석·얻은 지식·교육 연결 */
+/** 전국 단위 교육·귀농 안내 (기획서 9: 교육 연결 = 군산 예시 + 전국 안내 링크) */
+const EDU_LINKS = [
+  { title: '농업교육포털', desc: '농업·스마트팜 교육 과정 찾기', url: 'https://agriedu.net/' },
+  { title: '그린대로', desc: '귀농귀촌 교육·정책 안내', url: 'https://www.greendaero.go.kr/' },
+];
+
+type Tab = 'cause' | 'ledger' | 'lesson';
+
+/** ④ 결과 화면: 등급·수확률·실제 농부와 비교·원인 분석·농사 장부·얻은 지식·교육 연결 */
 export default function ResultScreen() {
   const router = useRouter();
-  const { state, settings, start, lastResult } = useGame();
-  const [tab, setTab] = useState<'cause' | 'lesson'>('cause');
+  const { state, settings, weeks, start, lastResult } = useGame();
+  const [tab, setTab] = useState<Tab>('cause');
   const summary = summarize(state);
+  const compare = useMemo(() => compareWithFarmer(state, weeks), [state, weeks]);
+  const ledger = useMemo(() => buildLedger(state, weeks), [state, weeks]);
 
   const hero = (
     <View style={styles.hero}>
@@ -52,7 +64,10 @@ export default function ResultScreen() {
         </View>
       </View>
       {lastResult ? (
-        <Pressable onPress={() => router.push('/records')} accessibilityRole="link" style={[styles.record, lastResult.isNewBest && { backgroundColor: FarmColors.grade }]}>
+        <Pressable
+          onPress={() => router.push('/records')}
+          accessibilityRole="link"
+          style={[styles.record, lastResult.isNewBest && { backgroundColor: FarmColors.grade }]}>
           <AppText weight="bold" style={{ color: lastResult.isNewBest ? FarmColors.gradeText : Colors.onPrimary, fontSize: 15 }}>
             {lastResult.isNewBest
               ? lastResult.previous
@@ -64,7 +79,7 @@ export default function ResultScreen() {
         </Pressable>
       ) : null}
       <View style={styles.tiles}>
-        <Tile label="남은 예산" value={`${Math.round(summary.budgetLeft / 10_000)}만원`} />
+        <Tile label="남은 예산" value={won(summary.budgetLeft)} />
         <Tile label="위기 대응" value={`${summary.crisisHandled} / ${summary.crisisTotal}`} />
         <Tile label="새 도감" value={`${summary.lessons.length}장`} />
       </View>
@@ -91,8 +106,11 @@ export default function ResultScreen() {
           </View>
         </View>
       }>
+      <FarmerComparePanel compare={compare} />
+
       <View style={styles.tabs}>
         <TabButton label="원인 분석" on={tab === 'cause'} onPress={() => setTab('cause')} />
+        <TabButton label="농사 장부" on={tab === 'ledger'} onPress={() => setTab('ledger')} />
         <TabButton label="얻은 지식" on={tab === 'lesson'} onPress={() => setTab('lesson')} />
       </View>
 
@@ -125,9 +143,28 @@ export default function ResultScreen() {
               </View>
             ))
           )}
-          <AppText variant="caption">
-            사용한 예산 {summary.budgetUsed.toLocaleString()}원 · 예상 매출(KAMIS 시세 기준)은 연결 예정
-          </AppText>
+        </View>
+      ) : tab === 'ledger' ? (
+        <View style={styles.ledger}>
+          <LedgerRow label="예상 매출" value="시세 연결 준비 중" note="KAMIS 토마토 시세 기준 추정 (인증키를 받으면 연결)" muted />
+          <View style={styles.divider} />
+          <LedgerRow label="시작 예산" value={won(START_BUDGET)} />
+          {ledger.length === 0 ? (
+            <AppText variant="caption">돈이 드는 일을 하지 않았어요.</AppText>
+          ) : (
+            ledger.map((line) => (
+              <LedgerRow
+                key={line.label}
+                label={line.kind === 'card' ? `${line.label} ×${line.count}` : line.label}
+                value={`−${won(line.total)}`}
+                minus
+              />
+            ))
+          )}
+          <View style={styles.divider} />
+          <LedgerRow label="쓴 돈 합계" value={`−${won(summary.budgetUsed)}`} minus bold />
+          <LedgerRow label="남은 예산" value={won(summary.budgetLeft)} bold />
+          <AppText variant="tiny">비용은 게임 설정값이에요. 실제 자재·연료 가격과 다를 수 있어요.</AppText>
         </View>
       ) : (
         <View style={{ gap: Spacing.md }}>
@@ -153,11 +190,152 @@ export default function ResultScreen() {
         <AppText weight="bold" style={{ fontSize: 16, color: Colors.text }}>
           진짜로 배워보기
         </AppText>
-        {/* TODO: 군산시 농업기술센터 행사일정·농촌체험농장 데이터로 연결 (예시) */}
-        <AppText style={styles.link}>군산시 농업기술센터 교육 일정 보기</AppText>
-        <AppText style={styles.link}>가까운 농촌체험농장 찾기</AppText>
+        <AppText variant="body">게임에서 겪은 일을 실제 교육으로 이어 가 보세요.</AppText>
+        {EDU_LINKS.map((link) => (
+          <Pressable
+            key={link.url}
+            accessibilityRole="link"
+            onPress={() => openBrowserAsync(link.url).catch(() => {})}
+            style={({ pressed }) => [styles.eduLink, pressed && { opacity: 0.7 }]}>
+            <View style={{ flex: 1 }}>
+              <AppText weight="bold" style={{ fontSize: 16, color: Colors.primary }}>
+                {link.title}
+              </AppText>
+              <AppText variant="caption">{link.desc}</AppText>
+            </View>
+            <AppText weight="bold" style={{ fontSize: 18, color: Colors.primary }}>
+              ›
+            </AppText>
+          </Pressable>
+        ))}
+        {/* TODO: 군산시 농업기술센터 행사일정·농촌체험농장 데이터로 실제 일정 카드 (예시, 파일 확인 후) */}
+        <AppText variant="tiny">군산시 농업기술센터 교육 일정·농촌체험농장 안내는 데이터 연결 후 추가돼요.</AppText>
       </View>
     </GameLayout>
+  );
+}
+
+function won(n: number) {
+  return n >= 10_000 ? `${(n / 10_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}만원` : `${n.toLocaleString()}원`;
+}
+
+/** 실제 농부 관리만 vs 내 선택 (기획서 4.3) */
+function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
+  const { farmer, mine, crises } = compare;
+  const diff = mine.harvestPct - farmer.harvestPct;
+  const headline =
+    diff > 0
+      ? `실제 농부의 관리에 내 선택을 더해 수확을 ${diff}%p 더 지켰어요`
+      : diff < 0
+        ? `내 선택이 오히려 수확을 ${-diff}%p 줄였어요`
+        : '실제 농부의 관리와 수확이 같았어요';
+  return (
+    <View style={styles.compare}>
+      <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
+        실제 농부 vs 나
+      </AppText>
+      <AppText variant="body" style={{ color: diff >= 0 ? FarmColors.goodText : Colors.dangerDark }}>
+        {headline}
+      </AppText>
+      <View style={styles.compareHead}>
+        <View style={{ flex: 1 }} />
+        <AppText variant="caption" style={styles.compareCol}>
+          농부 관리만
+        </AppText>
+        <AppText variant="caption" style={[styles.compareCol, { color: Colors.primary }]}>
+          내 선택 더함
+        </AppText>
+      </View>
+      <CompareRow label="수확률" a={`${farmer.harvestPct}%`} b={`${mine.harvestPct}%`} />
+      <CompareRow label="상품 비율" a={`${farmer.qualityPct}%`} b={`${mine.qualityPct}%`} />
+      <CompareRow label="등급" a={farmer.grade} b={mine.grade} />
+      {crises.length ? (
+        <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
+          <AppText weight="bold" style={{ fontSize: 14, color: Colors.textMuted }}>
+            위기 때 피해 (농부 관리만 → 나)
+          </AppText>
+          {crises.map((c) => (
+            <View key={c.week} style={styles.crisis}>
+              <View style={[styles.crisisBadge, { backgroundColor: CAUSE_COLOR[c.kind] }]}>
+                <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 13 }}>
+                  {c.week}주
+                </AppText>
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText weight="bold" style={{ fontSize: 14, color: Colors.text }} numberOfLines={1}>
+                  {c.title}
+                </AppText>
+                <AppText variant="caption" numberOfLines={1}>
+                  내 대응: {c.myChoice}
+                </AppText>
+              </View>
+              <AppText weight="bold" style={{ fontSize: 14, color: Colors.textSecondary }}>
+                −{c.farmerLossPct}%
+              </AppText>
+              <AppText style={{ color: Colors.textSecondary }}>→</AppText>
+              <AppText
+                weight="bold"
+                style={{ fontSize: 14, color: c.myLossPct < c.farmerLossPct ? FarmColors.goodText : Colors.dangerDark }}>
+                −{c.myLossPct}%
+              </AppText>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {/* TODO: 스마트팜 데이터 마트 "비슷한 날 다른 토마토 농가" 비교 (기획서 v0.4 2.1·7장) */}
+      <AppText variant="tiny">
+        농부 관리만 = 파주 온실 실측 그대로, 내 카드·위기 대응 없이 계산한 값이에요(임시 계산). 다른 토마토 농가와의 비교는
+        데이터 연결 후 추가돼요.
+      </AppText>
+    </View>
+  );
+}
+
+function CompareRow({ label, a, b }: { label: string; a: string; b: string }) {
+  return (
+    <View style={styles.compareRow}>
+      <AppText variant="body" style={{ flex: 1, color: Colors.text }}>
+        {label}
+      </AppText>
+      <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.textSecondary }]}>
+        {a}
+      </AppText>
+      <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.primary }]}>
+        {b}
+      </AppText>
+    </View>
+  );
+}
+
+function LedgerRow({
+  label,
+  value,
+  note,
+  minus,
+  bold,
+  muted,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  minus?: boolean;
+  bold?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={styles.ledgerRow}>
+        <AppText weight={bold ? 'bold' : undefined} variant="body" style={{ flex: 1, color: Colors.text, fontSize: 15 }}>
+          {label}
+        </AppText>
+        <AppText
+          weight="bold"
+          style={{ fontSize: 15, color: muted ? Colors.textSecondary : minus ? Colors.dangerDark : Colors.text }}>
+          {value}
+        </AppText>
+      </View>
+      {note ? <AppText variant="tiny">{note}</AppText> : null}
+    </View>
   );
 }
 
@@ -181,7 +359,7 @@ function TabButton({ label, on, onPress }: { label: string; on: boolean; onPress
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={[styles.tab, on ? styles.tabOn : styles.tabOff]}>
-      <AppText weight="bold" style={{ fontSize: 16, color: on ? Colors.onPrimary : Colors.text }}>
+      <AppText weight="bold" style={{ fontSize: 15, color: on ? Colors.onPrimary : Colors.text }}>
         {label}
       </AppText>
     </Pressable>
@@ -226,6 +404,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 2,
   },
+  compare: {
+    padding: Spacing.lg,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#CFE1C3',
+    backgroundColor: FarmColors.goodSoft,
+    gap: Spacing.sm,
+  },
+  compareHead: { flexDirection: 'row', alignItems: 'center', marginTop: Spacing.xs },
+  compareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: '#CFE1C3',
+  },
+  compareCol: { width: 84, textAlign: 'center' },
+  crisis: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.sm,
+    borderRadius: 12,
+    backgroundColor: Colors.surface,
+  },
+  crisisBadge: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.sm },
   tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: '#1F2A1F' },
@@ -241,7 +445,24 @@ const styles = StyleSheet.create({
   },
   weekBadge: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   causeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lesson: { gap: Spacing.xs, padding: Spacing.lg, borderRadius: 16, backgroundColor: Colors.surface, borderWidth: 2, borderColor: Colors.border },
+  ledger: {
+    padding: Spacing.lg,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    gap: Spacing.sm,
+  },
+  ledgerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  divider: { height: 1, backgroundColor: Colors.divider, marginVertical: Spacing.xs },
+  lesson: {
+    gap: Spacing.xs,
+    padding: Spacing.lg,
+    borderRadius: 16,
+    backgroundColor: Colors.surface,
+    borderWidth: 2,
+    borderColor: Colors.border,
+  },
   learn: {
     padding: Spacing.lg,
     borderRadius: 20,
@@ -249,6 +470,14 @@ const styles = StyleSheet.create({
     borderColor: '#EED9A8',
     backgroundColor: Colors.parentSoft,
     gap: Spacing.sm,
+  },
+  eduLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: 14,
+    backgroundColor: Colors.surface,
   },
   link: { color: Colors.primary, textDecorationLine: 'underline', fontSize: 16 },
   buttons: { flexDirection: 'row', gap: Spacing.md },
