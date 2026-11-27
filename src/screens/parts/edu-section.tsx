@@ -95,7 +95,7 @@ export function EduSection() {
       {villages.length ? (
         <View style={{ gap: Spacing.sm }}>
           <AppText weight="bold" style={styles.sub}>
-            파주·경기 농촌체험마을
+            농촌체험마을
           </AppText>
           {villages.map((v) => (
             <View key={`${v.village}-${v.program}`} style={styles.card}>
