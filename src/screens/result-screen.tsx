@@ -9,6 +9,7 @@ import { findDexCard } from '@/data/dex-cards';
 import { START_BUDGET, summarize } from '@/engine';
 
 import { useGame } from './game-store';
+import { EduSection } from './parts/edu-section';
 import { GameLayout } from './parts/game-layout';
 import { GameButton, HomeButton } from './parts/widgets';
 import { buildLedger, compareWithFarmer, type FarmerCompare } from './result-compare';
@@ -206,8 +207,7 @@ export default function ResultScreen() {
             </AppText>
           </Pressable>
         ))}
-        {/* TODO: src/data/education.json 으로 실제 일정 카드 (events: 전국 농업기술센터 행사, villages: 경기도 농촌체험휴양마을). 모양은 README "데이터 형식" */}
-        <AppText variant="tiny">농업기술센터 교육 일정·농촌체험휴양마을 안내는 데이터 연결 후 추가돼요.</AppText>
+        <EduSection />
       </View>
     </GameLayout>
   );
