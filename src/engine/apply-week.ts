@@ -72,6 +72,7 @@ export function applyWeek(
   const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), weekData.temp, weekData.humidity, {
     cards: chosenCards,
     flowering: true,
+    light: weekData.light,
   });
 
   // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산

@@ -105,6 +105,11 @@ type DayAcc = {
   nightMin: number;
   /** 오전(06~10시) 젖은 칸 수 (궤양병) */
   morningWet: number;
+  /** 광량 합·값이 있는 칸 수 (흐린 날 판정) */
+  lightSum: number;
+  lightSlots: number;
+  /** 오늘 잎마름역병 감염 횟수 (흐린 날이면 더함) */
+  blightInfections: number;
 };
 
 export type PestState = {
@@ -136,6 +141,10 @@ export type PestState = {
   arrived: Record<PestId, boolean>;
   /** 쌓인 피해 (잎·포기·열매) */
   damage: DamageState;
+  /** 최근 날들의 하루 광량 합 (흐린 날 판정 기준, 최대 LIGHT_HISTORY_DAYS개). 예전 저장본엔 없을 수 있음 */
+  lightHistory?: number[];
+  /** 흐린 날로 판정한 날 수 */
+  cloudyDays?: number;
 };
 
 /** 한 번 호출(칸 묶음)에서 생긴 일 — 박 농부 말·원인 설명에 씀 */
@@ -144,6 +153,8 @@ export type PestReport = {
   newGenerations: Partial<Record<PestId, number>>;
   newOutbreaks: RiskId[];
   wetHours: number;
+  /** 이번 묶음에서 흐린 날로 판정한 날 수 (광량을 넣었을 때만) */
+  cloudyDays: number;
   /** 위험 단계 (유형별은 그 유형에서 가장 높은 것) */
   levels: Record<RiskId, RiskLevel>;
   typeLevels: Record<RiskType, RiskLevel>;
@@ -158,6 +169,8 @@ export type PestOptions = {
   flowering?: boolean;
   /** 습도 처리 (기본: 원래 값 그대로) */
   humidityMode?: HumidityMode;
+  /** 30분 간격 광량 (temp와 같은 칸). 주면 잎마름역병 "흐린 날" 조건을 판정, 없으면 판정 안 함 */
+  light?: (number | null)[];
 };
 
 /** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
@@ -201,6 +214,18 @@ const INFECTION_POINTS: Partial<Record<DiseaseId, number>> = {
   mosaic: 15,
   canker: 20,
 };
+
+/**
+ * 흐린 날 (잎마름역병 대발생 조건 ③ "하루 중 2/3 이상 흐릴 때", 농사로 토마토 역병 기술자료)
+ * 광량 단위가 lux가 아니라 절대값 대신 상대값을 씀: 그날 광량 합 < 최근 28일 하루 광량 합의 상위 10% 값 × 0.5 (GAME)
+ * 파주 2025 기상청 일조율 1/3 미만인 날과 대조: 단동 맞힘 75%·헛판정 18%, 연동 62%·13%, 하루 판정 정확 83~85%
+ * 최근 날이 7일 안 되면 판정 안 함. 하루 칸의 40칸 이상에 광량이 있어야 그날을 씀
+ */
+const LIGHT_HISTORY_DAYS = 28;
+const LIGHT_HISTORY_MIN = 7;
+const LIGHT_MIN_SLOTS = 40;
+const CLOUDY_REF_QUANTILE = 0.9;
+const CLOUDY_RATIO = 0.5;
 
 /** 겹무늬병 DSV: 위험 시작 35 (TOM-CAST), 마른 날(DSV 0) 줄어드는 양과 쌓이는 상한 (GAME) */
 const DSV_DANGER = 35;
@@ -346,6 +371,15 @@ export function dailyDSV(wetHours: number, meanTemp: number) {
   return dsv;
 }
 
+/** 분위수 (선형 보간, 값이 오름차순이 아니어도 됨) */
+function quantile(values: number[], q: number) {
+  const v = values.slice().sort((a, b) => a - b);
+  const pos = (v.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return v[lo] + (v[hi] - v[lo]) * (pos - lo);
+}
+
 function levelOf(risk: number): RiskLevel {
   if (risk >= DANGER) return 'danger';
   if (risk >= CAUTION) return 'caution';
@@ -365,6 +399,9 @@ function emptyDay(): DayAcc {
     powderySlots: 0,
     nightMin: Infinity,
     morningWet: 0,
+    lightSum: 0,
+    lightSlots: 0,
+    blightInfections: 0,
   };
 }
 
@@ -392,6 +429,8 @@ export function createPestState(startDate: string | null = null): PestState {
     startDate,
     arrived: Object.fromEntries(PEST_IDS.map((p) => [p, startDate == null])) as Record<PestId, boolean>,
     damage: createDamageState(),
+    lightHistory: [],
+    cloudyDays: 0,
   };
 }
 
@@ -412,6 +451,7 @@ export function assessPests(
   const infections: Partial<Record<DiseaseId, number>> = {};
   const newGenerations: Partial<Record<PestId, number>> = {};
   const outbreaksBefore = new Set(s.outbreaks);
+  const cloudyBefore = s.cloudyDays ?? 0;
   let wetSlotsTotal = 0;
 
   const addRisk = (id: RiskId, pts: number) => {
@@ -446,6 +486,12 @@ export function assessPests(
     const t = climate.temp[i];
     const h = climate.humidity[i];
     const hour = hourOf(s.slot);
+    // 광량은 카드와 상관없이 그날 하늘을 보는 값이라 원래 값 그대로, 온도·습도가 빈 칸이어도 셈
+    const lux = options.light?.[i];
+    if (lux != null) {
+      s.day.lightSum += lux;
+      s.day.lightSlots++;
+    }
     if (s.startDate && s.slot % SLOTS_PER_DAY === 0) {
       const m = monthAt(s.startDate, s.slot);
       for (const p of PEST_IDS) if (!s.arrived[p] && PEST_ARRIVAL_MONTHS[p].includes(m)) s.arrived[p] = true;
@@ -484,6 +530,7 @@ export function assessPests(
         s.runs.blight++;
         if (s.runs.blight >= 8) {
           infect('lateBlight');
+          s.day.blightInfections++;
           s.runs.blight = 0;
         }
       } else s.runs.blight = 0;
@@ -550,6 +597,7 @@ export function assessPests(
       newGenerations,
       newOutbreaks: s.outbreaks.filter((id) => !outbreaksBefore.has(id)),
       wetHours: wetSlotsTotal / 2,
+      cloudyDays: (s.cloudyDays ?? 0) - cloudyBefore,
       levels,
       typeLevels,
       top,
@@ -561,8 +609,8 @@ export function assessPests(
 function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void) {
   const d = s.day;
   const todayInfected = new Set<RiskId>();
-  const mark = (id: DiseaseId) => {
-    infect(id);
+  const mark = (id: DiseaseId, times = 1) => {
+    infect(id, times);
     todayInfected.add(id);
   };
 
@@ -589,6 +637,16 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
 
     // 궤양병: 이슬 있는 오전(2시간 이상 젖음)에 곁순 따기, 하루 평균 20~30°C (경상국립대 적온 25~27°C, 한여름 진전 없음)
     if (cards.includes('prune') && d.morningWet >= 4 && mean >= 20 && mean <= 30) mark('canker');
+  }
+
+  // 흐린 날: 잎마름역병 대발생 조건 ①②③이 겹친 날이라 그날 감염을 한 번 더 셈 (곱절은 GAME)
+  if (d.lightSlots >= LIGHT_MIN_SLOTS) {
+    const hist = s.lightHistory ?? [];
+    if (hist.length >= LIGHT_HISTORY_MIN && d.lightSum < quantile(hist, CLOUDY_REF_QUANTILE) * CLOUDY_RATIO) {
+      s.cloudyDays = (s.cloudyDays ?? 0) + 1;
+      if (d.blightInfections > 0) mark('lateBlight', d.blightInfections);
+    }
+    s.lightHistory = [...hist, d.lightSum].slice(-LIGHT_HISTORY_DAYS);
   }
 
   for (const id of RISK_IDS) {

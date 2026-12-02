@@ -129,6 +129,35 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok("병해충 없으면 피해 0", clean.harvestLossPct === 0 && clean.leafPct === 0);
 }
 
+// 14. 흐린 날(광량이 최근 맑은 날의 절반 미만)에는 잎마름역병 감염을 한 번 더 셈
+{
+  // 밤마다 젖음 + 15°C 10시간(00~05시·19~24시 → 감염 2회/일), 낮은 25°C·60%
+  const day = (n: number) => {
+    const t: number[] = [], h: number[] = [];
+    for (let d = 0; d < n; d++)
+      for (let k = 0; k < 48; k++) {
+        const night = k < 10 || k >= 38;
+        t.push(night ? 15 : 25);
+        h.push(night ? 95 : 60);
+      }
+    return { t, h };
+  };
+  const sunny = (n: number) => Array.from({ length: 48 * n }, (_, k) => ((k % 48) >= 14 && (k % 48) < 34 ? 100 : 0));
+  const { t, h } = day(10);
+  const allSunny = sunny(10);
+  const lastCloudy = [...sunny(9), ...sunny(1).map((v) => v * 0.3)];
+  const a = assessPests(createPestState(), t, h, { light: allSunny });
+  const b = assessPests(createPestState(), t, h, { light: lastCloudy });
+  const c = assessPests(createPestState(), t, h);
+  ok('맑은 날만 → 흐린 날 0', a.report.cloudyDays === 0, a.report.cloudyDays);
+  ok('마지막 날 광량 30% → 흐린 날 1', b.report.cloudyDays === 1, b.report.cloudyDays);
+  ok('흐린 날 잎마름역병 감염 더함', (b.report.infections.lateBlight ?? 0) > (a.report.infections.lateBlight ?? 0),
+    `${a.report.infections.lateBlight} → ${b.report.infections.lateBlight}`);
+  ok('광량 없으면 판정 안 함 (맑은 날과 같음)', c.report.infections.lateBlight === a.report.infections.lateBlight);
+  const early = assessPests(createPestState(), day(3).t, day(3).h, { light: sunny(3).map((v) => v * 0.1) });
+  ok('최근 날 7일 미만이면 판정 안 함', early.report.cloudyDays === 0);
+}
+
 // 7. 2주 봄 시나리오 요약
 {
   const { t, h } = fakeDays(14);
