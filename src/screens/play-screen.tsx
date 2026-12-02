@@ -19,7 +19,7 @@ import {
 } from '@/engine';
 
 import { useGame } from './game-store';
-import { EventIcon, TomatoPlant } from './parts/farm-art';
+import { EventIcon, TomatoPlant, type PlantPest } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
 import { TempChart } from './parts/temp-chart';
 import {
@@ -36,6 +36,7 @@ import {
 } from './parts/widgets';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
+const PLANT_PEST_IDS: PlantPest['id'][] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
 
 function avg(values: (number | null)[]) {
   const nums = values.filter((v): v is number => v !== null);
@@ -92,6 +93,11 @@ export default function PlayScreen() {
     if (dmg.plantPct >= 1) parts.push(`병든 포기 ${Math.round(dmg.plantPct)}%`);
     return parts.join(' · ');
   })();
+  // 작물 그림: 잎 피해·병든 포기·주의 이상인 해충
+  const pestDmg = state.pest ? pestDamageSummary(state.pest) : null;
+  const plantPests: PlantPest[] = state.pest
+    ? PLANT_PEST_IDS.filter((id) => state.pest!.risk[id] >= 40).map((id) => ({ id, danger: state.pest!.risk[id] >= 70 }))
+    : [];
   // 박 농부: 병해충이 주의 이상이면 병해충 조언(이유 + 도움 되는 카드), 아니면 이번 주 날씨 조언
   const mentorText = (state.pest && pestAdvice(state.pest)) ?? getAdvice(currentWeek);
   const remaining = laborLeft - usedLabor;
@@ -197,7 +203,14 @@ export default function PlayScreen() {
       {/* 내 토마토 */}
       <View style={sharedStyles.row}>
         <View style={styles.plantBox}>
-          <TomatoPlant vitality={state.vitality} fruits={Math.min(4, Math.floor(currentWeek.week / 4))} size={96} />
+          <TomatoPlant
+            vitality={state.vitality}
+            fruits={Math.min(4, Math.floor(currentWeek.week / 4))}
+            size={96}
+            leafPct={pestDmg?.leafPct ?? 0}
+            plantPct={pestDmg?.plantPct ?? 0}
+            pests={plantPests}
+          />
         </View>
         <Panel style={{ flex: 1 }}>
           <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>

@@ -89,6 +89,11 @@ export const FarmColors = {
   tomatoRed: '#D9452B',
   tomatoOrange: '#E8A33A',
   tomatoGreen: '#9CCB7A',
+  /** 병해충 그림: 상한 잎(누런 잎)·병 반점·바이러스 얼룩·해충 */
+  leafSick: '#B7B04A',
+  leafSpot: '#6E4423',
+  leafMottle: '#E3DC86',
+  pestBug: '#3B3A2E',
   glass: '#EAF2F4',
   frame: '#7FA8B8',
 } as const;
