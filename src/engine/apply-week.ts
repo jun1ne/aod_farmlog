@@ -1,4 +1,5 @@
 import { ACTION_CARDS, START_BUDGET } from './cards';
+import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
 
 /** 30분 간격 값 1칸 = 0.5시간 */
@@ -67,6 +68,13 @@ export function applyWeek(
   const goodHours = hoursWhere(temps, (t) => t >= 15 && t <= 28);
   const humidHours = hoursWhere(weekData.humidity, (h) => h >= 90) * (chosenCards.includes('vent') ? 0.6 : 1);
 
+  // 병해충 (담당: 최준원, src/engine/pest.ts). 정식할 때 첫 꽃송이가 1할쯤 핀 모종을 심으므로 처음부터 꽃 피는 시기로 봄
+  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), weekData.temp, weekData.humidity, {
+    cards: chosenCards,
+    flowering: true,
+    light: weekData.light,
+  });
+
   // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산
   const watered = chosenCards.includes('water');
   const water = Math.max(0, Math.min(100, state.water + (watered ? 20 : -8)));
@@ -84,7 +92,8 @@ export function applyWeek(
     vitality: Math.max(0, Math.min(100, state.vitality + vitalityChange)),
     growth: state.growth + (goodHours / 10) * light,
     fruitSet: Math.max(0.2, Math.min(1, state.fruitSet - hotHours / 400 - (overWatered ? 0.03 : 0) + prune / 300)),
-    diseaseRisk: Math.max(0, Math.min(100, state.diseaseRisk + humidHours / 6 - (chosenCards.includes('vent') ? 6 : 0))),
+    diseaseRisk: maxPestRisk(pestResult.state),
+    pest: pestResult.state,
     dex: eventChoice?.dex && !state.dex.includes(eventChoice.dex) ? [...state.dex, eventChoice.dex] : state.dex,
     log: [
       ...state.log,
@@ -105,6 +114,7 @@ export function applyWeek(
         coldHours,
         humidHours,
         overWatered,
+        pest: pestWeekLog(pestResult.state, pestResult.report),
       },
     ],
   };

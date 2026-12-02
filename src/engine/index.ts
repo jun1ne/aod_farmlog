@@ -7,4 +7,14 @@ export { adjustTemps, applyWeek, createInitialState, hoursWhere } from './apply-
 export { ACTION_CARDS, CARD_ORDER, LABOR_PER_WEEK, START_BUDGET } from './cards';
 export { EVENT_CHOICES, getChoices } from './event-choices';
 export { summarize } from './summary';
+export {
+  pestAdvice,
+  pestDamageSummary,
+  pestMood,
+  RISK_NAME,
+  riskyPests,
+  type MentorMood,
+  type RiskId,
+  type RiskLevel,
+} from './pest';
 export type * from './types';

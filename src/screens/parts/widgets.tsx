@@ -5,6 +5,7 @@ import { AppText } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 import { MentorFace } from './farm-art';
+import type { MentorMood } from '@/engine';
 
 /** 큰 버튼 (시안의 "농사 시작하기", "다음 주로", "이렇게 하기") */
 export function GameButton({
@@ -202,10 +203,11 @@ export function ActionTile({
 }
 
 /** 멘토 말풍선 */
-export function MentorBubble({ text }: { text: string }) {
+/** 멘토 박 농부 말풍선. mood: 편안 / 걱정 / 놀람 (병해충 위험 단계) */
+export function MentorBubble({ text, mood = 'calm' }: { text: string; mood?: MentorMood }) {
   return (
     <View style={styles.mentorRow}>
-      <MentorFace />
+      <MentorFace mood={mood} />
       <View style={styles.bubble}>
         <AppText variant="body" style={{ color: Colors.text, lineHeight: 23 }}>
           <AppText weight="bold" style={{ color: Colors.text }}>

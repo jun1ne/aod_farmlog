@@ -11,13 +11,20 @@ import {
   getAdvice,
   growthStage,
   LABOR_PER_WEEK,
+  pestAdvice,
+  pestDamageSummary,
+  pestMood,
+  riskyPests,
   type CardId,
+  type MentorMood,
+  type RiskId,
   type WeekData,
 } from '@/engine';
 
 import { useGame } from './game-store';
-import { EventIcon, TomatoPlant } from './parts/farm-art';
+import { EventIcon } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
+import { TomatoPlant, type PlantSymptom } from './parts/plant-art';
 import { TempChart } from './parts/temp-chart';
 import {
   ActionTile,
@@ -80,6 +87,29 @@ export default function PlayScreen() {
   }
 
   const usedLabor = chosen.reduce((sum, id) => sum + ACTION_CARDS[id].labor, 0);
+  // 병해충: 위험한 것 2개 + 쌓인 피해 (잎 피해·감염된 포기)
+  const pestLine = (() => {
+    if (!state.pest) return '';
+    const parts = riskyPests(state.pest).map((p) => `${p.level === 'danger' ? '위험' : '주의'} ${p.name}`);
+    const dmg = pestDamageSummary(state.pest);
+    if (dmg.leafPct >= 1) parts.push(`잎 피해 ${Math.round(dmg.leafPct)}%`);
+    if (dmg.plantPct >= 1) parts.push(`병든 포기 ${Math.round(dmg.plantPct)}%`);
+    return parts.join(' · ');
+  })();
+  // 작물 그림: 잎 피해 + 주의 이상인 병해충 증상(점수 높은 순)
+  const pestDmg = state.pest ? pestDamageSummary(state.pest) : null;
+  const plantSymptoms: PlantSymptom[] = state.pest
+    ? (Object.entries(state.pest.risk) as [RiskId, number][])
+        .filter(([, r]) => r >= 40)
+        .sort((x, y) => y[1] - x[1])
+        .map(([id, r]) => ({ id, danger: r >= 70 }))
+    : [];
+  // 박 농부: 병해충이 주의 이상이면 병해충 조언(이유 + 도움 되는 카드), 아니면 이번 주 날씨 조언
+  const pestSay = state.pest ? pestAdvice(state.pest) : null;
+  const mentorText = pestSay ?? getAdvice(currentWeek);
+  // 표정: 병해충이면 그 단계, 날씨 조언이면 "온도가 알맞아요"일 때만 편안 (getAdvice 문구 기준, 박서우 파일)
+  const mentorMood: MentorMood =
+    pestSay && state.pest ? pestMood(state.pest) : mentorText.startsWith('온도가 알맞아요') ? 'calm' : 'worried';
   const remaining = laborLeft - usedLabor;
   const needsEvent = !!currentWeek.event && !eventChoice;
   // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
@@ -183,7 +213,13 @@ export default function PlayScreen() {
       {/* 내 토마토 */}
       <View style={sharedStyles.row}>
         <View style={styles.plantBox}>
-          <TomatoPlant vitality={state.vitality} fruits={Math.min(4, Math.floor(currentWeek.week / 4))} size={96} />
+          <TomatoPlant
+            size={96}
+            progress={(currentWeek.week - 1) / weeks.length}
+            vitality={state.vitality}
+            leafPct={pestDmg?.leafPct ?? 0}
+            symptoms={plantSymptoms}
+          />
         </View>
         <Panel style={{ flex: 1 }}>
           <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
@@ -198,14 +234,19 @@ export default function PlayScreen() {
           />
           <MeterRow
             label="병해 위험"
-            value={state.diseaseRisk >= 60 ? '높음' : state.diseaseRisk >= 30 ? '조금' : '낮음'}
+            value={state.diseaseRisk >= 70 ? '높음' : state.diseaseRisk >= 40 ? '조금' : '낮음'}
             ratio={state.diseaseRisk / 100}
             color={FarmColors.disease}
           />
+          {pestLine ? (
+            <AppText variant="caption" style={{ color: Colors.dangerDark }}>
+              {pestLine}
+            </AppText>
+          ) : null}
         </Panel>
       </View>
 
-      <MentorBubble text={getAdvice(currentWeek)} />
+      <MentorBubble text={mentorText} mood={mentorMood} />
 
       {/* 위기 이벤트 */}
       {currentWeek.event ? (

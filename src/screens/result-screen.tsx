@@ -21,6 +21,7 @@ const CAUSE_COLOR = {
   humid: FarmColors.causeHumid,
   dark: FarmColors.light,
   water: FarmColors.causeWater,
+  pest: FarmColors.disease,
 } as const;
 
 /** 전국 단위 교육·귀농 안내 (기획서 9: 교육 연결 = 행사일정·체험마을 데이터 + 전국 안내 링크) */

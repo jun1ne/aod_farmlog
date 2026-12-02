@@ -105,6 +105,11 @@ type DayAcc = {
   nightMin: number;
   /** 오전(06~10시) 젖은 칸 수 (궤양병) */
   morningWet: number;
+  /** 광량 합·값이 있는 칸 수 (흐린 날 판정) */
+  lightSum: number;
+  lightSlots: number;
+  /** 오늘 잎마름역병 감염 횟수 (흐린 날이면 더함) */
+  blightInfections: number;
 };
 
 export type PestState = {
@@ -134,6 +139,12 @@ export type PestState = {
   startDate: string | null;
   /** 해충이 온실에 들어왔는지 */
   arrived: Record<PestId, boolean>;
+  /** 쌓인 피해 (잎·포기·열매) */
+  damage: DamageState;
+  /** 최근 날들의 하루 광량 합 (흐린 날 판정 기준, 최대 LIGHT_HISTORY_DAYS개). 예전 저장본엔 없을 수 있음 */
+  lightHistory?: number[];
+  /** 흐린 날로 판정한 날 수 */
+  cloudyDays?: number;
 };
 
 /** 한 번 호출(칸 묶음)에서 생긴 일 — 박 농부 말·원인 설명에 씀 */
@@ -142,6 +153,8 @@ export type PestReport = {
   newGenerations: Partial<Record<PestId, number>>;
   newOutbreaks: RiskId[];
   wetHours: number;
+  /** 이번 묶음에서 흐린 날로 판정한 날 수 (광량을 넣었을 때만) */
+  cloudyDays: number;
   /** 위험 단계 (유형별은 그 유형에서 가장 높은 것) */
   levels: Record<RiskId, RiskLevel>;
   typeLevels: Record<RiskType, RiskLevel>;
@@ -156,6 +169,8 @@ export type PestOptions = {
   flowering?: boolean;
   /** 습도 처리 (기본: 원래 값 그대로) */
   humidityMode?: HumidityMode;
+  /** 30분 간격 광량 (temp와 같은 칸). 주면 잎마름역병 "흐린 날" 조건을 판정, 없으면 판정 안 함 */
+  light?: (number | null)[];
 };
 
 /** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
@@ -199,6 +214,18 @@ const INFECTION_POINTS: Partial<Record<DiseaseId, number>> = {
   mosaic: 15,
   canker: 20,
 };
+
+/**
+ * 흐린 날 (잎마름역병 대발생 조건 ③ "하루 중 2/3 이상 흐릴 때", 농사로 토마토 역병 기술자료)
+ * 광량 단위가 lux가 아니라 절대값 대신 상대값을 씀: 그날 광량 합 < 최근 28일 하루 광량 합의 상위 10% 값 × 0.5 (GAME)
+ * 파주 2025 기상청 일조율 1/3 미만인 날과 대조: 단동 맞힘 75%·헛판정 18%, 연동 62%·13%, 하루 판정 정확 83~85%
+ * 최근 날이 7일 안 되면 판정 안 함. 하루 칸의 40칸 이상에 광량이 있어야 그날을 씀
+ */
+const LIGHT_HISTORY_DAYS = 28;
+const LIGHT_HISTORY_MIN = 7;
+const LIGHT_MIN_SLOTS = 40;
+const CLOUDY_REF_QUANTILE = 0.9;
+const CLOUDY_RATIO = 0.5;
 
 /** 겹무늬병 DSV: 위험 시작 35 (TOM-CAST), 마른 날(DSV 0) 줄어드는 양과 쌓이는 상한 (GAME) */
 const DSV_DANGER = 35;
@@ -344,6 +371,15 @@ export function dailyDSV(wetHours: number, meanTemp: number) {
   return dsv;
 }
 
+/** 분위수 (선형 보간, 값이 오름차순이 아니어도 됨) */
+function quantile(values: number[], q: number) {
+  const v = values.slice().sort((a, b) => a - b);
+  const pos = (v.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return v[lo] + (v[hi] - v[lo]) * (pos - lo);
+}
+
 function levelOf(risk: number): RiskLevel {
   if (risk >= DANGER) return 'danger';
   if (risk >= CAUTION) return 'caution';
@@ -363,6 +399,9 @@ function emptyDay(): DayAcc {
     powderySlots: 0,
     nightMin: Infinity,
     morningWet: 0,
+    lightSum: 0,
+    lightSlots: 0,
+    blightInfections: 0,
   };
 }
 
@@ -389,6 +428,9 @@ export function createPestState(startDate: string | null = null): PestState {
     generations: zeroRecord(PEST_IDS),
     startDate,
     arrived: Object.fromEntries(PEST_IDS.map((p) => [p, startDate == null])) as Record<PestId, boolean>,
+    damage: createDamageState(),
+    lightHistory: [],
+    cloudyDays: 0,
   };
 }
 
@@ -409,6 +451,7 @@ export function assessPests(
   const infections: Partial<Record<DiseaseId, number>> = {};
   const newGenerations: Partial<Record<PestId, number>> = {};
   const outbreaksBefore = new Set(s.outbreaks);
+  const cloudyBefore = s.cloudyDays ?? 0;
   let wetSlotsTotal = 0;
 
   const addRisk = (id: RiskId, pts: number) => {
@@ -443,6 +486,12 @@ export function assessPests(
     const t = climate.temp[i];
     const h = climate.humidity[i];
     const hour = hourOf(s.slot);
+    // 광량은 카드와 상관없이 그날 하늘을 보는 값이라 원래 값 그대로, 온도·습도가 빈 칸이어도 셈
+    const lux = options.light?.[i];
+    if (lux != null) {
+      s.day.lightSum += lux;
+      s.day.lightSlots++;
+    }
     if (s.startDate && s.slot % SLOTS_PER_DAY === 0) {
       const m = monthAt(s.startDate, s.slot);
       for (const p of PEST_IDS) if (!s.arrived[p] && PEST_ARRIVAL_MONTHS[p].includes(m)) s.arrived[p] = true;
@@ -481,6 +530,7 @@ export function assessPests(
         s.runs.blight++;
         if (s.runs.blight >= 8) {
           infect('lateBlight');
+          s.day.blightInfections++;
           s.runs.blight = 0;
         }
       } else s.runs.blight = 0;
@@ -547,6 +597,7 @@ export function assessPests(
       newGenerations,
       newOutbreaks: s.outbreaks.filter((id) => !outbreaksBefore.has(id)),
       wetHours: wetSlotsTotal / 2,
+      cloudyDays: (s.cloudyDays ?? 0) - cloudyBefore,
       levels,
       typeLevels,
       top,
@@ -558,8 +609,8 @@ export function assessPests(
 function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void) {
   const d = s.day;
   const todayInfected = new Set<RiskId>();
-  const mark = (id: DiseaseId) => {
-    infect(id);
+  const mark = (id: DiseaseId, times = 1) => {
+    infect(id, times);
     todayInfected.add(id);
   };
 
@@ -588,6 +639,16 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
     if (cards.includes('prune') && d.morningWet >= 4 && mean >= 20 && mean <= 30) mark('canker');
   }
 
+  // 흐린 날: 잎마름역병 대발생 조건 ①②③이 겹친 날이라 그날 감염을 한 번 더 셈 (곱절은 GAME)
+  if (d.lightSlots >= LIGHT_MIN_SLOTS) {
+    const hist = s.lightHistory ?? [];
+    if (hist.length >= LIGHT_HISTORY_MIN && d.lightSum < quantile(hist, CLOUDY_REF_QUANTILE) * CLOUDY_RATIO) {
+      s.cloudyDays = (s.cloudyDays ?? 0) + 1;
+      if (d.blightInfections > 0) mark('lateBlight', d.blightInfections);
+    }
+    s.lightHistory = [...hist, d.lightSum].slice(-LIGHT_HISTORY_DAYS);
+  }
+
   for (const id of RISK_IDS) {
     // 줄어들지 않는 것: 겹무늬병(DSV 누적), 해충(방제 수단 없이는 밀도가 안 줄어듦), 바이러스·작업 전염(한번 걸리면 남음)
     if (NO_DECAY.has(id)) continue;
@@ -600,5 +661,298 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
       if (s.dangerDays[id] >= OUTBREAK_DANGER_DAYS && !s.outbreaks.includes(id)) s.outbreaks.push(id);
     }
   }
+  updateDamage(s);
   s.day = emptyDay();
+}
+
+// ───────────────────────── 수확·상품성 피해 ─────────────────────────
+//
+// 피해는 "위험 단계 → 피해가 쌓임 → 덜 자람 → 그만큼 덜 거둠" 순서로 하루씩 계산한다 (endOfDay → updateDamage).
+//  1) 잎 피해율(%): 잎 병·잎 해충이 위험할수록 늘고, 새 잎이 나오면서 비율이 줄어듦
+//     → 그날 성장 = 1 − leafYieldLoss(잎 피해율)
+//        근거: 서울대 2004 농림부 보고서 "오이·고추·토마토 주요 해충 경제적 피해수준" — 토마토 잎 인위 피해 5% → 수확 무게 약 13%,
+//        20% → 약 30% 감소, 당도·외형 차이 없음 (잎 면적 6~9% 손실 ≈ 과실 무게 약 10% 손실)
+//  2) 감염·시든 포기 비율(%): 바이러스에 걸린 포기는 생장점이 멈춰 거의 안 자라고(초기 감염 수량 90%↑ 감소, 국내 관찰),
+//     풋마름병·뿌리역병으로 시든 포기는 더 자라지 않음
+//     크기 확인: 경기 광주 시설토마토 TYLCV·ToCV 복합감염률 10%↑마다 405.4kg/10a 감소
+//  3) 열매 썩음(%): 열매가 달린 뒤(정식 14일 뒤부터) 잿빛곰팡이병 등이 그날 자란 열매 일부를 썩게 함 → 수확 감소
+//  4) 열매 흠(%): 총채벌레 흉터·가루이 그을음·바이러스 기형과 → 거두긴 하지만 상품 비율 감소
+// 수확 = 날마다 (성장 × (1 − 썩음))의 평균, 상품 비율 감소 = 날마다 흠의 평균 (날마다 같은 무게로 봄 — 단순화)
+// 게임 설정값(GAME): 위험 단계에서 하루에 늘어나는 피해 크기, 새 잎으로 줄어드는 속도
+
+export type DamageState = {
+  /** 병해충별 잎 피해율(%) — 합이 전체 잎 피해율 */
+  leafBy: Partial<Record<RiskId, number>>;
+  /** 병해충별 감염(바이러스)·시든 포기 비율(%) */
+  plantBy: Partial<Record<RiskId, number>>;
+  /** 지금까지 날 수, 거둘 몫 합, 흠 합 */
+  days: number;
+  yieldSum: number;
+  blemishSum: number;
+  /** 병해충별로 잃은 수확 몫 합 (원인 분석용) */
+  lossBy: Partial<Record<RiskId, number>>;
+  /** 병해충별 잎 피해·포기 피해 최고값(%), 처음 피해가 생긴 날 */
+  peakBy: Partial<Record<RiskId, number>>;
+  firstDayBy: Partial<Record<RiskId, number>>;
+};
+
+export function createDamageState(): DamageState {
+  return { leafBy: {}, plantBy: {}, days: 0, yieldSum: 0, blemishSum: 0, lossBy: {}, peakBy: {}, firstDayBy: {} };
+}
+
+/** "주의" 단계는 "위험"의 이만큼 (GAME) */
+const CAUTION_SHARE = 0.25;
+
+/**
+ * 위험 단계에서 하루에 늘어나는 잎 피해율(%p) (GAME — 피해 양상 근거만 있음)
+ * - 잎마름역병: 역병 계열 "1~2주 만에 전 포장 황폐화" → 가장 빠름
+ * - 잎곰팡이병: 아래 잎부터 위로 번짐(농사로), 잎에만 증상 / 점박이응애: 잎 즙을 빨아 갈변
+ * - 흰가루병·겹무늬병·잿빛곰팡이병(잎)·균핵병: 잎 일부 / 총채벌레·가루이(그을음)·진딧물: 직접 피해는 작음
+ */
+export const LEAF_RATE: Partial<Record<RiskId, number>> = {
+  lateBlight: 3,
+  leafMold: 1,
+  spiderMite: 1,
+  powderyMildew: 0.5,
+  earlyBlight: 0.5,
+  grayMold: 0.5,
+  whiteMold: 0.3,
+  thrips: 0.3,
+  whitefly: 0.3,
+  aphid: 0.2,
+};
+
+/**
+ * 새 잎이 나오며 피해 비율이 줄어드는 하루 비율
+ * 토마토는 화방 사이에 잎 3장씩 나오고(제주 농업기술원), 화방이 주 1개쯤 생기며 아래 잎을 따 주므로
+ * 포기에 잎 약 18장을 둔다고 보면 한 주에 1/6이 새 잎 → 하루 1/42 (GAME)
+ */
+const NEW_LEAF_PER_DAY = 1 / 42;
+
+/** 잎 피해율(%) → 그날 성장 감소(0~1). 서울대 2004: (0,0) (5,13) (20,30), 20% 넘으면 같은 기울기로 늘리되 90%까지 */
+export function leafYieldLoss(leafPct: number) {
+  const x = Math.max(0, leafPct);
+  const pct = x <= 5 ? x * (13 / 5) : x <= 20 ? 13 + (x - 5) * (17 / 15) : 30 + (x - 20) * (17 / 15);
+  return Math.min(90, pct) / 100;
+}
+
+/**
+ * 위험 단계에서 하루에 새로 걸리거나 시드는 포기 비율(%p, 남은 건강한 포기 기준)과 그 포기가 덜 자라는 정도(0~1) (비율은 GAME)
+ * - 바이러스 3종: 생장점 멈춤, 초기 감염 수량 90%↑ 감소(국내 관찰) → 0.9
+ * - 모자이크병(TMV): 생육 억제가 바이러스 3종보다 약함 → 0.5 (GAME)
+ * - 풋마름병·뿌리역병: 포기가 시듦 → 1
+ */
+export const PLANT_RATE: Partial<Record<RiskId, { rate: number; loss: number }>> = {
+  tylcv: { rate: 1, loss: 0.9 },
+  tswv: { rate: 1, loss: 0.9 },
+  cmv: { rate: 1, loss: 0.9 },
+  mosaic: { rate: 1, loss: 0.5 },
+  bacterialWilt: { rate: 2, loss: 1 },
+  rootRot: { rate: 1, loss: 1 },
+};
+
+/** 위험 단계에서 그날 자란 열매 중 썩는 비율(%) — 잿빛곰팡이병 과실 무름(농사로) 등 (GAME) */
+export const FRUIT_ROT: Partial<Record<RiskId, number>> = {
+  grayMold: 5,
+  lateBlight: 5,
+  whiteMold: 3,
+  canker: 3,
+  earlyBlight: 2,
+};
+/** 열매가 달리기 시작하는 날 (정식 때 첫 꽃 1할 개화 → 약 2주 뒤 착과, GAME) */
+const FRUIT_FROM_DAY = 14;
+
+/** 위험 단계에서 그날 열매에 흠이 생기는 비율(%) — 총채벌레 흉터, 가루이 그을음 (GAME). 바이러스 포기의 열매는 기형과로 봄 */
+export const BLEMISH: Partial<Record<RiskId, number>> = { thrips: 3, whitefly: 3 };
+const VIRUS_IDS: RiskId[] = ['tylcv', 'tswv', 'cmv', 'mosaic'];
+
+const sumOf = (r: Partial<Record<RiskId, number>>) => Object.values(r).reduce<number>((a, b) => a + (b ?? 0), 0);
+
+/** 하루 피해 갱신 (endOfDay에서 부름) */
+function updateDamage(s: PestState) {
+  const dmg = s.damage;
+  const level = (id: RiskId) => (s.risk[id] >= DANGER ? 1 : s.risk[id] >= CAUTION ? CAUTION_SHARE : 0);
+  const touch = (id: RiskId, v: number) => {
+    dmg.peakBy[id] = Math.max(dmg.peakBy[id] ?? 0, v);
+    dmg.firstDayBy[id] ??= dmg.days + 1;
+  };
+
+  // 1) 잎: 새 잎으로 비율이 줄고, 위험한 병해충만큼 늘어남 (전체 95% 상한)
+  for (const id of Object.keys(dmg.leafBy) as RiskId[]) dmg.leafBy[id] = (dmg.leafBy[id] ?? 0) * (1 - NEW_LEAF_PER_DAY);
+  for (const [id, rate] of Object.entries(LEAF_RATE) as [RiskId, number][]) {
+    const add = rate * level(id);
+    if (add <= 0) continue;
+    const room = Math.max(0, 95 - sumOf(dmg.leafBy));
+    dmg.leafBy[id] = (dmg.leafBy[id] ?? 0) + Math.min(add, room);
+    touch(id, dmg.leafBy[id] ?? 0);
+  }
+  // 2) 포기: 남은 건강한 포기 중에서 새로 걸림
+  for (const [id, p] of Object.entries(PLANT_RATE) as [RiskId, { rate: number }][]) {
+    const add = p.rate * level(id);
+    if (add <= 0) continue;
+    const healthy = Math.max(0, 100 - sumOf(dmg.plantBy));
+    dmg.plantBy[id] = (dmg.plantBy[id] ?? 0) + (add * healthy) / 100;
+    touch(id, dmg.plantBy[id] ?? 0);
+  }
+
+  // 3) 그날 성장, 열매 썩음, 손실 원인 나누기
+  const leafPct = sumOf(dmg.leafBy);
+  const leafLoss = leafYieldLoss(leafPct);
+  const plantParts = (Object.entries(dmg.plantBy) as [RiskId, number][]).map(
+    ([id, v]) => [id, (v / 100) * (PLANT_RATE[id]?.loss ?? 0)] as [RiskId, number],
+  );
+  const plantLoss = Math.min(1, plantParts.reduce((a, [, v]) => a + v, 0));
+  const growth = Math.max(0, (1 - leafLoss) * (1 - plantLoss));
+  const rotBy: [RiskId, number][] = [];
+  if (dmg.days + 1 > FRUIT_FROM_DAY) {
+    for (const [id, r] of Object.entries(FRUIT_ROT) as [RiskId, number][]) {
+      const v = (r * level(id)) / 100;
+      if (v > 0) {
+        rotBy.push([id, v]);
+        touch(id, dmg.leafBy[id] ?? 0);
+      }
+    }
+  }
+  const rot = Math.min(0.5, rotBy.reduce((a, [, v]) => a + v, 0));
+  const harvest = growth * (1 - rot);
+  const lost = 1 - harvest;
+  if (lost > 0) {
+    // 원인별 몫: 잎(병해충별 잎 피해 비율대로) · 포기 · 썩음의 크기에 비례해 나눔
+    const parts: [RiskId, number][] = [...plantParts, ...rotBy];
+    if (leafPct > 0) for (const [id, v] of Object.entries(dmg.leafBy) as [RiskId, number][]) parts.push([id, leafLoss * (v / leafPct)]);
+    const total = parts.reduce((a, [, v]) => a + v, 0);
+    if (total > 0) for (const [id, v] of parts) dmg.lossBy[id] = (dmg.lossBy[id] ?? 0) + (lost * v) / total;
+  }
+
+  // 4) 흠: 총채벌레·가루이 + 바이러스 포기의 기형과
+  let blemish = VIRUS_IDS.reduce((a, id) => a + (dmg.plantBy[id] ?? 0), 0) / 100;
+  for (const [id, b] of Object.entries(BLEMISH) as [RiskId, number][]) blemish += (b * level(id)) / 100;
+
+  dmg.days++;
+  dmg.yieldSum += harvest;
+  dmg.blemishSum += Math.min(1, blemish);
+}
+
+/** 지금까지 병해충 때문에 줄어든 수확 %, 상품 비율 %p, 지금 잎 피해·감염 포기 % */
+export function pestDamageSummary(state: PestState) {
+  const d = state.damage;
+  const days = Math.max(1, d.days);
+  return {
+    harvestLossPct: d.days ? (1 - d.yieldSum / days) * 100 : 0,
+    qualityLossPct: d.days ? (d.blemishSum / days) * 100 : 0,
+    leafPct: sumOf(d.leafBy),
+    plantPct: sumOf(d.plantBy),
+  };
+}
+
+/** 원인 분석용: 병해충별 잃은 수확 %(큰 순). kind = 어떤 길로 피해를 줬는지 */
+export function pestLossCauses(state: PestState) {
+  const d = state.damage;
+  const days = Math.max(1, d.days);
+  return (Object.entries(d.lossBy) as [RiskId, number][])
+    .map(([id, v]) => ({
+      id,
+      lossPct: (v / days) * 100,
+      peak: d.peakBy[id] ?? 0,
+      firstDay: d.firstDayBy[id] ?? 1,
+      kind: (PLANT_RATE[id] ? 'plant' : LEAF_RATE[id] ? 'leaf' : 'fruit') as 'plant' | 'leaf' | 'fruit',
+    }))
+    .sort((a, b) => b.lossPct - a.lossPct);
+}
+
+/** 한 주 기록용 (WeekLog.pest) */
+export type PestWeekLog = {
+  /** 주 끝 잎 피해율 %, 감염·시든 포기 % */
+  leafPct: number;
+  plantPct: number;
+  /** 이번 주 새로 발생한 병해충 */
+  outbreaks: RiskId[];
+};
+
+export function pestWeekLog(state: PestState, report: PestReport): PestWeekLog {
+  const sum = pestDamageSummary(state);
+  return { leafPct: sum.leafPct, plantPct: sum.plantPct, outbreaks: report.newOutbreaks };
+}
+
+/** 화면용: 위험 점수가 "주의" 이상인 병해충, 높은 순 */
+export function riskyPests(state: PestState, limit = 2) {
+  return RISK_IDS.filter((id) => state.risk[id] >= CAUTION)
+    .sort((a, b) => state.risk[b] - state.risk[a])
+    .slice(0, limit)
+    .map((id) => ({ id, name: RISK_NAME[id], level: levelOf(state.risk[id]) }));
+}
+
+// ───────────────────────── 멘토 박 농부 조언 ─────────────────────────
+
+/**
+ * 병해충별 조언 (힌트): 카드 이름을 직접 말하지 않고, 왜 생기는지(발생 조건)·무엇이 위험한지만 알려 주고 물음으로 끝냄
+ * 조건은 4·5절 규칙과 같게 (출처도 같음). 바이러스는 고칠 수 없다는 것과 옮기는 해충을 짚어 줌
+ */
+const PEST_ADVICE: Record<RiskId, string> = {
+  grayMold: '잎이 젖은 채로 선선한(15~24도) 시간이 몇 시간씩 이어졌어요. 잿빛곰팡이는 이런 축축함을 좋아해요. 잎이 마를 틈이 있을까요?',
+  whiteMold: '축축한 날이 하루 넘게 이어지고 밤은 서늘했어요. 균핵병은 시든 꽃잎에서 시작해 줄기로 번져요. 공기가 고여 있진 않나요?',
+  lateBlight: '밤마다 잎에 이슬이 4시간 넘게 맺히고 기온은 10~20도였어요. 흐린 날이면 더 빨리 번지는 잎마름역병 조건이에요. 밤에 잎이 덜 젖으려면 뭐가 달라져야 할까요?',
+  leafMold: '습도 90%가 넘는 따뜻한(20~25도) 시간이 하루 6시간 넘게 이어졌어요. 잎 뒤에 곰팡이가 피기 쉬운 날씨예요. 낮 동안 습기가 빠질 길이 있을까요?',
+  powderyMildew: '공기가 적당히 마른(습도 60~80%) 따뜻한 날이 이어졌어요. 흰가루병은 오히려 너무 축축하지 않을 때 퍼져요. 요즘 온실을 너무 말리고 있진 않나요?',
+  earlyBlight: '잎이 젖는 날이 며칠째 쌓이고 있어요. 겹무늬병은 젖은 시간이 쌓일수록 아래 잎부터 동그란 무늬가 생겨요. 잎이 젖어 있는 시간을 줄일 수 있을까요?',
+  bacterialWilt: '하루 평균 25도가 넘는 더위에 흙까지 촉촉해요. 풋마름병 세균이 뿌리로 들어오기 좋은 때예요. 흙이 너무 젖어 있진 않나요?',
+  rootRot: '흙에 물이 계속 고여 뿌리가 숨을 못 쉬어요. 이대로면 뿌리부터 썩는 병이 와요. 흙이 마를 시간이 있었나요?',
+  mosaic: '줄기와 잎을 만지는 작업이 이어졌어요. 모자이크병은 손과 가위로 옮고 한번 걸리면 못 고쳐요. 꼭 지금 해야 하는 작업일까요?',
+  canker: '이슬이 맺힌 오전에 줄기에 상처가 났어요. 궤양병 세균은 젖은 상처로 들어와요. 작업 시간을 바꾸면 어떨까요?',
+  tylcv: '잎이 노랗게 말리는 포기가 생겼어요. 담배가루이가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  tswv: '잎에 동그란 갈색 무늬가 생긴 포기가 있어요. 꽃노랑총채벌레가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  cmv: '잎에 얼룩덜룩한 무늬가 생긴 포기가 있어요. 진딧물이 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  thrips: '따뜻해지면서 세대가 빨리 돌고 있어요. 꽃과 열매에 흠을 내고 반점위조바이러스도 옮겨요. 벌레 수가 더 늘기 전에 손쓸 방법이 있을까요?',
+  whitefly: '따뜻한 온실에서 계속 불어나고 있어요. 그을음이 끼고 황화잎말림바이러스도 옮겨요. 그냥 두면 어떻게 될까요?',
+  spiderMite: '공기가 마를수록 빨리 늘어나요. 잎즙을 빨아 잎이 하얗게 얼룩져요. 수가 늘기 전에 할 수 있는 일이 있을까요?',
+  aphid: '봄·가을에 바깥에서 날아 들어와 금방 불어나요. 오이모자이크바이러스를 옮기는데, 한번 옮으면 못 고쳐요. 미리 막을 방법이 있을까요?',
+};
+
+const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
+
+/**
+ * 박 농부가 할 병해충 조언 (주의 이상인 것이 없으면 null → 화면은 날씨 조언을 씀)
+ * 고르는 순서: 위험 점수가 높은 것, 단 바이러스는 손쓸 수 있는 게 없으니 다른 것이 없을 때만
+ */
+export function pestAdvice(state: PestState): string | null {
+  const id = adviceTarget(state);
+  if (!id) return null;
+  const danger = state.risk[id] >= DANGER;
+  const name = RISK_NAME[id];
+  const isPest = (PEST_IDS as RiskId[]).includes(id);
+  const head = isPest
+    ? danger
+      ? `${name}${subjectJosa(name)} 많아졌어요! `
+      : `${name}${subjectJosa(name)} 보이기 시작했어요. `
+    : danger
+      ? `${name} 위험이 높아요! `
+      : `${name} 조짐이 보여요. `;
+  return head + PEST_ADVICE[id];
+}
+
+/** 조언할 병해충: 주의 이상 중 점수가 높은 것, 바이러스는 손쓸 게 없으니 다른 것이 없을 때만 */
+function adviceTarget(state: PestState): RiskId | null {
+  const ids = RISK_IDS.filter((id) => state.risk[id] >= CAUTION).sort(
+    (a, b) => Number(INCURABLE_VIRUS.has(a)) - Number(INCURABLE_VIRUS.has(b)) || state.risk[b] - state.risk[a],
+  );
+  return ids[0] ?? null;
+}
+
+/** 받침이 있으면 "이", 없으면 "가" */
+function subjectJosa(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '이' : '가';
+}
+
+/** 박 농부 표정: 조언하는 병해충(pestAdvice와 같은 것)이 없으면 편안, 주의면 걱정, 위험이면 놀람 */
+export type MentorMood = 'calm' | 'worried' | 'alarmed';
+export function pestMood(state: PestState): MentorMood {
+  const id = adviceTarget(state);
+  if (!id) return 'calm';
+  return state.risk[id] >= DANGER ? 'alarmed' : 'worried';
+}
+
+/** 화면 "병해 위험" 막대: 병해충 중 가장 높은 위험 점수 */
+export function maxPestRisk(state: PestState) {
+  return Math.max(0, ...RISK_IDS.map((id) => state.risk[id]));
 }

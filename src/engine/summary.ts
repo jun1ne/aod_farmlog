@@ -1,5 +1,16 @@
 import { START_BUDGET } from './cards';
+import { FRUIT_ROT, pestDamageSummary, pestLossCauses, RISK_NAME, type RiskId } from './pest';
 import type { GameState, GameSummary } from './types';
+
+/** 포기 피해 원인 설명 */
+const PLANT_WORD: Partial<Record<RiskId, string>> = {
+  tylcv: '바이러스에 걸려',
+  tswv: '바이러스에 걸려',
+  cmv: '바이러스에 걸려',
+  mosaic: '바이러스에 걸려',
+  bacterialWilt: '시들어',
+  rootRot: '뿌리가 썩어',
+};
 
 /**
  * 결과 화면 요약 (등급·수확률·원인 분석)
@@ -21,14 +32,6 @@ export function summarize(state: GameState): GameSummary {
             : '대응이 약해서 꽃과 열매가 꽤 상했어요.',
         lossPct,
       });
-    } else if (l.humidHours >= 40) {
-      losses.push({
-        week: l.week,
-        kind: 'humid',
-        title: '고습',
-        detail: '습도 90% 이상이 길게 이어져 잿빛곰팡이병 위험이 커졌어요. 환기 타이밍이 중요해요.',
-        lossPct: Math.min(6, Math.round(l.humidHours / 12)),
-      });
     } else if (l.hotHours >= 15) {
       losses.push({
         week: l.week,
@@ -48,11 +51,34 @@ export function summarize(state: GameState): GameSummary {
       });
     }
   }
+  // 병해충 피해 (담당: 최준원, src/engine/pest.ts): 잎 피해·감염 포기·열매 썩음으로 덜 자란 만큼. 병해충마다 한 줄
+  const pestSum = state.pest ? pestDamageSummary(state.pest) : undefined;
+  for (const c of state.pest ? pestLossCauses(state.pest) : []) {
+    if (c.lossPct < 1) continue;
+    const name = RISK_NAME[c.id];
+    const week = Math.ceil(c.firstDay / 7);
+    const outbreak = state.pest?.outbreaks.includes(c.id);
+    losses.push({
+      week,
+      kind: 'pest',
+      title: outbreak ? `${name} 발생` : name,
+      detail:
+        c.kind === 'plant'
+          ? `포기의 ${Math.round(c.peak)}%가 ${PLANT_WORD[c.id] ?? '상해'} 더 자라지 못했어요.`
+          : c.kind === 'leaf'
+            ? `잎이 최대 ${Math.round(c.peak)}% 상해서 광합성이 줄고 열매가 덜 자랐어요.${FRUIT_ROT[c.id] ? ' 열매도 일부 썩었어요.' : ''}`
+            : '열매가 달린 뒤 일부가 썩었어요.',
+      lossPct: Math.round(c.lossPct),
+    });
+  }
   losses.sort((a, b) => b.lossPct - a.lossPct);
 
-  const totalLoss = losses.reduce((s, l) => s + l.lossPct, 0);
+  // 병해충은 반올림 전 전체 값으로 합산 (목록에 안 나온 작은 피해도 포함)
+  const pestHarvest = pestSum?.harvestLossPct ?? 0;
+  const pestQuality = pestSum?.qualityLossPct ?? 0;
+  const totalLoss = losses.filter((l) => l.kind !== 'pest').reduce((s, l) => s + l.lossPct, 0) + pestHarvest;
   const harvestPct = Math.max(30, Math.min(100, Math.round(100 - totalLoss - (100 - state.vitality) / 5)));
-  const qualityPct = Math.max(30, Math.min(100, Math.round(state.fruitSet * 100 - state.diseaseRisk / 5)));
+  const qualityPct = Math.max(30, Math.min(100, Math.round(state.fruitSet * 100 - pestQuality)));
   const crisisTotal = state.log.filter((l) => l.event).length;
   const crisisHandled = state.log.filter((l) => l.event && l.event.mitigation >= 0.5).length;
 
