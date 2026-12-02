@@ -212,8 +212,9 @@ const PEST_DEV: Record<PestId, { base: number; dd: number; cap: number; dryOnly:
   // 담배가루이 발육영점은 국내 자료를 못 찾음. 농사로 30°C 17.9일·적온 27~30°C에 맞춘 GAME 값
   // (base 15°C → 30°C에서 (30-15)×17.9 ≈ 268일도)
   whitefly: { base: 15, dd: 268, cap: 30, dryOnly: false },
-  // 가지에서 온도별 점박이응애 발육특성(2008): 12.5°C·80.5일도. 농사로: 9°C↓·40°C↑ 지장, 저온다습에 번식 지연
-  spiderMite: { base: 12.5, dd: 80.5, cap: 38, dryOnly: true },
+  // 가지에서 온도별 점박이응애 발육특성(2008): 12.5°C·80.5일도(알~성충). 농사로: 9°C↓·40°C↑ 지장, 저온다습에 번식 지연
+  // 1세대 = 미성숙 기간 × 1.4 (농사로 25°C 1세대 약 9일 ÷ 계산 6.4일, GAME 보정 — 근거 문서 8절 9번)
+  spiderMite: { base: 12.5, dd: 80.5 * 1.4, cap: 38, dryOnly: true },
   // 목화진딧물 온도발육과 발육모형: 5.0°C·106.8일도. 32.5°C에선 오히려 느려짐
   aphid: { base: 5.0, dd: 106.8, cap: 30, dryOnly: false },
 };
