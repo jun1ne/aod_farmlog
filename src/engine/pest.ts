@@ -154,7 +154,7 @@ export type PestOptions = {
   cards?: CardId[];
   /** 꽃이 피는 시기 이후인지 (균핵병은 시든 꽃이 감염 자리) */
   flowering?: boolean;
-  /** 습도 처리 (기본: 100% 칸은 빈 칸) */
+  /** 습도 처리 (기본: 원래 값 그대로) */
   humidityMode?: HumidityMode;
 };
 
@@ -163,9 +163,11 @@ export type HumidityMode = 'raw' | 'drop100';
 
 /**
  * 단동온실 습도 100% 칸(2025년 33.5%, 연동은 0%) 처리.
- * 12-02 결정: 센서 포화로 보고 빈 칸 처리('drop100')를 기본으로 함. 기획서 3.1·6.2 "보정 후 사용"
+ * 12-02 결정: 원래 값 그대로('raw') 씀. 100%는 밤·5~10월에 몰리고 30°C 이상에선 없으며,
+ * 24시간 넘게 이어진 14구간은 모두 파주 ASOS 강수 기간(바깥 습도 93~99%, 일조 거의 0)과 겹침
+ * → 센서 상한(100)에 98~100%·결로가 몰린 실제 고습으로 봄. 'drop100'은 비교 시험용으로만 남김
  */
-export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'drop100') {
+export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'raw') {
   return mode === 'drop100' ? rh.map((v) => (v === 100 ? null : v)) : rh.slice();
 }
 
@@ -180,14 +182,16 @@ const CAUTION = 40;
 const DANGER = 70;
 /** "위험"인 날이 이만큼 쌓이면 발생 (渡辺 외 2021: 세 번째 위험 판정 뒤 발생 — 구조만 빌림) */
 const OUTBREAK_DANGER_DAYS = 3;
+/** 시작 뒤 이 날 수가 지나야 발생 판정 (GAME) — 감염은 쌓이지만 첫 주엔 경고만 보고 대응할 기회를 줌 */
+const OUTBREAK_FROM_DAY = 7;
 /** 좋은 조건이 없는 날 위험 점수가 줄어드는 양 (GAME) */
 const DAILY_DECAY = 5;
 
-/** 감염 1회당 점수 (GAME, 12-02 파주 2025 시험 뒤 낮춤) */
+/** 감염 1회당 점수 (GAME, 12-02 파주 2025 시험·카드 시험 뒤 낮춤) */
 const INFECTION_POINTS: Partial<Record<DiseaseId, number>> = {
-  grayMold: 12,
+  grayMold: 10,
   whiteMold: 20,
-  lateBlight: 15,
+  lateBlight: 10,
   leafMold: 12,
   powderyMildew: 12,
   bacterialWilt: 20,
@@ -588,8 +592,9 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
     if (NO_DECAY.has(id)) continue;
     if (!todayInfected.has(id)) s.risk[id] = Math.max(0, s.risk[id] - DAILY_DECAY);
   }
+  const canOutbreak = s.slot >= OUTBREAK_FROM_DAY * SLOTS_PER_DAY;
   for (const id of RISK_IDS) {
-    if (s.risk[id] >= DANGER) {
+    if (canOutbreak && s.risk[id] >= DANGER) {
       s.dangerDays[id]++;
       if (s.dangerDays[id] >= OUTBREAK_DANGER_DAYS && !s.outbreaks.includes(id)) s.outbreaks.push(id);
     }
