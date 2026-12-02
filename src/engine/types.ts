@@ -10,7 +10,7 @@ import type { PestState, PestWeekLog } from './pest';
 /** 온실 종류: 연동온실 / 단동온실 */
 export type GreenhouseType = 'multi' | 'single';
 
-/** 작형: 봄재배(3월 정식) / 촉성재배(9월 정식) */
+/** 작형: 봄재배(반촉성, 3/16 정식) / 가을재배(억제, 9/9 정식). 'forcing'은 예전 이름(촉성)이 남은 id — 바꿀지는 박서우와 정함 */
 export type CropSeason = 'spring' | 'forcing';
 
 /** 판을 시작할 때 고르는 조건 */

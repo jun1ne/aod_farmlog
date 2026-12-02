@@ -46,7 +46,7 @@ npx expo start
   - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`. 광량은 파주 원본 값 그대로(단위 미확인, lux는 아님 — 병해충은 흐린 날 판정에 상대값으로만 씀)
   - `event`: 실제 기록에서 뽑은 위기 구간. 실제로 일어난 일만 담음 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail }`. 여러 주에 걸친 위기는 걸친 주마다 같은 `id`
   - 파일은 온실 × 연도 × 작형 조합마다 하나: `src/data/{온실}_{연도}_{작형}.json` (예: `multi_2025_spring.json`)
-  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 12주·촉성 15주)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 정제 없이 자른 것, 위기 이벤트 없음. 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
+  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 3/16부터 14주·가을 9/9부터 15주, 박서우 작기 기준 날짜)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 정제 없이 자른 것, 위기 이벤트 없음. 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
 - 위기 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), result, dex? }`
   - 주 데이터에 넣지 않고 엔진의 `EVENT_CHOICES` 표(`src/engine/event-choices.ts`)에 위기 종류별로 한 번만 씀
 - 데이터 불러오기: `loadWeeks(settings) → WeekData[]` (`src/data/index.ts`)
@@ -58,7 +58,7 @@ npx expo start
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
   - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`(온도·습도·광량)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
-- 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배) | 'forcing'(촉성), year }`
+- 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배, 반촉성) | 'forcing'(가을재배, 억제 — id는 예전 이름 그대로), year }`
 - 교육·체험 연결 `src/data/education.json` (결과 화면 "진짜로 배워보기"): `npm run data:education`(`data/fetch-education.mjs`)이 만듦
   - `{ eventsUpdatedAt, events[], villages[], sources[] }`
   - `events[]`: 농촌진흥청 지방농촌진흥기관 행사일정 API(15160057), 전국 농업기술원·시군 농업기술센터 행사 중 아직 끝나지 않은 것. 파주 → 경기도 → 그 밖 순서 `{ id, center, region('paju'|'gyeonggi'|'other'), title, start, end, applyStart, applyEnd, place, capacity }` (날짜는 `YYYY-MM-DD`, 모르는 값은 `null`)

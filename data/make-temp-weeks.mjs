@@ -4,12 +4,12 @@
 //   npm run data:temp-weeks
 //
 // 원본: data/경기도 파주시_스마트팜시설별환경센서데이터_20260921/ 의 CSV (공공데이터포털 15166898, gitignore)
-// 결과: src/data/{multi|single}_2025_{spring|forcing}.json  (WeekData[], 모양은 README "데이터 형식")
+// 결과: src/data/{multi|single}_2025_{spring|forcing}.json  (WeekData[], 모양은 README "데이터 형식", forcing = 가을 억제재배)
 //
 // 정제는 하지 않는다: 빈 값은 null 그대로, 습도 100%도 그대로(실제 고습, 근거 문서 05 9절).
 // 위기 이벤트(event)는 박서우가 뽑을 부분이라 넣지 않는다.
-// 작형 기간(기획서 6.1): 봄재배 3월 중순 정식 → 6월 상순 수확(약 12주) / 촉성재배 9월 하순 정식 → 12월 상중순 첫 수확(약 11주)
-//   + 수확 기간(게임 설정값)으로 15주
+// 작형 기간(박서우 「팜로그 토마토 작형(작기) 기준 및 근거」, 12-02): 반촉성(봄) 3/16 정식 → 6/15~20 수확 종료,
+//   억제(가을) 9/9 정식 → 12/18~20 종료. 주 단위로 끊어 봄 14주(~6/21), 가을 15주(~12/22)
 
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -21,8 +21,8 @@ const csvName = readdirSync(SRC_DIR).find((f) => f.endsWith('.csv'));
 if (!csvName) throw new Error(`CSV가 없어요: ${SRC_DIR}`);
 
 const PLANS = [
-  { season: 'spring', start: '2025-03-15', weeks: 12 },
-  { season: 'forcing', start: '2025-09-22', weeks: 15 },
+  { season: 'spring', start: '2025-03-16', weeks: 14 },
+  { season: 'forcing', start: '2025-09-09', weeks: 15 },
 ];
 const KINDS = { multi: '연동온실', single: '단동온실' };
 const SLOTS_PER_DAY = 48;
