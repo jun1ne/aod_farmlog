@@ -60,6 +60,15 @@ export const ACTION_CARDS: Record<CardId, ActionCard> = {
     cost: 50_000,
     effect: '빛이 부족한 시기에 수량을 10~15% 늘려요.',
   },
+  // 12-02 추가 (최준원, 병해충 계산 src/engine/pest.ts에서 씀). 비용은 게임 설정값
+  pestControl: {
+    id: 'pestControl',
+    label: '해충 방제',
+    hint: '해충 ↓ · 3만원',
+    labor: 1,
+    cost: 30_000,
+    effect: '진딧물·총채벌레·가루이·응애를 줄여요. 이미 옮은 바이러스는 못 고쳐요.',
+  },
 };
 
-export const CARD_ORDER: CardId[] = ['vent', 'shade', 'water', 'prune', 'curtain', 'lighting'];
+export const CARD_ORDER: CardId[] = ['vent', 'shade', 'water', 'prune', 'curtain', 'lighting', 'pestControl'];

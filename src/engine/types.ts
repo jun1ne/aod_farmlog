@@ -74,7 +74,7 @@ export type WeekData = {
 };
 
 /** 매주 고르는 할 일 카드 */
-export type CardId = 'vent' | 'shade' | 'water' | 'prune' | 'curtain' | 'lighting';
+export type CardId = 'vent' | 'shade' | 'water' | 'prune' | 'curtain' | 'lighting' | 'pestControl';
 
 export type ActionCard = {
   id: CardId;

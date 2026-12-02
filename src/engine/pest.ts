@@ -154,8 +154,6 @@ export type PestOptions = {
   cards?: CardId[];
   /** 꽃이 피는 시기 이후인지 (균핵병은 시든 꽃이 감염 자리) */
   flowering?: boolean;
-  /** 해충 방제를 했는지 (방제 카드 자리 — 카드 목록에 넣을지는 박서우와 정함) */
-  pestControl?: boolean;
 };
 
 /** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
@@ -421,8 +419,8 @@ export function assessPests(
     // 뿌리역병: 흙에 물이 고일 때 (UC IPM, 경상국립대 — 연달아 2번은 GAME)
     infect('rootRot');
   }
-  if (options.pestControl) {
-    // 방제: 해충 밀도·이번 세대 진행을 줄임. 이미 옮은 바이러스는 그대로 (농사로: 바이러스는 치료 약 없음)
+  if (cards.includes('pestControl')) {
+    // 해충 방제 카드: 해충 밀도·이번 세대 진행을 줄임. 이미 옮은 바이러스는 그대로 (농사로: 바이러스는 치료 약 없음)
     for (const p of PEST_IDS) {
       addRisk(p, -CONTROL_POINTS);
       s.pestDD[p] = 0;
