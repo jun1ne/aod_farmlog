@@ -5,8 +5,8 @@ import { growthStage, type CardId } from '@/engine';
  * 카드 내용은 src/data/dex-cards.ts, 이름이 같아야 기록됩니다.
  */
 
-/** 할 일 카드를 처음 쓰면 얻는 관리 기술 카드 */
-export const ACTION_DEX: Record<CardId, string> = {
+/** 할 일 카드를 처음 쓰면 얻는 관리 기술 카드 (해충 방제는 도감 카드를 아직 안 만듦) */
+export const ACTION_DEX: Partial<Record<CardId, string>> = {
   vent: '환기의 기본',
   shade: '차광막',
   water: '물 주기와 열과',
@@ -27,5 +27,6 @@ export const STAGE_DEX: Record<string, string> = {
 /** 이번 주를 진행하면서 새로 얻을 수 있는 카드 이름 */
 export function unlocksForWeek(week: number, cards: CardId[]): string[] {
   const stage = STAGE_DEX[growthStage(week)];
-  return [...(stage ? [stage] : []), ...cards.map((id) => ACTION_DEX[id])];
+  const fromCards = cards.flatMap((id) => (ACTION_DEX[id] ? [ACTION_DEX[id]] : []));
+  return [...(stage ? [stage] : []), ...fromCards];
 }
