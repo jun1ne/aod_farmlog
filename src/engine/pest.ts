@@ -885,27 +885,27 @@ export function riskyPests(state: PestState, limit = 2) {
 // ───────────────────────── 멘토 박 농부 조언 ─────────────────────────
 
 /**
- * 병해충별 조언: 왜 위험한지 + 어떤 할 일 카드가 도움이 되는지 (조건·카드 효과는 위 규칙·applyCardsToClimate와 같게)
- * 문구 근거는 4·5절 규칙의 출처와 같음. 바이러스는 고칠 수 없어 옮기는 해충 방제를 권함
+ * 병해충별 조언 (힌트): 카드 이름을 직접 말하지 않고, 왜 생기는지(발생 조건)·무엇이 위험한지만 알려 주고 물음으로 끝냄
+ * 조건은 4·5절 규칙과 같게 (출처도 같음). 바이러스는 고칠 수 없다는 것과 옮기는 해충을 짚어 줌
  */
 const PEST_ADVICE: Record<RiskId, string> = {
-  grayMold: '잎이 젖은 채 15~24도가 5시간 넘게 이어지면 잿빛곰팡이병이 퍼져요. 환기창과 보온 커튼으로 잎을 말려요.',
-  whiteMold: '축축한 날이 하루 넘게 이어져 균핵병이 걱정돼요. 시든 꽃에서 시작하니 환기로 습기를 빼요.',
-  lateBlight: '밤에 잎이 4시간 넘게 젖고 10~20도면 잎마름역병이 번져요. 흐린 날엔 더 빨라요. 보온 커튼으로 밤 결로를 줄여요.',
-  leafMold: '습도 90%에 20~25도인 시간이 길어 잎곰팡이병이 잘 생겨요. 낮에 환기창을 열어 습도를 내려요.',
-  powderyMildew: '공기가 적당히 마른 날(습도 60~80%)이 이어져 흰가루병이 잘 생겨요. 환기·커튼을 매주 쓰면 더 마르니 쉬는 주도 둬요.',
-  earlyBlight: '잎이 자주 젖어 겹무늬병이 쌓이고 있어요. 환기로 잎이 젖는 시간을 줄여요.',
-  bacterialWilt: '더운 날에 물을 많이 줘서 풋마름병이 걱정돼요. 이번 주는 물 더 주기를 쉬어요.',
-  rootRot: '물을 연달아 많이 줘서 흙이 질척해요. 뿌리역병이 오기 전에 물 주기를 한 주 쉬어요.',
-  mosaic: '곁순을 딸 때 손과 가위로 모자이크병이 옮아요. 한번 걸리면 못 고치니 곁순 따기는 꼭 필요할 때만 해요.',
-  canker: '이슬 맺힌 오전에 곁순을 따면 상처로 궤양병이 들어가요. 곁순 따기를 한 주 쉬어요.',
-  tylcv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 담배가루이를 방제해 더 퍼지지 않게 해요.',
-  tswv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 꽃노랑총채벌레를 방제해 더 퍼지지 않게 해요.',
-  cmv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 진딧물을 방제해 더 퍼지지 않게 해요.',
-  thrips: '꽃과 열매에 흠을 내고 반점위조바이러스도 옮겨요. 해충 방제로 수를 줄여요.',
-  whitefly: '그을음으로 열매가 지저분해지고 황화잎말림바이러스도 옮겨요. 해충 방제로 수를 줄여요.',
-  spiderMite: '공기가 마를수록 빨리 늘고 잎즙을 빨아 잎이 하얗게 돼요. 해충 방제로 수를 줄여요.',
-  aphid: '오이모자이크바이러스를 옮겨요. 한번 옮으면 못 고치니 해충 방제로 미리 줄여요.',
+  grayMold: '잎이 젖은 채로 선선한(15~24도) 시간이 몇 시간씩 이어졌어요. 잿빛곰팡이는 이런 축축함을 좋아해요. 잎이 마를 틈이 있을까요?',
+  whiteMold: '축축한 날이 하루 넘게 이어지고 밤은 서늘했어요. 균핵병은 시든 꽃잎에서 시작해 줄기로 번져요. 공기가 고여 있진 않나요?',
+  lateBlight: '밤마다 잎에 이슬이 4시간 넘게 맺히고 기온은 10~20도였어요. 흐린 날이면 더 빨리 번지는 잎마름역병 조건이에요. 밤에 잎이 덜 젖으려면 뭐가 달라져야 할까요?',
+  leafMold: '습도 90%가 넘는 따뜻한(20~25도) 시간이 하루 6시간 넘게 이어졌어요. 잎 뒤에 곰팡이가 피기 쉬운 날씨예요. 낮 동안 습기가 빠질 길이 있을까요?',
+  powderyMildew: '공기가 적당히 마른(습도 60~80%) 따뜻한 날이 이어졌어요. 흰가루병은 오히려 너무 축축하지 않을 때 퍼져요. 요즘 온실을 너무 말리고 있진 않나요?',
+  earlyBlight: '잎이 젖는 날이 며칠째 쌓이고 있어요. 겹무늬병은 젖은 시간이 쌓일수록 아래 잎부터 동그란 무늬가 생겨요. 잎이 젖어 있는 시간을 줄일 수 있을까요?',
+  bacterialWilt: '하루 평균 25도가 넘는 더위에 흙까지 촉촉해요. 풋마름병 세균이 뿌리로 들어오기 좋은 때예요. 흙이 너무 젖어 있진 않나요?',
+  rootRot: '흙에 물이 계속 고여 뿌리가 숨을 못 쉬어요. 이대로면 뿌리부터 썩는 병이 와요. 흙이 마를 시간이 있었나요?',
+  mosaic: '줄기와 잎을 만지는 작업이 이어졌어요. 모자이크병은 손과 가위로 옮고 한번 걸리면 못 고쳐요. 꼭 지금 해야 하는 작업일까요?',
+  canker: '이슬이 맺힌 오전에 줄기에 상처가 났어요. 궤양병 세균은 젖은 상처로 들어와요. 작업 시간을 바꾸면 어떨까요?',
+  tylcv: '잎이 노랗게 말리는 포기가 생겼어요. 담배가루이가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  tswv: '잎에 동그란 갈색 무늬가 생긴 포기가 있어요. 꽃노랑총채벌레가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  cmv: '잎에 얼룩덜룩한 무늬가 생긴 포기가 있어요. 진딧물이 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
+  thrips: '따뜻해지면서 세대가 빨리 돌고 있어요. 꽃과 열매에 흠을 내고 반점위조바이러스도 옮겨요. 벌레 수가 더 늘기 전에 손쓸 방법이 있을까요?',
+  whitefly: '따뜻한 온실에서 계속 불어나고 있어요. 그을음이 끼고 황화잎말림바이러스도 옮겨요. 그냥 두면 어떻게 될까요?',
+  spiderMite: '공기가 마를수록 빨리 늘어나요. 잎즙을 빨아 잎이 하얗게 얼룩져요. 수가 늘기 전에 할 수 있는 일이 있을까요?',
+  aphid: '봄·가을에 바깥에서 날아 들어와 금방 불어나요. 오이모자이크바이러스를 옮기는데, 한번 옮으면 못 고쳐요. 미리 막을 방법이 있을까요?',
 };
 
 const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
@@ -915,21 +915,41 @@ const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
  * 고르는 순서: 위험 점수가 높은 것, 단 바이러스는 손쓸 수 있는 게 없으니 다른 것이 없을 때만
  */
 export function pestAdvice(state: PestState): string | null {
-  const ids = RISK_IDS.filter((id) => state.risk[id] >= CAUTION).sort(
-    (a, b) => Number(INCURABLE_VIRUS.has(a)) - Number(INCURABLE_VIRUS.has(b)) || state.risk[b] - state.risk[a],
-  );
-  const id = ids[0];
+  const id = adviceTarget(state);
   if (!id) return null;
   const danger = state.risk[id] >= DANGER;
+  const name = RISK_NAME[id];
   const isPest = (PEST_IDS as RiskId[]).includes(id);
   const head = isPest
     ? danger
-      ? `지금 ${RISK_NAME[id]} 수가 많아요. `
-      : `${RISK_NAME[id]} 수가 늘고 있어요. `
+      ? `${name}${subjectJosa(name)} 많아졌어요! `
+      : `${name}${subjectJosa(name)} 보이기 시작했어요. `
     : danger
-      ? `지금 ${RISK_NAME[id]} 위험이 높아요. `
-      : `${RISK_NAME[id]} 조짐이 보여요. `;
+      ? `${name} 위험이 높아요! `
+      : `${name} 조짐이 보여요. `;
   return head + PEST_ADVICE[id];
+}
+
+/** 조언할 병해충: 주의 이상 중 점수가 높은 것, 바이러스는 손쓸 게 없으니 다른 것이 없을 때만 */
+function adviceTarget(state: PestState): RiskId | null {
+  const ids = RISK_IDS.filter((id) => state.risk[id] >= CAUTION).sort(
+    (a, b) => Number(INCURABLE_VIRUS.has(a)) - Number(INCURABLE_VIRUS.has(b)) || state.risk[b] - state.risk[a],
+  );
+  return ids[0] ?? null;
+}
+
+/** 받침이 있으면 "이", 없으면 "가" */
+function subjectJosa(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '이' : '가';
+}
+
+/** 박 농부 표정: 조언하는 병해충(pestAdvice와 같은 것)이 없으면 편안, 주의면 걱정, 위험이면 놀람 */
+export type MentorMood = 'calm' | 'worried' | 'alarmed';
+export function pestMood(state: PestState): MentorMood {
+  const id = adviceTarget(state);
+  if (!id) return 'calm';
+  return state.risk[id] >= DANGER ? 'alarmed' : 'worried';
 }
 
 /** 화면 "병해 위험" 막대: 병해충 중 가장 높은 위험 점수 */
