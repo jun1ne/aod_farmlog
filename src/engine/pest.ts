@@ -130,6 +130,10 @@ export type PestState = {
   /** 해충: 이번 세대 적산온도(일도)와 지난 세대 수 */
   pestDD: Record<PestId, number>;
   generations: Record<PestId, number>;
+  /** 첫 칸(0번)의 날짜 YYYY-MM-DD. 있으면 해충이 들어오는 철을 따짐, 없으면 처음부터 다 있다고 봄 */
+  startDate: string | null;
+  /** 해충이 온실에 들어왔는지 */
+  arrived: Record<PestId, boolean>;
 };
 
 /** 한 번 호출(칸 묶음)에서 생긴 일 — 박 농부 말·원인 설명에 씀 */
@@ -150,7 +154,17 @@ export type PestOptions = {
   cards?: CardId[];
   /** 꽃이 피는 시기 이후인지 (균핵병은 시든 꽃이 감염 자리) */
   flowering?: boolean;
+  /** 해충 방제를 했는지 (방제 카드 자리 — 카드 목록에 넣을지는 박서우와 정함) */
+  pestControl?: boolean;
 };
+
+/** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
+export type HumidityMode = 'raw' | 'drop100';
+
+/** 단동온실 습도 100% 칸(2025년 33.5%) 처리 — 어느 쪽으로 할지는 박서우와 정함 */
+export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'raw') {
+  return mode === 'drop100' ? rh.map((v) => (v === 100 ? null : v)) : rh.slice();
+}
 
 // ───────────────────────── 기준값 ─────────────────────────
 
@@ -166,18 +180,23 @@ const OUTBREAK_DANGER_DAYS = 3;
 /** 좋은 조건이 없는 날 위험 점수가 줄어드는 양 (GAME) */
 const DAILY_DECAY = 5;
 
-/** 감염 1회당 점수 (GAME) */
+/** 감염 1회당 점수 (GAME, 12-02 파주 2025 시험 뒤 낮춤) */
 const INFECTION_POINTS: Partial<Record<DiseaseId, number>> = {
-  grayMold: 20,
-  whiteMold: 30,
-  lateBlight: 25,
-  leafMold: 15,
-  powderyMildew: 15,
+  grayMold: 12,
+  whiteMold: 20,
+  lateBlight: 15,
+  leafMold: 12,
+  powderyMildew: 12,
   bacterialWilt: 20,
   rootRot: 25,
   mosaic: 15,
   canker: 20,
 };
+
+/** 겹무늬병 DSV: 위험 시작 35 (TOM-CAST), 마른 날(DSV 0) 줄어드는 양과 쌓이는 상한 (GAME) */
+const DSV_DANGER = 35;
+const DSV_DRY_DECAY = 2;
+const DSV_CAP = 50;
 
 /** 해충 발육: 발육영점(°C)·유효적산온도(일도)·계산 상한(°C) */
 const PEST_DEV: Record<PestId, { base: number; dd: number; cap: number; dryOnly: boolean }> = {
@@ -194,9 +213,26 @@ const PEST_DEV: Record<PestId, { base: number; dd: number; cap: number; dryOnly:
 /** 건조를 좋아하는 해충은 습도가 이보다 높으면 발육을 세지 않음 (농사로 점박이응애 최적습도 50~80%) */
 const PEST_DRY_RH = 80;
 /** 해충 세대 1회당 위험 점수 (GAME) */
-const GENERATION_POINTS = 15;
+const GENERATION_POINTS = 10;
+/** 방제 1번에 줄어드는 해충 위험 점수 (GAME) */
+const CONTROL_POINTS = 50;
 
-/** 하루마다 점수가 줄지 않는 항목 (GAME) */
+/**
+ * 해충이 바깥에서 들어오는 달 (이 달들 중 하나에 작기가 걸쳐 있으면 그때부터 온실 안에서 늘어남)
+ * - 꽃노랑총채벌레: 시설하우스 3월부터 보이고 4월 중하순 급증 (충청북도농업기술원), 5월부터 본격 발생 (농진청 2026-04)
+ * - 점박이응애: 시설 파프리카 4월경부터 증가 (농사로), 토마토 5~6월부터 발생·7~9월 최고 (농사로)
+ * - 담배가루이: 5~7월 증가 (농사로·경상국립대)
+ * - 목화진딧물: 토마토 5월 하순·6월 하순 발생 (농진청), 가을에 날개 있는 개체가 옮겨 다님 (충청북도농업기술원)
+ * 끝 달(10월)은 바깥 활동이 끝나는 때로 잡은 GAME 값
+ */
+const PEST_ARRIVAL_MONTHS: Record<PestId, number[]> = {
+  thrips: [3, 4, 5, 6, 7, 8, 9, 10],
+  spiderMite: [4, 5, 6, 7, 8, 9, 10],
+  whitefly: [5, 6, 7, 8, 9, 10],
+  aphid: [5, 6, 9, 10],
+};
+
+/** 하루마다 점수가 줄지 않는 항목 (GAME). 겹무늬병은 DSV로 따로 계산 */
 const NO_DECAY = new Set<RiskId>([
   'earlyBlight',
   'thrips',
@@ -222,6 +258,13 @@ function satVapor(t: number) {
 /** 같은 수증기량에서 온도만 바뀔 때의 상대습도 */
 function rhAfterTemp(rh: number, t: number, t2: number) {
   return Math.max(0, Math.min(100, (rh * satVapor(t)) / satVapor(t2)));
+}
+
+/** startDate에서 slot만큼 지난 날의 달(1~12) */
+function monthAt(startDate: string, slot: number) {
+  const d = new Date(startDate + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + Math.floor(slot / SLOTS_PER_DAY));
+  return d.getUTCMonth() + 1;
 }
 
 function hourOf(slot: number) {
@@ -321,7 +364,8 @@ function zeroRecord<K extends string>(keys: readonly K[]) {
 
 // ───────────────────────── 시작 상태 ─────────────────────────
 
-export function createPestState(): PestState {
+/** startDate: 첫 칸의 날짜(YYYY-MM-DD). 주면 해충이 들어오는 철을 따짐 */
+export function createPestState(startDate: string | null = null): PestState {
   return {
     slot: 0,
     runs: { gray: 0, white: 0, blight: 0 },
@@ -335,6 +379,8 @@ export function createPestState(): PestState {
     waterStreak: 0,
     pestDD: zeroRecord(PEST_IDS),
     generations: zeroRecord(PEST_IDS),
+    startDate,
+    arrived: Object.fromEntries(PEST_IDS.map((p) => [p, startDate == null])) as Record<PestId, boolean>,
   };
 }
 
@@ -375,6 +421,13 @@ export function assessPests(
     // 뿌리역병: 흙에 물이 고일 때 (UC IPM, 경상국립대 — 연달아 2번은 GAME)
     infect('rootRot');
   }
+  if (options.pestControl) {
+    // 방제: 해충 밀도·이번 세대 진행을 줄임. 이미 옮은 바이러스는 그대로 (농사로: 바이러스는 치료 약 없음)
+    for (const p of PEST_IDS) {
+      addRisk(p, -CONTROL_POINTS);
+      s.pestDD[p] = 0;
+    }
+  }
 
   const climate = applyCardsToClimate(temp, humidity, s.slot, cards);
 
@@ -382,6 +435,10 @@ export function assessPests(
     const t = climate.temp[i];
     const h = climate.humidity[i];
     const hour = hourOf(s.slot);
+    if (s.startDate && s.slot % SLOTS_PER_DAY === 0) {
+      const m = monthAt(s.startDate, s.slot);
+      for (const p of PEST_IDS) if (!s.arrived[p] && PEST_ARRIVAL_MONTHS[p].includes(m)) s.arrived[p] = true;
+    }
 
     if (t == null || h == null) {
       // 센서가 빈 칸: 연속 시간을 끊는다
@@ -438,6 +495,7 @@ export function assessPests(
 
       // 해충 적산온도 (30분 칸 = 1/48일)
       for (const p of PEST_IDS) {
+        if (!s.arrived[p]) continue;
         const dev = PEST_DEV[p];
         if (dev.dryOnly && h > PEST_DRY_RH) continue;
         const dd = Math.max(0, Math.min(t, dev.cap) - dev.base) / SLOTS_PER_DAY;
@@ -448,8 +506,8 @@ export function assessPests(
           newGenerations[p] = (newGenerations[p] ?? 0) + 1;
           addRisk(p, GENERATION_POINTS);
           const virus = VECTOR_OF[p];
-          // 매개 바이러스: 해충이 많을수록 (GAME)
-          if (virus && s.risk[p] >= CAUTION) addRisk(virus, GENERATION_POINTS);
+          // 매개 바이러스: 해충이 "위험" 단계로 많을 때부터 옮음 (GAME)
+          if (virus && s.risk[p] >= DANGER) addRisk(virus, GENERATION_POINTS);
         }
       }
     }
@@ -500,11 +558,11 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
   if (d.slots > 0) {
     const mean = d.tempSum / d.slots;
 
-    // 겹무늬병: DSV 누적 35에서 위험 (TOM-CAST, UConn IPM)
+    // 겹무늬병: DSV 누적 35에서 위험 (TOM-CAST, UConn IPM). 마른 날은 조금씩 줄고 상한까지만 쌓임 (GAME)
     const wetHours = d.wetSlots / 2;
     const dsv = wetHours > 0 ? dailyDSV(wetHours, d.wetTempSum / d.wetSlots) : 0;
-    s.dsvSum += dsv;
-    s.risk.earlyBlight = Math.min(100, (s.dsvSum / 35) * DANGER);
+    s.dsvSum = dsv > 0 ? Math.min(DSV_CAP, s.dsvSum + dsv) : Math.max(0, s.dsvSum - DSV_DRY_DECAY);
+    s.risk.earlyBlight = Math.min(100, (s.dsvSum / DSV_DANGER) * DANGER);
     if (dsv > 0) todayInfected.add('earlyBlight');
 
     // 잎곰팡이병·흰가루병: 좋은 조건이 하루 6시간(12칸) 이상이면 감염 1회 (시간 기준은 GAME)
