@@ -154,13 +154,18 @@ export type PestOptions = {
   cards?: CardId[];
   /** 꽃이 피는 시기 이후인지 (균핵병은 시든 꽃이 감염 자리) */
   flowering?: boolean;
+  /** 습도 처리 (기본: 100% 칸은 빈 칸) */
+  humidityMode?: HumidityMode;
 };
 
 /** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
 export type HumidityMode = 'raw' | 'drop100';
 
-/** 단동온실 습도 100% 칸(2025년 33.5%) 처리 — 어느 쪽으로 할지는 박서우와 정함 */
-export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'raw') {
+/**
+ * 단동온실 습도 100% 칸(2025년 33.5%, 연동은 0%) 처리.
+ * 12-02 결정: 센서 포화로 보고 빈 칸 처리('drop100')를 기본으로 함. 기획서 3.1·6.2 "보정 후 사용"
+ */
+export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'drop100') {
   return mode === 'drop100' ? rh.map((v) => (v === 100 ? null : v)) : rh.slice();
 }
 
@@ -427,7 +432,7 @@ export function assessPests(
     }
   }
 
-  const climate = applyCardsToClimate(temp, humidity, s.slot, cards);
+  const climate = applyCardsToClimate(temp, cleanHumidity(humidity, options.humidityMode), s.slot, cards);
 
   for (let i = 0; i < climate.temp.length; i++) {
     const t = climate.temp[i];
