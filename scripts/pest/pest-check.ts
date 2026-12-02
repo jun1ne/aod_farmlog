@@ -1,6 +1,6 @@
 // 실행: npm run test:pest  — 병해충 계산 단위 시험 (가짜 날씨)
 // pest.ts 동작 확인 (node 타입 제거 실행)
-import { assessPests, createPestState, dailyDSV, applyCardsToClimate, cleanHumidity, leafYieldLoss, pestDamageSummary } from '../../src/engine/pest.ts';
+import { assessPests, createPestState, dailyDSV, applyCardsToClimate, cleanHumidity, leafYieldLoss, pestAdvice, pestDamageSummary } from '../../src/engine/pest.ts';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, extra = '') => {
@@ -156,6 +156,18 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok('광량 없으면 판정 안 함 (맑은 날과 같음)', c.report.infections.lateBlight === a.report.infections.lateBlight);
   const early = assessPests(createPestState(), day(3).t, day(3).h, { light: sunny(3).map((v) => v * 0.1) });
   ok('최근 날 7일 미만이면 판정 안 함', early.report.cloudyDays === 0);
+}
+
+// 15. 박 농부 조언: 주의 이상이 없으면 null, 바이러스보다 손쓸 수 있는 것을 먼저
+{
+  const s = createPestState();
+  ok('위험한 것이 없으면 조언 없음', pestAdvice(s) === null);
+  s.risk.cmv = 100;
+  s.risk.lateBlight = 50;
+  const say = pestAdvice(s) ?? '';
+  ok('바이러스(100)보다 잎마름역병(주의 50)을 먼저', say.startsWith('잎마름역병 조짐'), say.slice(0, 30));
+  s.risk.lateBlight = 0;
+  ok('다른 게 없으면 바이러스 조언', (pestAdvice(s) ?? '').includes('진딧물'));
 }
 
 // 7. 2주 봄 시나리오 요약

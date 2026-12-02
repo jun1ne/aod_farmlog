@@ -11,6 +11,7 @@ import {
   getAdvice,
   growthStage,
   LABOR_PER_WEEK,
+  pestAdvice,
   pestDamageSummary,
   riskyPests,
   type CardId,
@@ -91,6 +92,8 @@ export default function PlayScreen() {
     if (dmg.plantPct >= 1) parts.push(`병든 포기 ${Math.round(dmg.plantPct)}%`);
     return parts.join(' · ');
   })();
+  // 박 농부: 병해충이 주의 이상이면 병해충 조언(이유 + 도움 되는 카드), 아니면 이번 주 날씨 조언
+  const mentorText = (state.pest && pestAdvice(state.pest)) ?? getAdvice(currentWeek);
   const remaining = laborLeft - usedLabor;
   const needsEvent = !!currentWeek.event && !eventChoice;
   // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
@@ -221,7 +224,7 @@ export default function PlayScreen() {
         </Panel>
       </View>
 
-      <MentorBubble text={getAdvice(currentWeek)} />
+      <MentorBubble text={mentorText} />
 
       {/* 위기 이벤트 */}
       {currentWeek.event ? (

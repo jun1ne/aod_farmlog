@@ -882,6 +882,56 @@ export function riskyPests(state: PestState, limit = 2) {
     .map((id) => ({ id, name: RISK_NAME[id], level: levelOf(state.risk[id]) }));
 }
 
+// ───────────────────────── 멘토 박 농부 조언 ─────────────────────────
+
+/**
+ * 병해충별 조언: 왜 위험한지 + 어떤 할 일 카드가 도움이 되는지 (조건·카드 효과는 위 규칙·applyCardsToClimate와 같게)
+ * 문구 근거는 4·5절 규칙의 출처와 같음. 바이러스는 고칠 수 없어 옮기는 해충 방제를 권함
+ */
+const PEST_ADVICE: Record<RiskId, string> = {
+  grayMold: '잎이 젖은 채 15~24도가 5시간 넘게 이어지면 잿빛곰팡이병이 퍼져요. 환기창과 보온 커튼으로 잎을 말려요.',
+  whiteMold: '축축한 날이 하루 넘게 이어져 균핵병이 걱정돼요. 시든 꽃에서 시작하니 환기로 습기를 빼요.',
+  lateBlight: '밤에 잎이 4시간 넘게 젖고 10~20도면 잎마름역병이 번져요. 흐린 날엔 더 빨라요. 보온 커튼으로 밤 결로를 줄여요.',
+  leafMold: '습도 90%에 20~25도인 시간이 길어 잎곰팡이병이 잘 생겨요. 낮에 환기창을 열어 습도를 내려요.',
+  powderyMildew: '공기가 적당히 마른 날(습도 60~80%)이 이어져 흰가루병이 잘 생겨요. 환기·커튼을 매주 쓰면 더 마르니 쉬는 주도 둬요.',
+  earlyBlight: '잎이 자주 젖어 겹무늬병이 쌓이고 있어요. 환기로 잎이 젖는 시간을 줄여요.',
+  bacterialWilt: '더운 날에 물을 많이 줘서 풋마름병이 걱정돼요. 이번 주는 물 더 주기를 쉬어요.',
+  rootRot: '물을 연달아 많이 줘서 흙이 질척해요. 뿌리역병이 오기 전에 물 주기를 한 주 쉬어요.',
+  mosaic: '곁순을 딸 때 손과 가위로 모자이크병이 옮아요. 한번 걸리면 못 고치니 곁순 따기는 꼭 필요할 때만 해요.',
+  canker: '이슬 맺힌 오전에 곁순을 따면 상처로 궤양병이 들어가요. 곁순 따기를 한 주 쉬어요.',
+  tylcv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 담배가루이를 방제해 더 퍼지지 않게 해요.',
+  tswv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 꽃노랑총채벌레를 방제해 더 퍼지지 않게 해요.',
+  cmv: '바이러스에 걸린 포기가 생겼어요. 고칠 수 없으니 옮기는 진딧물을 방제해 더 퍼지지 않게 해요.',
+  thrips: '꽃과 열매에 흠을 내고 반점위조바이러스도 옮겨요. 해충 방제로 수를 줄여요.',
+  whitefly: '그을음으로 열매가 지저분해지고 황화잎말림바이러스도 옮겨요. 해충 방제로 수를 줄여요.',
+  spiderMite: '공기가 마를수록 빨리 늘고 잎즙을 빨아 잎이 하얗게 돼요. 해충 방제로 수를 줄여요.',
+  aphid: '오이모자이크바이러스를 옮겨요. 한번 옮으면 못 고치니 해충 방제로 미리 줄여요.',
+};
+
+const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
+
+/**
+ * 박 농부가 할 병해충 조언 (주의 이상인 것이 없으면 null → 화면은 날씨 조언을 씀)
+ * 고르는 순서: 위험 점수가 높은 것, 단 바이러스는 손쓸 수 있는 게 없으니 다른 것이 없을 때만
+ */
+export function pestAdvice(state: PestState): string | null {
+  const ids = RISK_IDS.filter((id) => state.risk[id] >= CAUTION).sort(
+    (a, b) => Number(INCURABLE_VIRUS.has(a)) - Number(INCURABLE_VIRUS.has(b)) || state.risk[b] - state.risk[a],
+  );
+  const id = ids[0];
+  if (!id) return null;
+  const danger = state.risk[id] >= DANGER;
+  const isPest = (PEST_IDS as RiskId[]).includes(id);
+  const head = isPest
+    ? danger
+      ? `지금 ${RISK_NAME[id]} 수가 많아요. `
+      : `${RISK_NAME[id]} 수가 늘고 있어요. `
+    : danger
+      ? `지금 ${RISK_NAME[id]} 위험이 높아요. `
+      : `${RISK_NAME[id]} 조짐이 보여요. `;
+  return head + PEST_ADVICE[id];
+}
+
 /** 화면 "병해 위험" 막대: 병해충 중 가장 높은 위험 점수 */
 export function maxPestRisk(state: PestState) {
   return Math.max(0, ...RISK_IDS.map((id) => state.risk[id]));

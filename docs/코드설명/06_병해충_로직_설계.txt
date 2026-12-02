@@ -258,6 +258,7 @@
 - pestDamageSummary(state) → { harvestLossPct, qualityLossPct, leafPct, plantPct }
 - pestLossCauses(state) → [{ id, lossPct, peak, firstDay, kind: leaf|plant|fruit }]
 - pestWeekLog(state, report), riskyPests(state, n), maxPestRisk(state), leafYieldLoss(%)
+- pestAdvice(state) → 박 농부 말 또는 null (주의 이상인 것 중 점수 높은 것, 바이러스는 다른 게 없을 때만)
 
 엔진 연결 (박서우 파일 — 12-02 사용자 지시로 최준원이 고침, 12/9 합칠 때 같이 확인)
 - apply-week.ts: 매주 assessPests 호출. 첫 날짜 = 그 판 첫 주 startDate, flowering = 처음부터(정식 모종이 첫 꽃 1할 개화), light = weekData.light
@@ -268,6 +269,9 @@
 
 화면 (최준원)
 - 플레이: "병해 위험" 막대 = diseaseRisk (조금 40·높음 70), 아래 줄 "위험 잎마름역병 · 주의 목화진딧물 · 잎 피해 12% · 병든 포기 3%"
+- 박 농부(12-02): 병해충이 주의 이상이면 pestAdvice("지금 잎마름역병 위험이 높아요. 밤에 잎이 4시간 넘게 젖고 … 보온 커튼으로 밤 결로를 줄여요."),
+  아니면 기존 날씨 조언 getAdvice(advice.ts, 박서우 파일은 안 고침). 문구 = 왜 위험한지 + 도움 되는 카드(4·5·6절 규칙과 같게).
+  해충은 "○○ 수가 늘고 있어요/많아요". 매주 확인: node --import ./scripts/pest/reg.mjs scripts/pest/advice-sim.ts
 - 결과: 원인 목록 병해충 색(FarmColors.disease)
 - 할 일 카드 7장째 "해충 방제". 도감 카드는 아직 없음(ACTION_DEX 선택 항목)
 
@@ -282,7 +286,7 @@
 ==================================================
 
 스크립트 (scripts/pest/, 앱 빌드·타입 검사에서는 뺌)
-- npm run test:pest — 단위 시험 33개: 칸 묶음 독립성, 병별 감염, 커튼 습도, DSV 표, 해충 세대·유입 철, 방제, 습도 정제, 잎 피해 곡선, 피해 누적, 흐린 날
+- npm run test:pest — 단위 시험 36개(박 농부 조언 3개 포함): 칸 묶음 독립성, 병별 감염, 커튼 습도, DSV 표, 해충 세대·유입 철, 방제, 습도 정제, 잎 피해 곡선, 피해 누적, 흐린 날
 - node scripts/pest/pest-real.ts 결과.txt — 파주 2025 월별 감염·발생·흐린 날 수, 흐린 날 판정 없는 비교 (원본 CSV 필요)
 - node scripts/pest/pest-cards.ts 결과.txt — 매주 같은 카드를 쓸 때 발생 비교
 - node --import ./scripts/pest/reg.mjs scripts/pest/game-sim.ts — 임시 주 JSON으로 전체 판 (등급·수확·원인)
@@ -340,7 +344,7 @@
 - 정식 주 JSON으로 교체, 서우님 파일(apply-week·summary·types·cards)을 고친 내용 확인
 
 화면 작업 (최준원)
-- 박 농부 경고·팁 (위험 유형 6개별), 병해충 도감 카드(해충 방제 포함), 잎 피해·병든 포기가 보이는 작물 그림
+- 병해충 도감 카드(해충 방제 포함), 잎 피해·병든 포기가 보이는 작물 그림
 
 
 ==================================================
