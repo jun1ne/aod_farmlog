@@ -3,9 +3,46 @@
  * 화면은 여기서 내보내는 것만 가져다 씁니다.
  */
 export { getAdvice, growthStage } from './advice';
-export { adjustTemps, applyWeek, createInitialState, hoursWhere } from './apply-week';
+export {
+  ACTION_RULES,
+  adjustEnvironment,
+  adjustTemps,
+  basicCareCards,
+  cardSlots,
+  cardsCoveredBy,
+  resolveEffects,
+  suggestCards,
+  weekSigns,
+} from './actions';
+export type { WeekEnvironment } from './actions';
+export { applyWeek, createInitialState, hoursWhere } from './apply-week';
 export { ACTION_CARDS, CARD_ORDER, LABOR_PER_WEEK, START_BUDGET } from './cards';
 export { EVENT_CHOICES, getChoices } from './event-choices';
+export {
+  computeCalendar,
+  createGrowth,
+  dailyMeans,
+  growthResult,
+  growthStageOfWeek,
+  growWeek,
+  GROWTH_RULES,
+  plantDateOf,
+  ripenRate,
+  SEASON_DATES,
+  TRUSS_COUNT,
+  trussRate,
+} from './growth';
+export {
+  BASIC_PLAN,
+  GOOD_PLAN,
+  GRADE_RULES,
+  gradeGrowth,
+  growthScore,
+  RECOMMENDED_CHOICE,
+  recommendedChoice,
+  simulateGrowth,
+} from './grade';
+export type { WeekPlan } from './grade';
 export { summarize } from './summary';
 export {
   pestAdvice,

@@ -290,7 +290,7 @@
 - 할 일 카드 7장째 "해충 방제". 도감 카드는 아직 없음(ACTION_DEX 선택 항목)
 
 데이터
-- 임시 주 JSON 2025 연동·단동 × 봄(반촉성 3/16부터 14주)·가을(억제 9/9부터 15주, 파일 id는 forcing 그대로) — 박서우 작기 기준 날짜(12-02 맞춤): npm run data:temp-weeks (data/make-temp-weeks.mjs)
+- 임시 주 JSON 2025 연동·단동 × 봄(반촉성 3/16부터 14주)·가을(억제 9/9부터 15주, 파일 id는 autumn — 12/2 박서우가 forcing에서 바꿈) — 박서우 작기 기준 날짜(12-02 맞춤): npm run data:temp-weeks (data/make-temp-weeks.mjs)
   정제 없음, 위기 이벤트 없음. 박서우 정식 JSON이 나오면 교체
 - 시작 화면 연도는 2025만 (11-30 회의)
 

@@ -6,7 +6,7 @@ import {
   applyWeek,
   createInitialState,
   getChoices,
-  LABOR_PER_WEEK,
+  cardSlots,
   summarize,
   type CardId,
   type EventChoice,
@@ -154,7 +154,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentWeek,
     finished: !currentWeek,
     eventChoice,
-    laborLeft: LABOR_PER_WEEK - (eventChoice?.labor ?? 0),
+    // 한 주에 고를 수 있는 카드 수: 위기 주 3장, 평소 2장 (위기 선택은 칸을 쓰지 않음)
+    laborLeft: currentWeek ? cardSlots(currentWeek) : 0,
     start: (next) => {
       startedRef.current = true;
       const fresh = createInitialState();

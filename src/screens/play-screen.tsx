@@ -8,9 +8,9 @@ import {
   ACTION_CARDS,
   adjustTemps,
   CARD_ORDER,
+  cardsCoveredBy,
   getAdvice,
   growthStage,
-  LABOR_PER_WEEK,
   pestAdvice,
   pestDamageSummary,
   pestMood,
@@ -114,7 +114,9 @@ export default function PlayScreen() {
   const needsEvent = !!currentWeek.event && !eventChoice;
   // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
   const budgetLeft = state.budget - (eventChoice?.cost ?? 0) - chosen.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0);
-  const canAfford = (id: CardId) => remaining >= ACTION_CARDS[id].labor && budgetLeft >= ACTION_CARDS[id].cost;
+  // 위기 선택에 이미 들어 있는 카드는 고를 필요가 없음 (같은 효과는 한 번만 적용)
+  const covered = cardsCoveredBy(eventChoice);
+  const canAfford = (id: CardId) => !covered.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft >= ACTION_CARDS[id].cost;
   const shortOfMoney = !needsEvent && CARD_ORDER.some((id) => !chosen.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft < ACTION_CARDS[id].cost);
   const isLastWeek = currentWeek.week === weeks.length;
   const snap = snapshot(currentWeek);
@@ -165,8 +167,8 @@ export default function PlayScreen() {
             예산 {budgetLeft.toLocaleString()}원
           </AppText>
           <View style={styles.laborRow}>
-            <AppText variant="caption">노동력</AppText>
-            <LaborDots left={remaining} total={LABOR_PER_WEEK} />
+            <AppText variant="caption">할 일</AppText>
+            <LaborDots left={remaining} total={laborLeft} />
           </View>
         </View>
       </View>
@@ -284,7 +286,7 @@ export default function PlayScreen() {
             이번 주 할 일 고르기
           </AppText>
           <AppText variant="caption">
-            노동력 {LABOR_PER_WEEK - remaining}/{LABOR_PER_WEEK} 사용
+            카드 {laborLeft - remaining}/{laborLeft}장{currentWeek.event ? ' (위기 주 +1장)' : ''}
           </AppText>
         </View>
         <View style={styles.grid}>
@@ -300,6 +302,9 @@ export default function PlayScreen() {
           ))}
         </View>
         {needsEvent ? <AppText variant="caption">위기에 먼저 대응해야 할 일을 고를 수 있어요.</AppText> : null}
+        {covered.length ? (
+          <AppText variant="caption">위기 대응에 이미 들어 있는 카드({covered.map((id) => ACTION_CARDS[id].label).join(', ')})는 고르지 않아도 돼요.</AppText>
+        ) : null}
         {shortOfMoney ? (
           <AppText variant="caption" style={{ color: Colors.dangerDark }}>
             예산이 모자라 고를 수 없는 카드가 있어요.

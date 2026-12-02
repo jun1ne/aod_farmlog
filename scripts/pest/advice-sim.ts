@@ -5,7 +5,7 @@ const { applyWeek, createInitialState } = await import(E + 'apply-week.ts');
 const { pestAdvice } = await import(E + 'pest.ts');
 const { getAdvice } = await import(E + 'advice.ts');
 const D = new URL('../../src/data/', import.meta.url);
-for (const f of ['multi_2025_spring', 'multi_2025_forcing', 'single_2025_spring', 'single_2025_forcing']) {
+for (const f of ['multi_2025_spring', 'multi_2025_autumn', 'single_2025_spring', 'single_2025_autumn']) {
   const weeks = JSON.parse(readFileSync(new URL(f + '.json', D), 'utf8'));
   let st = createInitialState();
   console.log(`\n### ${f}`);

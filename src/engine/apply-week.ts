@@ -1,10 +1,10 @@
+import { adjustTemps } from './actions';
 import { ACTION_CARDS, START_BUDGET } from './cards';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
 
 /** 30분 간격 값 1칸 = 0.5시간 */
 const HOURS_PER_SLOT = 0.5;
-const SLOTS_PER_DAY = 48;
 
 /** 새 판의 시작 상태 */
 export function createInitialState(): GameState {
@@ -24,28 +24,6 @@ export function createInitialState(): GameState {
 /** 값이 기준을 만족한 시간(시간 단위) */
 export function hoursWhere(values: (number | null)[], test: (v: number) => boolean) {
   return values.filter((v): v is number => v !== null && test(v)).length * HOURS_PER_SLOT;
-}
-
-/**
- * 카드 효과를 반영한 "내 선택" 온도 (그래프의 두 번째 선)
- * ⚠ 임시 계산. 기획서 6.3 수치로 박서우가 바꿈
- */
-export function adjustTemps(temps: (number | null)[], cards: CardId[], choice?: EventChoice) {
-  const vent = cards.includes('vent');
-  const shade = cards.includes('shade') || choice?.id.includes('shade');
-  const curtain = cards.includes('curtain');
-  return temps.map((t, i) => {
-    if (t === null) return null;
-    const hour = (i % SLOTS_PER_DAY) / 2;
-    const daytime = hour >= 10 && hour <= 17;
-    const night = hour < 6 || hour >= 20;
-    let v = t;
-    if (vent && t > 25) v -= 3;
-    if (shade && daytime) v -= 2;
-    if (curtain && night) v += 2;
-    if (choice && daytime && t >= 30) v -= 4 * choice.mitigation;
-    return Math.round(v * 10) / 10;
-  });
 }
 
 /**

@@ -4,7 +4,7 @@
 //   npm run data:temp-weeks
 //
 // 원본: data/경기도 파주시_스마트팜시설별환경센서데이터_20260921/ 의 CSV (공공데이터포털 15166898, gitignore)
-// 결과: src/data/{multi|single}_2025_{spring|forcing}.json  (WeekData[], 모양은 README "데이터 형식", forcing = 가을 억제재배)
+// 결과: src/data/{multi|single}_2025_{spring|autumn}.json  (WeekData[], 모양은 README "데이터 형식", autumn = 가을 억제재배)
 //
 // 정제는 하지 않는다: 빈 값은 null 그대로, 습도 100%도 그대로(실제 고습, 근거 문서 05 9절).
 // 위기 이벤트(event)는 박서우가 뽑을 부분이라 넣지 않는다.
@@ -22,7 +22,7 @@ if (!csvName) throw new Error(`CSV가 없어요: ${SRC_DIR}`);
 
 const PLANS = [
   { season: 'spring', start: '2025-03-16', weeks: 14 },
-  { season: 'forcing', start: '2025-09-09', weeks: 15 },
+  { season: 'autumn', start: '2025-09-09', weeks: 15 },
 ];
 const KINDS = { multi: '연동온실', single: '단동온실' };
 const SLOTS_PER_DAY = 48;
