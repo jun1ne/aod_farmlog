@@ -86,7 +86,7 @@ async function load<T>(key: string): Promise<T | undefined> {
   }
 }
 
-const DEFAULT_SETTINGS: GameSettings = { greenhouse: 'multi', season: 'spring', year: 2024 };
+const DEFAULT_SETTINGS: GameSettings = { greenhouse: 'multi', season: 'spring', year: 2025 };
 
 const GameContext = createContext<GameContextValue | null>(null);
 

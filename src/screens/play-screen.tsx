@@ -11,6 +11,7 @@ import {
   getAdvice,
   growthStage,
   LABOR_PER_WEEK,
+  riskyPests,
   type CardId,
   type WeekData,
 } from '@/engine';
@@ -198,10 +199,17 @@ export default function PlayScreen() {
           />
           <MeterRow
             label="병해 위험"
-            value={state.diseaseRisk >= 60 ? '높음' : state.diseaseRisk >= 30 ? '조금' : '낮음'}
+            value={state.diseaseRisk >= 70 ? '높음' : state.diseaseRisk >= 40 ? '조금' : '낮음'}
             ratio={state.diseaseRisk / 100}
             color={FarmColors.disease}
           />
+          {state.pest && riskyPests(state.pest).length > 0 ? (
+            <AppText variant="caption" style={{ color: Colors.dangerDark }}>
+              {riskyPests(state.pest)
+                .map((p) => `${p.level === 'danger' ? '위험' : '주의'} ${p.name}`)
+                .join(' · ')}
+            </AppText>
+          ) : null}
         </Panel>
       </View>
 

@@ -23,7 +23,7 @@ export default function StartScreen() {
   const inProgress = state.week > 1 && !finished;
   const [greenhouse, setGreenhouse] = useState<GreenhouseType>('multi');
   const [season, setSeason] = useState<CropSeason>('spring');
-  const [year, setYear] = useState(2024);
+  const [year, setYear] = useState(YEARS[YEARS.length - 1]);
   // 한 작기 주 수는 고른 조합의 데이터 길이 그대로 (v0.4: 작형에 따라 약 12~15주, 정제 스크립트가 자름)
   const totalWeeks = loadWeeks({ greenhouse, season, year }).length;
   const [confirmNew, setConfirmNew] = useState(false);

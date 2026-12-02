@@ -5,6 +5,8 @@
  * 모양을 바꾸면 최준원에게 바로 알리고 README의 "데이터 형식"도 함께 고칩니다.
  */
 
+import type { PestDamage, PestState } from './pest';
+
 /** 온실 종류: 연동온실 / 단동온실 */
 export type GreenhouseType = 'multi' | 'single';
 
@@ -102,6 +104,8 @@ export type WeekLog = {
   humidHours: number;
   /** 물을 너무 많이 준 주 */
   overWatered: boolean;
+  /** 그 주 병해충 피해 (src/engine/pest.ts, 담당: 최준원) */
+  pest?: PestDamage;
 };
 
 /** 게임 진행 상태 */
@@ -117,8 +121,10 @@ export type GameState = {
   growth: number;
   /** 착과율 0~1 */
   fruitSet: number;
-  /** 병해 위험 0~100 */
+  /** 병해 위험 0~100 (병해충 계산의 가장 높은 위험 점수) */
   diseaseRisk: number;
+  /** 병해충 계산 상태 (첫 주를 진행할 때 만들어짐) */
+  pest?: PestState;
   /** 이번 판에 새로 얻은 도감 항목 */
   dex: string[];
   log: WeekLog[];
@@ -136,7 +142,7 @@ export type GameSummary = {
   crisisHandled: number;
   crisisTotal: number;
   /** 수확이 줄어든 주차별 원인 (큰 순) */
-  losses: { week: number; kind: EventKind | 'water'; title: string; detail: string; lossPct: number }[];
+  losses: { week: number; kind: EventKind | 'water' | 'pest'; title: string; detail: string; lossPct: number }[];
   /** 얻은 지식 (도감 항목) */
   lessons: string[];
 };

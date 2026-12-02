@@ -602,3 +602,93 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
   }
   s.day = emptyDay();
 }
+
+// ───────────────────────── 수확·상품성 피해 ─────────────────────────
+
+/**
+ * 병해충별 피해 크기 (담당: 최준원 — 값은 여기 표 하나만 고치면 됨)
+ *
+ * 국내 자료에 수확 감소율 숫자가 있는 건 TYLCV뿐이라(복합감염률 10%↑마다 405.4kg/10a 감소, 경기 광주 시설토마토),
+ * 나머지는 국내 자료의 피해 양상으로 등급만 나누고 크기는 게임 설정값(GAME)으로 둔다.
+ * - heavy : 포기 전체가 죽거나 치료가 안 됨 — 잎마름역병(역병 계열 "1~2주 만에 전 포장 황폐화"), 풋마름병·뿌리역병(포기 시듦),
+ *           바이러스 3종(농진청: 치료제 없음, 수확량·상품성 감소)
+ * - medium: 열매·줄기를 상하게 함 — 잿빛곰팡이병(과실 무름, 농사로), 균핵병(줄기·과실 무름), 궤양병, 모자이크병, 점박이응애(잎 갈변·생육 억제)
+ * - light : 주로 잎만 — 잎곰팡이병(잎에만 증상, 농사로), 흰가루병, 겹무늬병, 총채벌레·가루이·진딧물 직접 피해(본 피해는 바이러스 매개)
+ * fruit: 열매에 직접 상처·무늬가 생겨 상품 비율도 깎는지
+ */
+export const PEST_DAMAGE: Record<RiskId, { tier: DamageTier; fruit: boolean }> = {
+  lateBlight: { tier: 'heavy', fruit: true },
+  bacterialWilt: { tier: 'heavy', fruit: false },
+  rootRot: { tier: 'heavy', fruit: false },
+  tylcv: { tier: 'heavy', fruit: true },
+  tswv: { tier: 'heavy', fruit: true },
+  cmv: { tier: 'heavy', fruit: true },
+  grayMold: { tier: 'medium', fruit: true },
+  whiteMold: { tier: 'medium', fruit: true },
+  canker: { tier: 'medium', fruit: true },
+  mosaic: { tier: 'medium', fruit: true },
+  spiderMite: { tier: 'medium', fruit: false },
+  leafMold: { tier: 'light', fruit: false },
+  powderyMildew: { tier: 'light', fruit: false },
+  earlyBlight: { tier: 'light', fruit: true },
+  thrips: { tier: 'light', fruit: true },
+  whitefly: { tier: 'light', fruit: true },
+  aphid: { tier: 'light', fruit: false },
+};
+
+export type DamageTier = 'heavy' | 'medium' | 'light';
+
+/** "위험" 단계로 한 주를 보내면 줄어드는 수확(%). "주의"는 이것의 1/4 (GAME) */
+export const DAMAGE_PER_WEEK: Record<DamageTier, number> = { heavy: 3, medium: 2, light: 1 };
+const CAUTION_SHARE = 0.25;
+/** 한 주에 병해충으로 줄어드는 수확 상한(%) — 여러 개가 겹쳐도 (GAME) */
+const WEEKLY_DAMAGE_CAP = 6;
+
+export type PestDamage = {
+  /** 이번 주 줄어든 수확 % */
+  harvestLoss: number;
+  /** 이번 주 줄어든 상품 비율 %p */
+  qualityLoss: number;
+  /** 피해가 가장 큰 병해충 */
+  worst?: RiskId;
+  /** 이번 주 새로 발생한 병해충 */
+  outbreaks: RiskId[];
+};
+
+/** 한 주 진행 뒤 위험 단계로 그 주 피해를 계산 */
+export function weeklyPestDamage(report: PestReport): PestDamage {
+  let harvest = 0;
+  let quality = 0;
+  let worst: RiskId | undefined;
+  let worstLoss = 0;
+  for (const id of RISK_IDS) {
+    const level = report.levels[id];
+    if (level === 'safe') continue;
+    const loss = DAMAGE_PER_WEEK[PEST_DAMAGE[id].tier] * (level === 'danger' ? 1 : CAUTION_SHARE);
+    harvest += loss;
+    if (PEST_DAMAGE[id].fruit) quality += loss;
+    if (loss > worstLoss) {
+      worstLoss = loss;
+      worst = id;
+    }
+  }
+  return {
+    harvestLoss: Math.min(WEEKLY_DAMAGE_CAP, harvest),
+    qualityLoss: Math.min(WEEKLY_DAMAGE_CAP, quality),
+    worst,
+    outbreaks: report.newOutbreaks,
+  };
+}
+
+/** 화면용: 위험 점수가 "주의" 이상인 병해충, 높은 순 */
+export function riskyPests(state: PestState, limit = 2) {
+  return RISK_IDS.filter((id) => state.risk[id] >= CAUTION)
+    .sort((a, b) => state.risk[b] - state.risk[a])
+    .slice(0, limit)
+    .map((id) => ({ id, name: RISK_NAME[id], level: levelOf(state.risk[id]) }));
+}
+
+/** 화면 "병해 위험" 막대: 병해충 중 가장 높은 위험 점수 */
+export function maxPestRisk(state: PestState) {
+  return Math.max(0, ...RISK_IDS.map((id) => state.risk[id]));
+}

@@ -15,8 +15,8 @@ export const SEASONS: { id: CropSeason; label: string; desc: string }[] = [
   { id: 'forcing', label: '촉성재배', desc: '9월 정식' },
 ];
 
-/** 고를 수 있는 실제 날씨 연도 — 파주 데이터 사용 기간(2023-11-22 ~ 2026-06-30) 기준 */
-export const YEARS = [2024, 2025];
+/** 고를 수 있는 실제 날씨 연도 — 11-30 회의: 2025년만 (2024년은 결측이 많아 뺌) */
+export const YEARS = [2025];
 
 export const GREENHOUSE_LABEL: Record<GreenhouseType, string> = { multi: '연동온실', single: '단동온실' };
 export const SEASON_LABEL: Record<CropSeason, string> = { spring: '봄재배', forcing: '촉성재배' };
