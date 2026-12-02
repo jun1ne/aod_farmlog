@@ -11,6 +11,7 @@ import {
   getAdvice,
   growthStage,
   LABOR_PER_WEEK,
+  pestDamageSummary,
   riskyPests,
   type CardId,
   type WeekData,
@@ -81,6 +82,15 @@ export default function PlayScreen() {
   }
 
   const usedLabor = chosen.reduce((sum, id) => sum + ACTION_CARDS[id].labor, 0);
+  // 병해충: 위험한 것 2개 + 쌓인 피해 (잎 피해·감염된 포기)
+  const pestLine = (() => {
+    if (!state.pest) return '';
+    const parts = riskyPests(state.pest).map((p) => `${p.level === 'danger' ? '위험' : '주의'} ${p.name}`);
+    const dmg = pestDamageSummary(state.pest);
+    if (dmg.leafPct >= 1) parts.push(`잎 피해 ${Math.round(dmg.leafPct)}%`);
+    if (dmg.plantPct >= 1) parts.push(`병든 포기 ${Math.round(dmg.plantPct)}%`);
+    return parts.join(' · ');
+  })();
   const remaining = laborLeft - usedLabor;
   const needsEvent = !!currentWeek.event && !eventChoice;
   // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
@@ -203,11 +213,9 @@ export default function PlayScreen() {
             ratio={state.diseaseRisk / 100}
             color={FarmColors.disease}
           />
-          {state.pest && riskyPests(state.pest).length > 0 ? (
+          {pestLine ? (
             <AppText variant="caption" style={{ color: Colors.dangerDark }}>
-              {riskyPests(state.pest)
-                .map((p) => `${p.level === 'danger' ? '위험' : '주의'} ${p.name}`)
-                .join(' · ')}
+              {pestLine}
             </AppText>
           ) : null}
         </Panel>

@@ -5,7 +5,7 @@
 
 - 핵심 데이터: 경기도 파주시_스마트팜시설별환경센서데이터 (연동·단동 온실, 30분 간격 실측)
 - 기획서: `docs/팜로그기획서/`, 역할·일정: `docs/역할분담일정/`
-- 데이터 JSON·엔진 함수·타입 설명과 킥오프 결정 사항: `docs/코드설명/` (txt)
+- 데이터 JSON·엔진 함수·타입 설명과 킥오프 결정 사항: `docs/코드설명/` (txt). 병해충 로직 설계: `docs/코드설명/06_병해충_로직_설계.txt`
 - 이전 주제(우리가족 건강백서) 코드는 `jun1ne/aod_family-health-book` 저장소에 보관되어 있습니다.
 
 ## 실행
@@ -57,7 +57,7 @@ npx expo start
   - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
-  - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 그 주 피해를 `WeekLog.pest`(`{ harvestLoss, qualityLoss, worst, outbreaks }`)에 남김. `summarize`는 이 피해를 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 피해 크기 표는 `PEST_DAMAGE`·`DAMAGE_PER_WEEK`. 근거는 `docs/코드설명/05_병해충_로직_근거.txt`
+  - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
 - 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배) | 'forcing'(촉성), year }`
 - 교육·체험 연결 `src/data/education.json` (결과 화면 "진짜로 배워보기"): `npm run data:education`(`data/fetch-education.mjs`)이 만듦
   - `{ eventsUpdatedAt, events[], villages[], sources[] }`

@@ -5,7 +5,7 @@
  * 모양을 바꾸면 최준원에게 바로 알리고 README의 "데이터 형식"도 함께 고칩니다.
  */
 
-import type { PestDamage, PestState } from './pest';
+import type { PestState, PestWeekLog } from './pest';
 
 /** 온실 종류: 연동온실 / 단동온실 */
 export type GreenhouseType = 'multi' | 'single';
@@ -104,8 +104,8 @@ export type WeekLog = {
   humidHours: number;
   /** 물을 너무 많이 준 주 */
   overWatered: boolean;
-  /** 그 주 병해충 피해 (src/engine/pest.ts, 담당: 최준원) */
-  pest?: PestDamage;
+  /** 그 주 끝 병해충 피해 상태 (src/engine/pest.ts, 담당: 최준원) */
+  pest?: PestWeekLog;
 };
 
 /** 게임 진행 상태 */

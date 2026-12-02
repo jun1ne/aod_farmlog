@@ -1,5 +1,5 @@
 import { ACTION_CARDS, START_BUDGET } from './cards';
-import { assessPests, createPestState, maxPestRisk, weeklyPestDamage } from './pest';
+import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
 
 /** 30분 간격 값 1칸 = 0.5시간 */
@@ -73,7 +73,6 @@ export function applyWeek(
     cards: chosenCards,
     flowering: true,
   });
-  const pestDamage = weeklyPestDamage(pestResult.report);
 
   // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산
   const watered = chosenCards.includes('water');
@@ -114,7 +113,7 @@ export function applyWeek(
         coldHours,
         humidHours,
         overWatered,
-        pest: pestDamage,
+        pest: pestWeekLog(pestResult.state, pestResult.report),
       },
     ],
   };
