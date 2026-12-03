@@ -268,17 +268,14 @@ const PEST_ARRIVAL_MONTHS: Record<PestId, number[]> = {
 };
 
 /** 하루마다 점수가 줄지 않는 항목 (GAME). 겹무늬병은 DSV로 따로 계산 */
-const NO_DECAY = new Set<RiskId>([
-  'earlyBlight',
-  'thrips',
-  'whitefly',
-  'spiderMite',
-  'aphid',
-  'tylcv',
-  'tswv',
-  'cmv',
-  'mosaic',
-]);
+const NO_DECAY = new Set<RiskId>(['earlyBlight', 'thrips', 'whitefly', 'spiderMite', 'aphid']);
+
+/**
+ * 바이러스는 "번질 위험"만 줄고 이미 병든 포기(damage.plantBy)는 그대로 남음 (12-03, 바이러스 A안)
+ * 원인이 남아 있는 동안은 줄지 않음: 모자이크병 = 그 주에 곁순 따기를 했으면, 매개 바이러스 = 옮기는 해충이 아직 "위험"이면
+ * 근거: 식물바이러스병은 치료제가 없어 걸린 포기는 못 고치고, 접촉 작업·매개충을 끊어 더 번지지 않게 하는 것이 대처 (농촌진흥청)
+ */
+const VIRUS_VECTOR: Partial<Record<RiskId, PestId>> = { tylcv: 'whitefly', tswv: 'thrips', cmv: 'aphid' };
 
 /** 해충 → 옮기는 바이러스 */
 const VECTOR_OF: Partial<Record<PestId, DiseaseId>> = { whitefly: 'tylcv', thrips: 'tswv', aphid: 'cmv' };
@@ -650,8 +647,12 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
   }
 
   for (const id of RISK_IDS) {
-    // 줄어들지 않는 것: 겹무늬병(DSV 누적), 해충(방제 수단 없이는 밀도가 안 줄어듦), 바이러스·작업 전염(한번 걸리면 남음)
+    // 줄어들지 않는 것: 겹무늬병(DSV 누적), 해충(방제 수단 없이는 밀도가 안 줄어듦)
     if (NO_DECAY.has(id)) continue;
+    // 바이러스: 원인이 남아 있으면 줄지 않음 (위 VIRUS_VECTOR 설명)
+    if (id === 'mosaic' && cards.includes('prune')) continue;
+    const vector = VIRUS_VECTOR[id];
+    if (vector && s.risk[vector] >= DANGER) continue;
     if (!todayInfected.has(id)) s.risk[id] = Math.max(0, s.risk[id] - DAILY_DECAY);
   }
   const canOutbreak = s.slot >= OUTBREAK_FROM_DAY * SLOTS_PER_DAY;

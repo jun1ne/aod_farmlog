@@ -175,6 +175,25 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok('다른 게 없으면 바이러스 조언', (pestAdvice(s) ?? '').includes('진딧물'));
 }
 
+// 16. 바이러스 A안: 원인을 끊으면 번질 위험이 줄고, 이미 병든 포기는 그대로
+{
+  const dry = { t: Array(48 * 7).fill(22), h: Array(48 * 7).fill(60) };
+  const s = createPestState();
+  s.risk.mosaic = 60;
+  s.damage.plantBy.mosaic = 4;
+  const kept = assessPests(s, dry.t, dry.h, { cards: ['prune'] }).state;
+  ok('곁순 따기를 계속하면 모자이크병 점수 줄지 않음', kept.risk.mosaic >= 60, kept.risk.mosaic);
+  const rest = assessPests(s, dry.t, dry.h).state;
+  ok('곁순 따기를 쉬면 모자이크병 점수가 줄어듦', rest.risk.mosaic < 60, rest.risk.mosaic);
+  ok('이미 병든 포기는 그대로(줄지 않음)', (rest.damage.plantBy.mosaic ?? 0) >= 4, rest.damage.plantBy.mosaic);
+  const v = createPestState();
+  v.risk.cmv = 60;
+  v.risk.aphid = 90;
+  ok('진딧물이 "위험"이면 CMV 점수 줄지 않음', assessPests(v, dry.t, dry.h).state.risk.cmv >= 60);
+  v.risk.aphid = 20;
+  ok('진딧물을 줄이면 CMV 점수가 줄어듦', assessPests(v, dry.t, dry.h).state.risk.cmv < 60);
+}
+
 // 7. 2주 봄 시나리오 요약
 {
   const { t, h } = fakeDays(14);
