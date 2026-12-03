@@ -1,5 +1,5 @@
 import { START_BUDGET } from './cards';
-import { FRUIT_ROT, pestDamageSummary, pestLossCauses, RISK_NAME, type RiskId } from './pest';
+import { FRUIT_ROT, pestDamageSummary, pestLesson, pestLossCauses, RISK_NAME, type RiskId } from './pest';
 import type { GameState, GameSummary } from './types';
 
 /** 포기 피해 원인 설명 */
@@ -62,12 +62,13 @@ export function summarize(state: GameState): GameSummary {
       week,
       kind: 'pest',
       title: outbreak ? `${name} 발생` : name,
+      // 무엇이 상했는지 + 원리·막는 법 (플레이 중 박 농부는 힌트만, 해설은 여기서)
       detail:
-        c.kind === 'plant'
+        (c.kind === 'plant'
           ? `포기의 ${Math.round(c.peak)}%가 ${PLANT_WORD[c.id] ?? '상해'} 더 자라지 못했어요.`
           : c.kind === 'leaf'
             ? `잎이 최대 ${Math.round(c.peak)}% 상해서 광합성이 줄고 열매가 덜 자랐어요.${FRUIT_ROT[c.id] ? ' 열매도 일부 썩었어요.' : ''}`
-            : '열매가 달린 뒤 일부가 썩었어요.',
+            : '열매가 달린 뒤 일부가 썩었어요.') + ` ${pestLesson(c.id)}`,
       lossPct: Math.round(c.lossPct),
     });
   }

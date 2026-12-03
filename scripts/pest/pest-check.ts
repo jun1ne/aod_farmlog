@@ -158,14 +158,19 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok('최근 날 7일 미만이면 판정 안 함', early.report.cloudyDays === 0);
 }
 
-// 15. 박 농부 조언: 주의 이상이 없으면 null, 바이러스보다 손쓸 수 있는 것을 먼저
+// 15. 박 농부 조언: 주의 = 관찰만(이름 없음), 위험 = 이름 + 원인, 발생 뒤 = 원리, 바이러스는 다른 게 없을 때만
 {
   const s = createPestState();
   ok('위험한 것이 없으면 조언 없음', pestAdvice(s) === null);
   s.risk.cmv = 100;
   s.risk.lateBlight = 50;
-  const say = pestAdvice(s) ?? '';
-  ok('바이러스(100)보다 잎마름역병(주의 50)을 먼저', say.startsWith('잎마름역병 조짐'), say.slice(0, 30));
+  const see = pestAdvice(s) ?? '';
+  ok('주의: 바이러스보다 잎마름역병, 병 이름 없이 관찰만', see.includes('얼룩') && !see.includes('잎마름역병'), see.slice(0, 30));
+  s.risk.lateBlight = 80;
+  const cause = pestAdvice(s) ?? '';
+  ok('위험: 병 이름 + 원인', cause.startsWith('잎마름역병 같아요!'), cause.slice(0, 30));
+  s.outbreaks.push('lateBlight');
+  ok('발생 뒤: 원리', (pestAdvice(s) ?? '').includes('번졌어요'));
   s.risk.lateBlight = 0;
   ok('다른 게 없으면 바이러스 조언', (pestAdvice(s) ?? '').includes('진딧물'));
 }
