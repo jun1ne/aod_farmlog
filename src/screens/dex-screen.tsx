@@ -39,6 +39,9 @@ const cardNo = (card: DexCard) => String(DEX_CARDS.indexOf(card) + 1).padStart(2
 export default function DexScreen() {
   const { collected, state } = useGame();
   const [openCard, setOpenCard] = useState<DexCard>();
+  // 개발 모드: 잠긴 카드를 누르면 뒤집어 보고, 다시 누르면 잠금으로 (배포 판에서는 꺼짐, 모은 카드 수에는 안 셈)
+  const [peek, setPeek] = useState<string[]>([]);
+  const togglePeek = (name: string) => setPeek((p) => (p.includes(name) ? p.filter((n) => n !== name) : [...p, name]));
   const unlocked = (name: string) => collected.includes(name) || PREVIEW_CARDS.includes(name);
   const total = DEX_CARDS.length;
   const got = DEX_CARDS.filter((c) => unlocked(c.name)).length;
@@ -62,7 +65,7 @@ export default function DexScreen() {
         <AppText variant="caption">위기에서 고른 선택에 따라 다른 카드를 얻어요. 다른 선택으로 다시 해 보세요.</AppText>
         {PREVIEW_CARDS.length ? (
           <AppText variant="tiny" style={{ color: Colors.parentDark }}>
-            개발 중 테스트: ‘{PREVIEW_CARDS.join(', ')}’ 카드를 미리 열어 뒀어요
+            개발 중 테스트: ‘{PREVIEW_CARDS.join(', ')}’ 카드를 미리 열어 뒀어요. 잠긴 카드는 누르면 뒤집혀 보이고, 다시 누르면 잠겨요
           </AppText>
         ) : null}
       </View>
@@ -84,8 +87,10 @@ export default function DexScreen() {
                     isNew={state.dex.includes(card.name)}
                     onPress={() => setOpenCard(card)}
                   />
+                ) : __DEV__ && peek.includes(card.name) ? (
+                  <CardFront key={card.name} card={card} isNew={false} onPress={() => togglePeek(card.name)} />
                 ) : (
-                  <CardBack key={card.name} card={card} />
+                  <CardBack key={card.name} card={card} onPress={__DEV__ ? () => togglePeek(card.name) : undefined} />
                 ),
               )}
             </View>
@@ -136,9 +141,13 @@ function CardFront({ card, isNew, onPress }: { card: DexCard; isNew: boolean; on
 }
 
 /** 아직 못 얻은 카드: 뒷면 + 힌트 */
-function CardBack({ card }: { card: DexCard }) {
+function CardBack({ card, onPress }: { card: DexCard; onPress?: () => void }) {
   return (
-    <View style={[styles.card, styles.back]} accessibilityLabel={`잠긴 카드 ${cardNo(card)}번. ${card.hint}`}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={[styles.card, styles.back]}
+      accessibilityLabel={`잠긴 카드 ${cardNo(card)}번. ${card.hint}`}>
       <View style={styles.backArt}>
         <AppText weight="bold" style={styles.backNo}>
           No.{cardNo(card)}
@@ -160,7 +169,7 @@ function CardBack({ card }: { card: DexCard }) {
           {card.hint}
         </AppText>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

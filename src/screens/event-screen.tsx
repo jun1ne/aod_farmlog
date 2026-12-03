@@ -46,6 +46,8 @@ export default function EventScreen() {
   const router = useRouter();
   const { currentWeek, state, chooseEvent } = useGame();
   const [choiceId, setChoiceId] = useState<string>();
+  // 고르기 → "이렇게 하기"를 눌러야 결과가 보임 (12-03: 카드를 누르자마자 결과가 나오면 답을 미리 보는 셈)
+  const [confirmed, setConfirmed] = useState(false);
 
   const event = currentWeek?.event;
   if (!currentWeek || !event) {
@@ -59,24 +61,38 @@ export default function EventScreen() {
   const look = KIND_STYLE[event.kind];
   const choices = getChoices(event);
   const choice = choices.find((c) => c.id === choiceId);
-  // 그래프는 위기가 몰린 앞쪽 3일만 보여 줌
-  const series = currentWeek[look.series].slice(0, 48 * 3);
+  // 그래프는 위기가 시작한 날부터 3일 (id 끝이 MM-DD면 그 날짜, 아니면 주 첫날부터)
+  const m = event.id.match(/(\d{2})-(\d{2})$/);
+  const startDay = m
+    ? Math.round((Date.parse(`${currentWeek.startDate.slice(0, 4)}-${m[1]}-${m[2]}`) - Date.parse(currentWeek.startDate)) / 86_400_000)
+    : 0;
+  const from = Math.max(0, Math.min(4, Number.isFinite(startDay) ? startDay : 0));
+  const series = currentWeek[look.series].slice(48 * from, 48 * (from + 3));
 
   return (
     <GameLayout
       background={FarmColors.eventBg}
       footer={
-        <GameButton
-          label="이렇게 하기"
-          color={Colors.parent}
-          textColor={FarmColors.eventBg}
-          disabled={!choice}
-          onPress={() => {
-            if (!choice) return;
-            chooseEvent(choice);
-            router.back();
-          }}
-        />
+        confirmed ? (
+          <GameButton
+            label="농장으로 돌아가기"
+            color={Colors.parent}
+            textColor={FarmColors.eventBg}
+            onPress={() => {
+              if (!choice) return;
+              chooseEvent(choice);
+              router.back();
+            }}
+          />
+        ) : (
+          <GameButton
+            label={choice ? '이 방법으로 대응하기' : '대응 방법을 골라 주세요'}
+            color={Colors.parent}
+            textColor={FarmColors.eventBg}
+            disabled={!choice}
+            onPress={() => choice && setConfirmed(true)}
+          />
+        )
       }>
       <HomeButton light />
       <View style={styles.topRow}>
@@ -118,9 +134,9 @@ export default function EventScreen() {
               key={c.id}
               accessibilityRole="button"
               accessibilityState={{ selected: on, disabled: tooMuch }}
-              disabled={tooMuch}
+              disabled={tooMuch || confirmed}
               onPress={() => setChoiceId(c.id)}
-              style={[styles.choice, on && styles.choiceOn, tooMuch && { opacity: 0.45 }]}>
+              style={[styles.choice, on && styles.choiceOn, (tooMuch || (confirmed && !on)) && { opacity: 0.45 }]}>
               <View style={styles.choiceHead}>
                 <AppText weight="bold" style={styles.choiceTitle}>
                   {c.label}
@@ -138,7 +154,7 @@ export default function EventScreen() {
         })}
       </View>
 
-      {choice ? (
+      {choice && confirmed ? (
         <View style={styles.result}>
           <AppText weight="bold" style={{ color: FarmColors.goodText, fontSize: 16 }}>
             결과 · {choice.mitigation >= 0.6 ? '잘 버텼어요' : '피해가 남았어요'}

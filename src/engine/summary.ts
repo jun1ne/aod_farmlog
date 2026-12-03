@@ -1,6 +1,7 @@
 import { START_BUDGET } from './cards';
+import { EVENT_CHOICES } from './event-choices';
 import { FRUIT_ROT, pestDamageSummary, pestLesson, pestLossCauses, RISK_NAME, type RiskId } from './pest';
-import type { GameState, GameSummary } from './types';
+import type { EventKind, GameState, GameSummary } from './types';
 
 /** 포기 피해 원인 설명 */
 const PLANT_WORD: Partial<Record<RiskId, string>> = {
@@ -11,6 +12,27 @@ const PLANT_WORD: Partial<Record<RiskId, string>> = {
   bacterialWilt: '시들어',
   rootRot: '뿌리가 썩어',
 };
+
+/**
+ * 위기 이벤트 원인 설명 (12-03 최준원, 사용자 "원인분석 멘트가 이상하다, 교육적으로")
+ * 왜 피해가 나는지(원리) + 내가 고른 대응이 얼마나 막았는지 + 더 나은 대응이 있었다면 그 이름
+ * 원리: 기획서 6.1 토마토 재배 기준(제주특별자치도농업기술원 과채류 자료, 농촌진흥청 기상재해 대응 가이드북)
+ */
+const EVENT_WHY: Record<EventKind, string> = {
+  heat: '낮 온도가 30°C를 넘으면 꽃가루가 약해져 열매가 잘 맺히지 않고 꽃이 떨어져요.',
+  cold: '밤 온도가 10°C 아래로 내려가면 생육이 멈추고, 더 내려가면 모양이 나쁜 열매가 늘어요.',
+  humid: '습도가 높은 날이 이어지면 잎과 열매가 젖어 잿빛곰팡이병·역병이 잘 생겨요.',
+  dark: '빛이 모자라면 광합성이 줄어 열매가 덜 자라고 색과 맛이 늦게 들어요.',
+};
+
+function eventLesson(kind: EventKind, choiceId: string, mitigation: number) {
+  const options = EVENT_CHOICES[kind];
+  const mine = options.find((c) => c.id === choiceId);
+  const best = options.reduce((a, b) => (b.mitigation > a.mitigation ? b : a));
+  const how = mine ? `내 대응 ‘${mine.label}’ → 피해의 ${Math.round(mitigation * 100)}%를 막았어요.` : '';
+  const tip = mine && best.id !== mine.id ? ` 이런 때는 ‘${best.label}’ 쪽이 가장 효과가 컸어요.` : '';
+  return `${EVENT_WHY[kind]} ${how}${tip}`.trim();
+}
 
 /**
  * 결과 화면 요약 (등급·수확률·원인 분석)
@@ -26,10 +48,7 @@ export function summarize(state: GameState): GameSummary {
         week: l.week,
         kind: l.event.kind,
         title: l.event.title,
-        detail:
-          l.event.mitigation >= 0.6
-            ? '대응은 했지만 실제 기록이 워낙 극단적이라 피해가 조금 남았어요.'
-            : '대응이 약해서 꽃과 열매가 꽤 상했어요.',
+        detail: eventLesson(l.event.kind, l.event.choiceId, l.event.mitigation),
         lossPct,
       });
     } else if (l.hotHours >= 15) {
