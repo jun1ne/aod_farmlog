@@ -203,16 +203,29 @@ export function ActionTile({
 }
 
 /** 멘토 말풍선 */
-/** 멘토 박 농부 말풍선. mood: 편안 / 걱정 / 놀람 (병해충 위험 단계) */
+/** 멘토 박 농부 말풍선. mood: 편안 / 걱정 / 놀람 (병해충 위험 단계) — 얼굴색·말풍선 테두리·이름 옆 표시가 같이 바뀜 */
+const MOOD_BUBBLE: Record<MentorMood, { border: string; bg: string; tag: string; tagColor: string }> = {
+  calm: { border: '#EED9A8', bg: Colors.parentSoft, tag: '', tagColor: Colors.text },
+  worried: { border: '#E8B931', bg: '#FFF6D8', tag: '조심!', tagColor: '#8A6100' },
+  alarmed: { border: '#E0503A', bg: '#FDE6E1', tag: '위험!', tagColor: '#B3311C' },
+};
+
 export function MentorBubble({ text, mood = 'calm' }: { text: string; mood?: MentorMood }) {
+  const m = MOOD_BUBBLE[mood];
   return (
     <View style={styles.mentorRow}>
       <MentorFace mood={mood} />
-      <View style={styles.bubble}>
+      <View style={[styles.bubble, { borderColor: m.border, backgroundColor: m.bg }]}>
         <AppText variant="body" style={{ color: Colors.text, lineHeight: 23 }}>
           <AppText weight="bold" style={{ color: Colors.text }}>
             멘토 박 농부
           </AppText>
+          {m.tag ? (
+            <AppText weight="bold" style={{ color: m.tagColor }}>
+              {' '}
+              {m.tag}
+            </AppText>
+          ) : null}
           {' · '}
           {text}
         </AppText>
