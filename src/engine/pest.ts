@@ -268,17 +268,14 @@ const PEST_ARRIVAL_MONTHS: Record<PestId, number[]> = {
 };
 
 /** 하루마다 점수가 줄지 않는 항목 (GAME). 겹무늬병은 DSV로 따로 계산 */
-const NO_DECAY = new Set<RiskId>([
-  'earlyBlight',
-  'thrips',
-  'whitefly',
-  'spiderMite',
-  'aphid',
-  'tylcv',
-  'tswv',
-  'cmv',
-  'mosaic',
-]);
+const NO_DECAY = new Set<RiskId>(['earlyBlight', 'thrips', 'whitefly', 'spiderMite', 'aphid']);
+
+/**
+ * 바이러스는 "번질 위험"만 줄고 이미 병든 포기(damage.plantBy)는 그대로 남음 (12-03, 바이러스 A안)
+ * 원인이 남아 있는 동안은 줄지 않음: 모자이크병 = 그 주에 곁순 따기를 했으면, 매개 바이러스 = 옮기는 해충이 아직 "위험"이면
+ * 근거: 식물바이러스병은 치료제가 없어 걸린 포기는 못 고치고, 접촉 작업·매개충을 끊어 더 번지지 않게 하는 것이 대처 (농촌진흥청)
+ */
+const VIRUS_VECTOR: Partial<Record<RiskId, PestId>> = { tylcv: 'whitefly', tswv: 'thrips', cmv: 'aphid' };
 
 /** 해충 → 옮기는 바이러스 */
 const VECTOR_OF: Partial<Record<PestId, DiseaseId>> = { whitefly: 'tylcv', thrips: 'tswv', aphid: 'cmv' };
@@ -650,8 +647,12 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
   }
 
   for (const id of RISK_IDS) {
-    // 줄어들지 않는 것: 겹무늬병(DSV 누적), 해충(방제 수단 없이는 밀도가 안 줄어듦), 바이러스·작업 전염(한번 걸리면 남음)
+    // 줄어들지 않는 것: 겹무늬병(DSV 누적), 해충(방제 수단 없이는 밀도가 안 줄어듦)
     if (NO_DECAY.has(id)) continue;
+    // 바이러스: 원인이 남아 있으면 줄지 않음 (위 VIRUS_VECTOR 설명)
+    if (id === 'mosaic' && cards.includes('prune')) continue;
+    const vector = VIRUS_VECTOR[id];
+    if (vector && s.risk[vector] >= DANGER) continue;
     if (!todayInfected.has(id)) s.risk[id] = Math.max(0, s.risk[id] - DAILY_DECAY);
   }
   const canOutbreak = s.slot >= OUTBREAK_FROM_DAY * SLOTS_PER_DAY;
@@ -885,28 +886,105 @@ export function riskyPests(state: PestState, limit = 2) {
 // ───────────────────────── 멘토 박 농부 조언 ─────────────────────────
 
 /**
- * 병해충별 조언 (힌트): 카드 이름을 직접 말하지 않고, 왜 생기는지(발생 조건)·무엇이 위험한지만 알려 주고 물음으로 끝냄
- * 조건은 4·5절 규칙과 같게 (출처도 같음). 바이러스는 고칠 수 없다는 것과 옮기는 해충을 짚어 줌
+ * 박 농부 말 (12-03 사용자 "정답을 알려 주는 느낌" → 단계별로 조금씩)
+ * - see    주의: 온실·작물에서 보이는 것만 (병 이름·해결책 없음, 플레이어가 추리)
+ * - cause  위험: 병 이름 + 원인 하나 (해결책 없음)
+ * - 발생 뒤: "번졌어요!" + 원인 + 피해가 쌓인다는 경고 (여전히 해결책 없음)
+ * - lesson 결과 화면 원인 설명에만: 원리와 막는 법 (판이 끝난 뒤 배우는 단계)
+ * 증상 모양은 plant-art.tsx 그림과 같게, 조건 숫자는 4·5절 규칙과 같게 (출처도 같음)
  */
-const PEST_ADVICE: Record<RiskId, string> = {
-  grayMold: '잎이 젖은 채로 선선한(15~24도) 시간이 몇 시간씩 이어졌어요. 잿빛곰팡이는 이런 축축함을 좋아해요. 잎이 마를 틈이 있을까요?',
-  whiteMold: '축축한 날이 하루 넘게 이어지고 밤은 서늘했어요. 균핵병은 시든 꽃잎에서 시작해 줄기로 번져요. 공기가 고여 있진 않나요?',
-  lateBlight: '밤마다 잎에 이슬이 4시간 넘게 맺히고 기온은 10~20도였어요. 흐린 날이면 더 빨리 번지는 잎마름역병 조건이에요. 밤에 잎이 덜 젖으려면 뭐가 달라져야 할까요?',
-  leafMold: '습도 90%가 넘는 따뜻한(20~25도) 시간이 하루 6시간 넘게 이어졌어요. 잎 뒤에 곰팡이가 피기 쉬운 날씨예요. 낮 동안 습기가 빠질 길이 있을까요?',
-  powderyMildew: '공기가 적당히 마른(습도 60~80%) 따뜻한 날이 이어졌어요. 흰가루병은 오히려 너무 축축하지 않을 때 퍼져요. 요즘 온실을 너무 말리고 있진 않나요?',
-  earlyBlight: '잎이 젖는 날이 며칠째 쌓이고 있어요. 겹무늬병은 젖은 시간이 쌓일수록 아래 잎부터 동그란 무늬가 생겨요. 잎이 젖어 있는 시간을 줄일 수 있을까요?',
-  bacterialWilt: '하루 평균 25도가 넘는 더위에 흙까지 촉촉해요. 풋마름병 세균이 뿌리로 들어오기 좋은 때예요. 흙이 너무 젖어 있진 않나요?',
-  rootRot: '흙에 물이 계속 고여 뿌리가 숨을 못 쉬어요. 이대로면 뿌리부터 썩는 병이 와요. 흙이 마를 시간이 있었나요?',
-  mosaic: '줄기와 잎을 만지는 작업이 이어졌어요. 모자이크병은 손과 가위로 옮고 한번 걸리면 못 고쳐요. 꼭 지금 해야 하는 작업일까요?',
-  canker: '이슬이 맺힌 오전에 줄기에 상처가 났어요. 궤양병 세균은 젖은 상처로 들어와요. 작업 시간을 바꾸면 어떨까요?',
-  tylcv: '잎이 노랗게 말리는 포기가 생겼어요. 담배가루이가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
-  tswv: '잎에 동그란 갈색 무늬가 생긴 포기가 있어요. 꽃노랑총채벌레가 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
-  cmv: '잎에 얼룩덜룩한 무늬가 생긴 포기가 있어요. 진딧물이 옮기는 바이러스라 고칠 수 없어요. 옮기는 벌레가 아직 남아 있진 않나요?',
-  thrips: '따뜻해지면서 세대가 빨리 돌고 있어요. 꽃과 열매에 흠을 내고 반점위조바이러스도 옮겨요. 벌레 수가 더 늘기 전에 손쓸 방법이 있을까요?',
-  whitefly: '따뜻한 온실에서 계속 불어나고 있어요. 그을음이 끼고 황화잎말림바이러스도 옮겨요. 그냥 두면 어떻게 될까요?',
-  spiderMite: '공기가 마를수록 빨리 늘어나요. 잎즙을 빨아 잎이 하얗게 얼룩져요. 수가 늘기 전에 할 수 있는 일이 있을까요?',
-  aphid: '봄·가을에 바깥에서 날아 들어와 금방 불어나요. 오이모자이크바이러스를 옮기는데, 한번 옮으면 못 고쳐요. 미리 막을 방법이 있을까요?',
+const PEST_TEXT: Record<RiskId, { see: string; cause: string; lesson: string }> = {
+  grayMold: {
+    see: '꽃잎이 진 자리에 잿빛 솜털 같은 게 보여요. 요즘 잎이 마를 새가 없었죠.',
+    cause: '잎이 젖은 채로 선선한 시간이 길면 퍼지는 곰팡이예요.',
+    lesson: '잿빛곰팡이병은 잎이 젖은 채 15~24도가 5시간 넘게 이어지면 번져요. 습기를 빼고 밤 결로를 줄이면 막을 수 있어요.',
+  },
+  whiteMold: {
+    see: '줄기에 하얀 솜 같은 곰팡이가 붙어 있고, 그 속에 까만 알갱이가 보여요.',
+    cause: '축축한 날이 하루 넘게 이어지고 밤이 서늘할 때 시든 꽃잎에서 시작해요.',
+    lesson: '균핵병은 16시간 넘게 젖고 밤이 9~15도로 서늘할 때 생겨요. 공기가 고이지 않게 습기를 빼 주면 줄어요.',
+  },
+  lateBlight: {
+    see: '아래 잎에 물에 데친 듯한 검푸른 얼룩이 생겼어요. 아침마다 비닐에 물방울이 맺혀 있더라고요.',
+    cause: '밤새 젖어 있는 잎을 좋아하는 병이에요. 흐린 날엔 더 빨라요.',
+    lesson: '잎마름역병은 밤 결로가 10~20도에서 4시간 넘게 이어지면 번져요. 밤 온도를 조금만 올려도 결로가 줄어요.',
+  },
+  leafMold: {
+    see: '잎 앞쪽이 연노랗게 바래고, 뒤집어 보니 갈색 곰팡이가 피어 있어요.',
+    cause: '습하고 따뜻한 시간이 길면 잎 뒤에 피는 곰팡이예요.',
+    lesson: '잎곰팡이병은 습도 90%가 넘는 20~25도가 하루 6시간 넘으면 생겨요. 낮에 습기를 빼 주면 줄어요.',
+  },
+  powderyMildew: {
+    see: '잎에 밀가루를 뿌린 것 같은 하얀 가루가 묻어 있어요. 요즘 온실 공기가 꽤 보송보송하네요.',
+    cause: '다른 곰팡이와 달리 너무 축축하지 않을 때 퍼지는 병이에요.',
+    lesson: '흰가루병은 습도 60~80%의 따뜻한 날이 이어지면 퍼져요. 환기나 보온으로 온실을 너무 말리면 오히려 늘 수 있어요.',
+  },
+  earlyBlight: {
+    see: '아래 잎에 과녁처럼 겹겹이 동그란 갈색 무늬가 생겼어요.',
+    cause: '잎이 젖는 날이 쌓일수록 아래 잎부터 번지는 병이에요.',
+    lesson: '겹무늬병은 잎이 젖은 시간이 며칠씩 쌓이면 번져요. 잎이 젖는 시간을 줄이면 천천히 가라앉아요.',
+  },
+  bacterialWilt: {
+    see: '한낮에 몇 포기가 축 처졌다가 저녁에 살아나요. 흙도 꽤 축축하네요.',
+    cause: '더운 날 흙이 젖어 있으면 뿌리로 들어오는 세균병이에요.',
+    lesson: '풋마름병은 하루 평균 25도가 넘는 더위에 흙이 젖어 있으면 생겨요. 더운 시기엔 물을 아껴 주세요.',
+  },
+  rootRot: {
+    see: '흙이 마를 틈 없이 질척하고, 몇 포기는 줄기 밑동이 검게 변했어요.',
+    cause: '흙에 물이 고이면 뿌리부터 썩게 하는 병이에요.',
+    lesson: '뿌리역병은 흙에 물이 계속 고이면 생겨요. 물 주기를 쉬어 흙을 말려 주세요.',
+  },
+  mosaic: {
+    see: '잎이 연한 초록과 짙은 초록으로 얼룩덜룩해졌어요. 요즘 줄기를 자주 만졌죠.',
+    cause: '손과 가위에 묻어 포기에서 포기로 옮는 바이러스 병이에요.',
+    lesson: '모자이크병은 곁순을 딸 때 손과 가위로 옮아요. 걸린 포기는 못 고치니, 작업을 줄여 더 번지지 않게 해야 해요.',
+  },
+  canker: {
+    see: '곁순 딴 자리 주변이 갈색으로 마르고, 잎 가장자리가 타들어 가요.',
+    cause: '젖은 상처로 들어오는 세균병이에요.',
+    lesson: '궤양병은 이슬 맺힌 오전에 줄기에 상처가 나면 들어와요. 작업은 잎이 마른 뒤에 하는 게 좋아요.',
+  },
+  tylcv: {
+    see: '꼭대기 새 잎이 작고 노랗게 오그라든 포기가 있어요.',
+    cause: '담배가루이가 옮기는 바이러스라, 걸린 포기는 못 고쳐요.',
+    lesson: '황화잎말림바이러스는 담배가루이가 옮겨요. 걸린 포기는 못 고치니, 옮기는 벌레를 줄여 더 번지지 않게 해야 해요.',
+  },
+  tswv: {
+    see: '잎에 동그란 갈색 고리 무늬가 생긴 포기가 있어요.',
+    cause: '꽃노랑총채벌레가 옮기는 바이러스라, 걸린 포기는 못 고쳐요.',
+    lesson: '반점위조바이러스는 꽃노랑총채벌레가 옮겨요. 걸린 포기는 못 고치니, 옮기는 벌레를 줄여 더 번지지 않게 해야 해요.',
+  },
+  cmv: {
+    see: '잎이 얼룩덜룩하고 좁게 오그라든 포기가 있어요.',
+    cause: '진딧물이 옮기는 바이러스라, 걸린 포기는 못 고쳐요.',
+    lesson: '오이모자이크바이러스는 진딧물이 옮겨요. 걸린 포기는 못 고치니, 옮기는 벌레를 줄여 더 번지지 않게 해야 해요.',
+  },
+  thrips: {
+    see: '꽃 속에 가늘고 노란 벌레가 보이고, 열매 껍질에 하얀 긁힌 자국이 있어요.',
+    cause: '반점위조바이러스까지 옮기는 벌레예요.',
+    lesson: '꽃노랑총채벌레는 따뜻해지면 2주 남짓마다 한 세대씩 불어나요. 수가 적을 때 방제하는 게 가장 쉬워요.',
+  },
+  whitefly: {
+    see: '잎을 건드리니 하얀 날벌레가 확 날아올라요. 잎이 끈적거려요.',
+    cause: '황화잎말림바이러스까지 옮기는 벌레예요.',
+    lesson: '담배가루이는 따뜻한 온실에서 계속 불어나요. 바이러스를 옮기기 전에 방제로 수를 줄여야 해요.',
+  },
+  spiderMite: {
+    see: '잎에 하얀 점이 촘촘히 생기고, 잎 뒤에 아주 작은 빨간 점들이 움직여요.',
+    cause: '공기가 마를수록 빨리 불어나는 벌레예요.',
+    lesson: '점박이응애는 건조하고 따뜻하면 일주일 남짓마다 세대가 돌아요. 수가 적을 때 방제해야 해요.',
+  },
+  aphid: {
+    see: '새순 뒤쪽에 작은 초록 벌레들이 모여 있어요. 지난번보다 늘었어요.',
+    cause: '오이모자이크바이러스를 옮기는 벌레예요.',
+    lesson: '목화진딧물은 봄·가을에 날아 들어와 금방 불어나요. 바이러스를 옮기기 전에 방제해야 해요.',
+  },
 };
+
+/** 결과 화면 원인 설명에 붙일 원리 한 줄 */
+export function pestLesson(id: RiskId) {
+  return PEST_TEXT[id].lesson;
+}
 
 const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
 
@@ -917,17 +995,16 @@ const INCURABLE_VIRUS = new Set<RiskId>(['tylcv', 'tswv', 'cmv']);
 export function pestAdvice(state: PestState): string | null {
   const id = adviceTarget(state);
   if (!id) return null;
-  const danger = state.risk[id] >= DANGER;
   const name = RISK_NAME[id];
   const isPest = (PEST_IDS as RiskId[]).includes(id);
-  const head = isPest
-    ? danger
-      ? `${name}${subjectJosa(name)} 많아졌어요! `
-      : `${name}${subjectJosa(name)} 보이기 시작했어요. `
-    : danger
-      ? `${name} 위험이 높아요! `
-      : `${name} 조짐이 보여요. `;
-  return head + PEST_ADVICE[id];
+  const t = PEST_TEXT[id];
+  if (state.outbreaks.includes(id)) {
+    return `${name}${subjectJosa(name)} ${isPest ? '크게 불어났어요' : '번졌어요'}! ${t.cause} 이대로면 피해가 계속 쌓여요.`;
+  }
+  if (state.risk[id] >= DANGER) {
+    return isPest ? `${name}${subjectJosa(name)} 많아졌어요! ${t.cause}` : `${name} 같아요! ${t.cause}`;
+  }
+  return t.see;
 }
 
 /** 조언할 병해충: 주의 이상 중 점수가 높은 것, 바이러스는 손쓸 게 없으니 다른 것이 없을 때만 */
@@ -949,7 +1026,7 @@ export type MentorMood = 'calm' | 'worried' | 'alarmed';
 export function pestMood(state: PestState): MentorMood {
   const id = adviceTarget(state);
   if (!id) return 'calm';
-  return state.risk[id] >= DANGER ? 'alarmed' : 'worried';
+  return state.risk[id] >= DANGER || state.outbreaks.includes(id) ? 'alarmed' : 'worried';
 }
 
 /** 화면 "병해 위험" 막대: 병해충 중 가장 높은 위험 점수 */
