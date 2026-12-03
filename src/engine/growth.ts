@@ -87,7 +87,11 @@ export const GROWTH_RULES = {
   baseSetRate: 0.95,
   /** 착과율 최저값 (아무리 나빠도 이만큼은 맺힘) */
   minSetRate: 0.2,
-  /** 열매 하나 무게(g), 활력 100일 때. 활력 0이면 minFruitWeightRatio배 */
+  /**
+   * 열매 하나 무게(g), 활력 100일 때. 활력 0이면 minFruitWeightRatio배.
+   * 수확률은 무게 비율이라 fruitWeightG·fruitsPerTruss는 나눗셈에서 지워짐 → 바꿔도 수확률·등급은 같고 kg만 바뀜.
+   * 결과를 정하는 값은 minFruitWeightRatio (활력이 열매 크기에만 영향, 개수에는 영향 없음 — 설명서 6.1·12.1)
+   */
   fruitWeightG: 200,
   minFruitWeightRatio: 0.5,
 

@@ -262,7 +262,10 @@ export type GrowthWeekReport = {
 export type GrowthResult = {
   /** 피해가 없을 때 거둘 수 있는 열매 수 (포기 1그루 기준) */
   potentialFruits: number;
-  /** 피해가 없고 활력 100일 때 수확량(kg, 포기 1그루) */
+  /**
+   * 피해가 없고 활력 100일 때 수확량(kg, 포기 1그루).
+   * 열매 무게 200g·화방당 5개(근거 없는 게임 설정값)에서 나온 게임 안 값이라 화면에 숫자로 보여 주지 않음
+   */
   potentialKg: number;
   /** 실제로 딴 열매 수 */
   harvestedFruits: number;
@@ -270,11 +273,14 @@ export type GrowthResult = {
   marketableFruits: number;
   /** 그중 상품(당도·착색 좋은) 열매 */
   premiumFruits: number;
-  /** 수확률 % = 팔 수 있는 수확량(kg) ÷ 피해 없고 활력 100일 때 수확량(kg). 열매 수와 크기(활력)를 함께 반영 */
+  /**
+   * 수확률 % = 거둔 무게 ÷ 피해 없고 활력 100일 때 무게 (무게 비율).
+   * 열매 수(착과·기형과·열과)와 크기(활력)를 함께 반영. 비율이라 열매 무게·화방당 열매 수 설정값과 상관없음
+   */
   harvestPct: number;
   /** 상품 비율 % = 상품 ÷ 팔 수 있는 열매 */
   premiumPct: number;
-  /** 포기당 예상 수확량(kg), 열매 크기에 활력 반영 */
+  /** 포기당 예상 수확량(kg), 열매 크기에 활력 반영. potentialKg처럼 게임 안 값이라 화면에 보여 주지 않음 (점검 스크립트용) */
   yieldKg: number;
   /** 원인별로 잃은 열매 수 */
   lostBy: { heat: number; warmNight: number; cold: number; crack: number; unripe: number };
