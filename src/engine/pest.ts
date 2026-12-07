@@ -1,16 +1,19 @@
 /**
- * 병해충 계산 (담당: 최준원, 시제품 — 아직 applyWeek에 연결하지 않음)
+ * 병해충 계산 (담당: 최준원, applyWeek에서 부름)
  *
- * 근거: docs/코드설명/05_병해충_로직_근거.txt (국내 자료 우선)
+ * 근거: docs/코드설명/05_병해충_로직_근거.txt (국내 자료 우선), 현재 규칙: 06_병해충_로직_설계.txt
  *
  * 설계
  * - 30분 칸이 이어지는 시간 흐름으로 계산한다. 주를 어떻게 자르든(336칸·48칸 …) 결과가 같도록
  *   이어지는 값(젖음 연속 시간, 적산온도, 하루 집계)은 PestState에 담아 다음 호출로 넘긴다.
  * - 잎 젖음: 센서에 잎 젖음 값이 없어 상대습도 90% 이상인 칸을 젖음으로 본다.
- * - 할 일 카드는 온도·습도 값을 바꿔서 반영한다 (cards.ts의 카드 효과 값 사용).
+ * - 환경 카드(환기·차광·커튼 등)와 위기 선택은 생육과 같은 "내 온실" 환경(actions.ts adjustEnvironment)으로 받는다
+ *   (envAdjusted: true). 행동 카드(곁순·물·방제)만 여기서 따로 계산한다.
+ * - 열매가 달린 기간·꽃 피는 기간은 생육 달력(growth.ts computeCalendar)에서 받는다 (createPestState의 calendar).
  * - GAME 표시가 붙은 숫자는 근거 자료가 없는 게임 설정값이다.
  */
-import type { CardId } from './types';
+import { GROWTH_RULES } from './growth';
+import type { CardId, CropCalendar } from './types';
 
 // ───────────────────────── 타입 ─────────────────────────
 
@@ -132,6 +135,8 @@ export type PestState = {
   hotDayStreak: number;
   /** 뿌리역병: 물 더 주기를 연달아 쓴 횟수 */
   waterStreak: number;
+  /** 병 방제를 연달아 쓴 주 수 (12-07, 예전 저장본에는 없음) */
+  fungicideStreak?: number;
   /** 해충: 이번 세대 적산온도(일도)와 지난 세대 수 */
   pestDD: Record<PestId, number>;
   generations: Record<PestId, number>;
@@ -145,7 +150,31 @@ export type PestState = {
   lightHistory?: number[];
   /** 흐린 날로 판정한 날 수 */
   cloudyDays?: number;
+  /** 생육 달력에서 받은 열매·꽃 기간 (정식일 = 0번 날). 없으면(예전 저장본·시험) 정식 14일 뒤부터 끝까지 열매, 꽃은 options.flowering */
+  crop?: CropWindow;
 };
+
+/** 생육 달력에서 병해충 계산에 필요한 날짜만 뽑은 것 (정식일 = 0번 날) */
+export type CropWindow = {
+  /** 이 날부터 열매가 달려 있음 = 1화방 개화 + 착과 기간 */
+  fruitFromDay: number;
+  /** 이 날까지 열매가 달려 있음 = 마지막 화방 수확일 (못 익으면 끝까지) */
+  fruitToDay: number;
+  /** 이 날까지 꽃(시든 꽃 포함)이 있음 = 마지막 화방 개화 + 착과 기간 */
+  flowerToDay: number;
+};
+
+/** 생육 달력 → 병해충용 날짜. 착과 기간은 생육 로직(GROWTH_RULES.setWindowDays, 7일)과 같게 */
+export function cropWindowFromCalendar(calendar: CropCalendar): CropWindow {
+  const set = GROWTH_RULES.setWindowDays;
+  const first = calendar.trusses[0];
+  const last = calendar.trusses[calendar.trusses.length - 1];
+  return {
+    fruitFromDay: first.flowerDay + set,
+    fruitToDay: last.harvestDay ?? Number.MAX_SAFE_INTEGER,
+    flowerToDay: last.flowerDay + set,
+  };
+}
 
 /** 한 번 호출(칸 묶음)에서 생긴 일 — 박 농부 말·원인 설명에 씀 */
 export type PestReport = {
@@ -165,8 +194,13 @@ export type PestReport = {
 export type PestOptions = {
   /** 이 묶음에서 쓴 할 일 카드 */
   cards?: CardId[];
-  /** 꽃이 피는 시기 이후인지 (균핵병은 시든 꽃이 감염 자리) */
+  /** 꽃이 피는 시기인지 (균핵병은 시든 꽃이 감염 자리). state.crop(생육 달력)이 있으면 그 날짜를 따르고 이 값은 안 씀 */
   flowering?: boolean;
+  /**
+   * temp·humidity가 이미 내 선택(카드·위기 선택)을 더한 환경인지 (actions.ts adjustEnvironment).
+   * true면 환경 카드(환기·차광·커튼)를 여기서 다시 적용하지 않음 — 생육과 같은 환경을 쓰는 방식(12-07부터 applyWeek 기본)
+   */
+  envAdjusted?: boolean;
   /** 습도 처리 (기본: 원래 값 그대로) */
   humidityMode?: HumidityMode;
   /** 30분 간격 광량 (temp와 같은 칸). 주면 잎마름역병 "흐린 날" 조건을 판정, 없으면 판정 안 함 */
@@ -190,6 +224,14 @@ export function cleanHumidity(rh: (number | null)[], mode: HumidityMode = 'raw')
 
 /** 젖음 판정 습도 (Sentelhas 2008, 농사로 잎곰팡이병 방제 기준 90%) */
 export const WET_RH = 90;
+/**
+ * 보온 커튼을 친 밤의 젖음 판정 습도 (GAME, 12-07 서우님 확인)
+ * 맑은 밤엔 잎이 하늘로 열을 빼앗겨 공기보다 1~2°C 차가워져, 공기 습도 90%만 돼도 잎 표면이 이슬점 아래로 내려감
+ * (16°C 공기에서 잎이 1.5°C 차가우면 포화 비율 ≈ 91% → WET_RH 90의 뜻). 커튼은 이 열 손실을 막아 잎이 공기와 거의 같아짐
+ * → 잎이 0.5°C만 차갑다고 보면 포화 비율 ≈ 97%. 그래서 커튼 친 밤은 습도 97% 이상일 때만 "잎이 젖음"으로 봄.
+ * 공기 습도 자체는 바꾸지 않음 (커튼은 환기도 줄여 공기 습도는 비슷하거나 오를 수 있음)
+ */
+export const CURTAIN_NIGHT_WET_RH = 97;
 const SLOTS_PER_DAY = 48;
 
 /** 위험 단계 경계 (GAME) */
@@ -251,6 +293,19 @@ const PEST_DRY_RH = 80;
 const GENERATION_POINTS = 10;
 /** 방제 1번에 줄어드는 해충 위험 점수 (GAME) */
 const CONTROL_POINTS = 50;
+
+/**
+ * 병 방제(살균제) 카드가 듣는 병: 곰팡이·난균(역병) 잎·꽃 병 (12-07 추가)
+ * 근거: 농사로·경기도 병해충 예보 — 발생 초기에 계통이 다른 등록약제를 교호 살포. 세균병(풋마름·궤양)·바이러스는 약으로 못 고침
+ * 뿌리역병은 흙 속 병이라 뺌 (물 관리로 막음)
+ */
+const FUNGICIDE_TARGETS: DiseaseId[] = ['grayMold', 'whiteMold', 'lateBlight', 'leafMold', 'earlyBlight', 'powderyMildew'];
+/** 병 방제 1번에 줄어드는 병 위험 점수 (GAME, 해충 방제와 같은 크기) */
+const FUNGICIDE_POINTS = 50;
+/** 방제한 주에는 새 감염 점수가 이만큼만 쌓임 = 약이 잎을 덮어 막는 효과 (GAME) */
+const FUNGICIDE_PROTECT = 0.5;
+/** 이 주 수 이상 연달아 쓰면 효과가 절반 = 같은 약을 계속 쓰면 잘 안 듣게 됨(약제 저항성, 교호 살포 권장) (GAME) */
+const FUNGICIDE_RESIST_STREAK = 3;
 
 /**
  * 해충이 바깥에서 들어오는 달 (이 달들 중 하나에 작기가 걸쳐 있으면 그때부터 온실 안에서 늘어남)
@@ -315,7 +370,7 @@ function isDaytime(h: number) {
  * 할 일 카드를 온도·습도에 반영 (값은 cards.ts 카드 효과와 같게)
  * - 환기: 낮(06~18시) 온도 −3°C, 습도 −8%p
  * - 차광: 낮 온도 −2°C (수증기량은 그대로라 습도는 올라감)
- * - 보온 커튼: 밤 온도 +2°C (같은 수증기량에서 습도가 내려가 결로가 줄어듦)
+ * - 보온 커튼: 밤 온도 +2°C, 공기 습도는 그대로 (결로 위험↓는 젖음 판정에서 CURTAIN_NIGHT_WET_RH로)
  */
 export function applyCardsToClimate(
   temp: (number | null)[],
@@ -334,10 +389,7 @@ export function applyCardsToClimate(
       h = rhAfterTemp(h, t, t - 2);
       t -= 2;
     }
-    if (cards.includes('curtain') && isNight(hour)) {
-      h = rhAfterTemp(h, t, t + 2);
-      t += 2;
-    }
+    if (cards.includes('curtain') && isNight(hour)) t += 2;
     if (cards.includes('vent') && isDaytime(hour)) {
       t -= 3;
       h = Math.max(0, h - 8);
@@ -408,8 +460,11 @@ function zeroRecord<K extends string>(keys: readonly K[]) {
 
 // ───────────────────────── 시작 상태 ─────────────────────────
 
-/** startDate: 첫 칸의 날짜(YYYY-MM-DD). 주면 해충이 들어오는 철을 따짐 */
-export function createPestState(startDate: string | null = null): PestState {
+/**
+ * startDate: 첫 칸의 날짜(YYYY-MM-DD). 주면 해충이 들어오는 철을 따짐
+ * calendar: 생육 달력. 주면 열매가 달린 기간(열매 썩음)·꽃 피는 기간(균핵병)을 화방 날짜로 정함
+ */
+export function createPestState(startDate: string | null = null, calendar?: CropCalendar): PestState {
   return {
     slot: 0,
     runs: { gray: 0, white: 0, blight: 0 },
@@ -421,6 +476,7 @@ export function createPestState(startDate: string | null = null): PestState {
     daysSinceCoolNight: 99,
     hotDayStreak: 0,
     waterStreak: 0,
+    fungicideStreak: 0,
     pestDD: zeroRecord(PEST_IDS),
     generations: zeroRecord(PEST_IDS),
     startDate,
@@ -428,6 +484,7 @@ export function createPestState(startDate: string | null = null): PestState {
     damage: createDamageState(),
     lightHistory: [],
     cloudyDays: 0,
+    ...(calendar ? { crop: cropWindowFromCalendar(calendar) } : {}),
   };
 }
 
@@ -454,9 +511,14 @@ export function assessPests(
   const addRisk = (id: RiskId, pts: number) => {
     s.risk[id] = Math.max(0, Math.min(100, s.risk[id] + pts));
   };
+  // 병 방제: 연달아 쓴 주 수에 따라 효과 (3주째부터 절반), 방제한 주에는 감염 점수가 덜 쌓임
+  // 병 방제(살균제) 카드 (12-07 서우님 확인 후 카드 목록에 추가)
+  s.fungicideStreak = cards.includes('fungicide') ? (s.fungicideStreak ?? 0) + 1 : 0;
+  const sprayPower = s.fungicideStreak === 0 ? 0 : s.fungicideStreak >= FUNGICIDE_RESIST_STREAK ? 0.5 : 1;
+  const protect = (id: RiskId) => (sprayPower && FUNGICIDE_TARGETS.includes(id as DiseaseId) ? 1 - (1 - FUNGICIDE_PROTECT) * sprayPower : 1);
   const infect = (id: DiseaseId, times = 1) => {
     infections[id] = (infections[id] ?? 0) + times;
-    addRisk(id, (INFECTION_POINTS[id] ?? 0) * times);
+    addRisk(id, (INFECTION_POINTS[id] ?? 0) * times * protect(id));
   };
 
   // ── 행동 규칙: 묶음마다 한 번 ──
@@ -476,8 +538,17 @@ export function assessPests(
       s.pestDD[p] = 0;
     }
   }
+  if (sprayPower) {
+    // 병 방제 카드: 곰팡이·역병 점수를 줄임. 겹무늬병은 누적 DSV를 같은 비율만큼 줄임 (점수 = DSV ÷ 35 × 70)
+    for (const id of FUNGICIDE_TARGETS) addRisk(id, -FUNGICIDE_POINTS * sprayPower);
+    s.dsvSum = Math.max(0, s.dsvSum - ((FUNGICIDE_POINTS * sprayPower) / DANGER) * DSV_DANGER);
+  }
 
-  const climate = applyCardsToClimate(temp, cleanHumidity(humidity, options.humidityMode), s.slot, cards);
+  const curtainOn = cards.includes('curtain');
+  const cleaned = cleanHumidity(humidity, options.humidityMode);
+  const climate = options.envAdjusted
+    ? { temp: temp.slice(), humidity: cleaned }
+    : applyCardsToClimate(temp, cleaned, s.slot, cards);
 
   for (let i = 0; i < climate.temp.length; i++) {
     const t = climate.temp[i];
@@ -498,7 +569,8 @@ export function assessPests(
       // 센서가 빈 칸: 연속 시간을 끊는다
       s.runs = { gray: 0, white: 0, blight: 0 };
     } else {
-      const wet = h >= WET_RH;
+      // 커튼 친 밤은 잎이 덜 차가워져 결로가 덜 맺힘 (공기 습도는 그대로, CURTAIN_NIGHT_WET_RH)
+      const wet = h >= (curtainOn && isNight(hour) ? CURTAIN_NIGHT_WET_RH : WET_RH);
       if (wet) wetSlotsTotal++;
 
       // 잿빛곰팡이병: 젖음 + 15~24°C가 5시간(10칸) 이어지면 감염 1회. 28°C 이상이면 끊음
@@ -516,7 +588,8 @@ export function assessPests(
       // (농사로·경상국립대 15~25°C / UC IPM 16~72시간 연속 젖음, 자낭반 9~15°C)
       if (wet && t >= 15 && t <= 25) {
         s.runs.white++;
-        if (s.runs.white >= 32 && s.daysSinceCoolNight <= 7 && options.flowering) {
+        const flowering = s.crop ? Math.floor(s.slot / SLOTS_PER_DAY) <= s.crop.flowerToDay : options.flowering;
+        if (s.runs.white >= 32 && s.daysSinceCoolNight <= 7 && flowering) {
           infect('whiteMold');
           s.runs.white = 0;
         }
@@ -568,7 +641,7 @@ export function assessPests(
     }
 
     s.slot++;
-    if (s.slot % SLOTS_PER_DAY === 0) endOfDay(s, cards, infect);
+    if (s.slot % SLOTS_PER_DAY === 0) endOfDay(s, cards, infect, protect('earlyBlight'));
   }
 
   // ── 보고 ──
@@ -603,7 +676,7 @@ export function assessPests(
 }
 
 /** 자정 정산: 하루 단위 병(겹무늬·잎곰팡이·흰가루·풋마름·궤양), 점수 감소, 발생 판정 */
-function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void) {
+function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void, blightProtect = 1) {
   const d = s.day;
   const todayInfected = new Set<RiskId>();
   const mark = (id: DiseaseId, times = 1) => {
@@ -616,7 +689,8 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
 
     // 겹무늬병: DSV 누적 35에서 위험 (TOM-CAST, UConn IPM). 마른 날은 조금씩 줄고 상한까지만 쌓임 (GAME)
     const wetHours = d.wetSlots / 2;
-    const dsv = wetHours > 0 ? dailyDSV(wetHours, d.wetTempSum / d.wetSlots) : 0;
+    // 병 방제한 주에는 그날 DSV가 덜 쌓임 (blightProtect)
+    const dsv = (wetHours > 0 ? dailyDSV(wetHours, d.wetTempSum / d.wetSlots) : 0) * blightProtect;
     s.dsvSum = dsv > 0 ? Math.min(DSV_CAP, s.dsvSum + dsv) : Math.max(0, s.dsvSum - DSV_DRY_DECAY);
     s.risk.earlyBlight = Math.min(100, (s.dsvSum / DSV_DANGER) * DANGER);
     if (dsv > 0) todayInfected.add('earlyBlight');
@@ -676,7 +750,8 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
 //  2) 감염·시든 포기 비율(%): 바이러스에 걸린 포기는 생장점이 멈춰 거의 안 자라고(초기 감염 수량 90%↑ 감소, 국내 관찰),
 //     풋마름병·뿌리역병으로 시든 포기는 더 자라지 않음
 //     크기 확인: 경기 광주 시설토마토 TYLCV·ToCV 복합감염률 10%↑마다 405.4kg/10a 감소
-//  3) 열매 썩음(%): 열매가 달린 뒤(정식 14일 뒤부터) 잿빛곰팡이병 등이 그날 자란 열매 일부를 썩게 함 → 수확 감소
+//  3) 열매 썩음(%): 열매가 달려 있는 동안(생육 달력: 1화방 개화 + 7일 ~ 마지막 화방 수확일) 잿빛곰팡이병 등이
+//     그날 자란 열매 일부를 썩게 함 → 수확 감소. 달력이 없으면 정식 14일 뒤부터 끝까지
 //  4) 열매 흠(%): 총채벌레 흉터·가루이 그을음·바이러스 기형과 → 거두긴 하지만 상품 비율 감소
 // 수확 = 날마다 (성장 × (1 − 썩음))의 평균, 상품 비율 감소 = 날마다 흠의 평균 (날마다 같은 무게로 봄 — 단순화)
 // 게임 설정값(GAME): 위험 단계에서 하루에 늘어나는 피해 크기, 새 잎으로 줄어드는 속도
@@ -760,7 +835,7 @@ export const FRUIT_ROT: Partial<Record<RiskId, number>> = {
   canker: 3,
   earlyBlight: 2,
 };
-/** 열매가 달리기 시작하는 날 (정식 때 첫 꽃 1할 개화 → 약 2주 뒤 착과, GAME) */
+/** 생육 달력이 없을 때 열매가 달리기 시작하는 날 (정식 때 첫 꽃 1할 개화 → 약 2주 뒤 착과, GAME) */
 const FRUIT_FROM_DAY = 14;
 
 /** 위험 단계에서 그날 열매에 흠이 생기는 비율(%) — 총채벌레 흉터, 가루이 그을음 (GAME). 바이러스 포기의 열매는 기형과로 봄 */
@@ -805,7 +880,9 @@ function updateDamage(s: PestState) {
   const plantLoss = Math.min(1, plantParts.reduce((a, [, v]) => a + v, 0));
   const growth = Math.max(0, (1 - leafLoss) * (1 - plantLoss));
   const rotBy: [RiskId, number][] = [];
-  if (dmg.days + 1 > FRUIT_FROM_DAY) {
+  // dmg.days = 지금 끝난 날의 번호 (정식일 = 0)
+  const fruitOn = s.crop ? dmg.days >= s.crop.fruitFromDay && dmg.days <= s.crop.fruitToDay : dmg.days + 1 > FRUIT_FROM_DAY;
+  if (fruitOn) {
     for (const [id, r] of Object.entries(FRUIT_ROT) as [RiskId, number][]) {
       const v = (r * level(id)) / 100;
       if (v > 0) {
@@ -897,32 +974,32 @@ const PEST_TEXT: Record<RiskId, { see: string; cause: string; lesson: string }> 
   grayMold: {
     see: '꽃잎이 진 자리에 잿빛 솜털 같은 게 보여요. 요즘 잎이 마를 새가 없었죠.',
     cause: '잎이 젖은 채로 선선한 시간이 길면 퍼지는 곰팡이예요.',
-    lesson: '잿빛곰팡이병은 잎이 젖은 채 15~24도가 5시간 넘게 이어지면 번져요. 습기를 빼고 밤 결로를 줄이면 막을 수 있어요.',
+    lesson: '잿빛곰팡이병은 잎이 젖은 채 15~24도가 5시간 넘게 이어지면 번져요. 습기를 빼고 밤 결로를 줄이면 막을 수 있어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   whiteMold: {
     see: '줄기에 하얀 솜 같은 곰팡이가 붙어 있고, 그 속에 까만 알갱이가 보여요.',
     cause: '축축한 날이 하루 넘게 이어지고 밤이 서늘할 때 시든 꽃잎에서 시작해요.',
-    lesson: '균핵병은 16시간 넘게 젖고 밤이 9~15도로 서늘할 때 생겨요. 공기가 고이지 않게 습기를 빼 주면 줄어요.',
+    lesson: '균핵병은 16시간 넘게 젖고 밤이 9~15도로 서늘할 때 생겨요. 공기가 고이지 않게 습기를 빼 주면 줄어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   lateBlight: {
     see: '아래 잎에 물에 데친 듯한 검푸른 얼룩이 생겼어요. 아침마다 비닐에 물방울이 맺혀 있더라고요.',
     cause: '밤새 젖어 있는 잎을 좋아하는 병이에요. 흐린 날엔 더 빨라요.',
-    lesson: '잎마름역병은 밤 결로가 10~20도에서 4시간 넘게 이어지면 번져요. 밤 온도를 조금만 올려도 결로가 줄어요.',
+    lesson: '잎마름역병은 밤 결로가 10~20도에서 4시간 넘게 이어지면 번져요. 밤 온도를 조금만 올려도 결로가 줄어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   leafMold: {
     see: '잎 앞쪽이 연노랗게 바래고, 뒤집어 보니 갈색 곰팡이가 피어 있어요.',
     cause: '습하고 따뜻한 시간이 길면 잎 뒤에 피는 곰팡이예요.',
-    lesson: '잎곰팡이병은 습도 90%가 넘는 20~25도가 하루 6시간 넘으면 생겨요. 낮에 습기를 빼 주면 줄어요.',
+    lesson: '잎곰팡이병은 습도 90%가 넘는 20~25도가 하루 6시간 넘으면 생겨요. 낮에 습기를 빼 주면 줄어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   powderyMildew: {
     see: '잎에 밀가루를 뿌린 것 같은 하얀 가루가 묻어 있어요. 요즘 온실 공기가 꽤 보송보송하네요.',
     cause: '다른 곰팡이와 달리 너무 축축하지 않을 때 퍼지는 병이에요.',
-    lesson: '흰가루병은 습도 60~80%의 따뜻한 날이 이어지면 퍼져요. 환기나 보온으로 온실을 너무 말리면 오히려 늘 수 있어요.',
+    lesson: '흰가루병은 습도 60~80%의 따뜻한 날이 이어지면 퍼져요. 환기나 보온으로 온실을 너무 말리면 오히려 늘 수 있어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   earlyBlight: {
     see: '아래 잎에 과녁처럼 겹겹이 동그란 갈색 무늬가 생겼어요.',
     cause: '잎이 젖는 날이 쌓일수록 아래 잎부터 번지는 병이에요.',
-    lesson: '겹무늬병은 잎이 젖은 시간이 며칠씩 쌓이면 번져요. 잎이 젖는 시간을 줄이면 천천히 가라앉아요.',
+    lesson: '겹무늬병은 잎이 젖은 시간이 며칠씩 쌓이면 번져요. 잎이 젖는 시간을 줄이면 천천히 가라앉아요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   bacterialWilt: {
     see: '한낮에 몇 포기가 축 처졌다가 저녁에 살아나요. 흙도 꽤 축축하네요.',

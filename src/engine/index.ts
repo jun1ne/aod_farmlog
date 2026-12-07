@@ -45,6 +45,8 @@ export {
 export type { WeekPlan } from './grade';
 export { summarize } from './summary';
 export {
+  createPestState,
+  cropWindowFromCalendar,
   pestAdvice,
   pestDamageSummary,
   pestMood,

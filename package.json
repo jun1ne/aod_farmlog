@@ -45,7 +45,7 @@
     "docs": "node scripts/hwpx-to-md.mjs",
     "data:education": "node data/fetch-education.mjs",
     "data:temp-weeks": "node data/make-temp-weeks.mjs",
-    "test:pest": "node scripts/pest/pest-check.ts",
+    "test:pest": "node --import ./scripts/pest/reg.mjs scripts/pest/pest-check.ts",
     "check:growth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-growth.mts"
   },
   "private": true

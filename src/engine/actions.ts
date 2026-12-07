@@ -13,10 +13,14 @@
  *                             밤 20°C↑ -1°C (야간 환기)                 추운 밤(15°C 미만)엔 -1°C
  *   ventMax     위기(폭염)    vent와 같되 밤 20°C↑ -2°C                 vent와 같음
  *   shade       카드·위기     한낮 30°C↑ -4°C, 25°C↑ -2°C              낮 빛 절반
- *   curtain     카드·위기     밤 +2°C                                  밤 습도↑, 따뜻한 밤엔 밤 고온
+ *   curtain     카드·위기     밤 +2°C, 결로↓(병해충 쪽 판정)            따뜻한 밤엔 밤 고온
  *   lighting    카드·위기     낮 빛 보충                               빛이 충분하면 효과 없음
  *   fog         위기(폭염)    한낮 28°C↑ -4°C                          낮 습도↑
- *   heater      위기(저온)    15°C 아래인 칸을 +4°C (15°C까지)          (연료비)
+ *   heater      위기(저온)    15°C 아래인 칸을 +4°C (15°C까지), 습도↓   (연료비)
+ *   (12-07 서우님 확인 후 반영, 최준원)
+ *   - 난방: 열을 넣어 공기를 데운 만큼 상대습도가 내려감 → Magnus 식으로 다시 계산 (예: 12°C·95% → 15°C·78%)
+ *   - 커튼: 열이 빠져나가는 걸 막을 뿐이고 환기도 줄어 공기 습도는 그대로 둠(전에는 +5%p, 뺌).
+ *     대신 밤에 잎이 차가워지는 걸 막아 결로가 덜 맺힘 → 병해충 쪽(pest.ts CURTAIN_NIGHT_WET_RH)에서 "결로 위험↓"로 판정
  *   leafThin    위기(고습)    하루 종일 습도↓ (통풍)                   -
  *   cleanFilm   위기(일조)    낮 빛 1.3배                              -
  *   물 주기·곁순 따기는 환경이 아니라 작물 상태(수분·곁순)를 바꾸므로 growth.ts에서 계산
@@ -65,13 +69,18 @@ export const ACTION_RULES = {
    */
   nightVent: { above: 20, cool: 1, coolMax: 2, chillBelow: 15, chill: 1 },
   shade: { coolHot: 4, coolWarm: 2, coolMild: 1, lightKeep: 0.5 },
-  curtain: { warm: 2, humidityRise: 5 },
+  curtain: { warm: 2 },
   lighting: { add: 60 },
   fog: { above: 28, cool: 4, humidityRise: 10 },
   heater: { below: 15, warm: 4 },
   leafThin: { humidityDrop: 5 },
   cleanFilm: { lightGain: 1.3 },
 };
+
+/** 포화수증기압(hPa), Magnus 식 */
+function satVapor(t: number) {
+  return 6.112 * Math.exp((17.62 * t) / (243.12 + t));
+}
 
 /** 카드 → 효과 (물 주기·곁순 따기는 환경 효과 없음) */
 const CARD_EFFECT: Partial<Record<CardId, EffectId>> = {
@@ -145,6 +154,9 @@ export function adjustEnvironment(env: WeekEnvironment, cards: CardId[], choice?
 
     // 온도: 판단 기준은 모두 원래 온도 t0 (효과 순서와 상관없게)
     let t = t0;
+    /** 난방으로 데우기 전 온도와 데운 양 (습도 다시 계산용, 커튼은 습도를 바꾸지 않음) */
+    let heatFrom = 0;
+    let heatBy = 0;
     if (t0 !== null) {
       let cool = 0;
       let warm = 0;
@@ -160,7 +172,9 @@ export function adjustEnvironment(env: WeekEnvironment, cards: CardId[], choice?
       if (fx.has('fog') && isNoon && t0 >= r.fog.above) cool += r.fog.cool;
       if (isDay) cool = Math.min(cool, r.maxDayCool);
       if (fx.has('curtain') && !isDay) warm += r.curtain.warm;
-      if (fx.has('heater') && t0 < r.heater.below) warm += Math.min(r.heater.warm, r.heater.below - t0);
+      if (fx.has('heater') && t0 < r.heater.below) heatBy = Math.min(r.heater.warm, r.heater.below - t0);
+      heatFrom = t0 - cool + warm;
+      warm += heatBy;
       if (cool || warm) t = round1(t0 - cool + warm);
     }
 
@@ -170,9 +184,10 @@ export function adjustEnvironment(env: WeekEnvironment, cards: CardId[], choice?
       let dh = 0;
       if (vent && isDay) dh -= r.vent.humidityDrop;
       if (fx.has('leafThin')) dh -= r.leafThin.humidityDrop;
-      if (fx.has('curtain') && !isDay) dh += r.curtain.humidityRise;
       if (fx.has('fog') && isNoon) dh += r.fog.humidityRise;
       if (dh) h = round1(Math.min(100, Math.max(dh < 0 ? Math.min(h0, r.vent.humidityFloor) : 0, h0 + dh)));
+      // 난방으로 데운 만큼 상대습도 ↓ (같은 수증기량, Magnus)
+      if (heatBy > 0 && h !== null) h = round1(Math.max(0, Math.min(100, (h * satVapor(heatFrom)) / satVapor(heatFrom + heatBy))));
     }
 
     // 광량 (낮에만)
