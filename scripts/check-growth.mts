@@ -2,14 +2,14 @@
  * 생육 로직 검증 (npm run check:growth)
  *
  * 파주 센서 CSV(2025년)로 4가지 조합(온실 2 × 작형 2)의 주 데이터를 만들어
- * 1) 작기 달력이 작형 기준 문서 2장 표의 날짜와 같은지 확인하고
+ * 1) 작기 달력이 기대 날짜(EXPECTED, 12/7 국내 화방 속도·4화방 기준)와 같은지 확인하고
  * 2) 관리 방식 5가지(아무것도 안 함, 기본 관리, 날씨 대응 등)의 수확 결과를 비교하고
  * 3) 기본 관리(물·곁순 번갈아)일 때의 주별 생육을 보여 줍니다.
  *
  * 주 데이터 JSON이 생기기 전까지 이 스크립트 안에서 CSV를 직접 읽어 주를 만듭니다.
  * 엔진 파일은 확장자 없이 서로를 불러서(import './actions'), Node가 .ts를 찾도록 resolve 훅을 답니다.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 registerHooks({
@@ -41,15 +41,23 @@ const { BASIC_PLAN, GOOD_PLAN, gradeGrowth, growthScore, recommendedChoice, simu
 const { EVENT_CHOICES }: Choices = await import('../src/engine/event-choices.ts');
 void (null as unknown as Types);
 
-const CSV = 'data/★ 경기도 파주시_스마트팜시설별환경센서데이터_20260921/경기도 파주시_스마트팜시설별환경센서데이터_20260921.csv';
+// 폴더 이름 앞에 ★ 같은 표시를 붙여도 찾도록 이름 일부로 찾음
+const CSV_DIR = readdirSync('data').find((name) => name.includes('스마트팜시설별환경센서데이터'));
+if (!CSV_DIR) throw new Error('data/ 안에 파주 센서 데이터 폴더가 없어요');
+const CSV_NAME = readdirSync(`data/${CSV_DIR}`).find((name) => name.endsWith('.csv'));
+const CSV = `data/${CSV_DIR}/${CSV_NAME}`;
 const GREENHOUSE_NAME: Record<GreenhouseType, string> = { multi: '연동온실', single: '단동온실' };
 
-/** 작형 기준 문서 2장 표 (적심, 첫 수확, 수확 종료) */
+/**
+ * 기대 날짜 (적심, 첫 수확, 수확 종료). 12/7 국내 농가 화방 속도 + 4화방 적심으로 바꾼 뒤의 값.
+ * 이전(Heuvelink 식·5화방) 값은 작형 기준 문서 2장 표: 단동 04-24/05-27/06-20, 10-05/11-07/12-18,
+ * 연동 04-22/05-22/06-15, 10-04/11-03/12-20 — 문서 표도 새 값으로 고쳐야 함
+ */
 const EXPECTED: Record<string, [string, string, string]> = {
-  'single-spring': ['04-24', '05-27', '06-20'],
-  'single-autumn': ['10-05', '11-07', '12-18'],
-  'multi-spring': ['04-22', '05-22', '06-15'],
-  'multi-autumn': ['10-04', '11-03', '12-20'],
+  'single-spring': ['04-22', '05-27', '06-19'],
+  'single-autumn': ['10-07', '11-07', '12-20'],
+  'multi-spring': ['04-20', '05-22', '06-13'],
+  'multi-autumn': ['10-07', '11-03', '12-28'],
 };
 
 /** 기획서 6.4의 2025년 작기 안 이벤트 후보 (JSON이 생기기 전 임시로 주 데이터에 붙임) */

@@ -14,7 +14,8 @@
 //   여러 주에 걸친 위기는 시작한 주에만 넣음(그 주가 차 있으면 위기가 이어지는 다음 주). 한 주에 둘 이상이면 먼저 시작한 것.
 //   실데이터로 받을지 확률로 넣을지는 결정 대기 (docs/코드설명/00_개요_결정사항.txt 4절)
 // 작형 기간(박서우 「팜로그 토마토 작형(작기) 기준 및 근거」, 12-02): 반촉성(봄) 3/16 정식 → 6/15~20 수확 종료,
-//   억제(가을) 9/9 정식 → 12/18~20 종료. 주 단위로 끊어 봄 14주(~6/21), 가을 15주(~12/22)
+//   억제(가을) 9/9 정식 → 12/18~20 종료. 주 단위로 끊어 봄 14주(~6/21), 가을 16주(~12/29)
+//   (12-07 박서우: 국내 농가 화방 속도·4화방 적심으로 연동 억제 수확 종료가 12/28이 되어 가을을 15주 → 16주로 늘림)
 
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -27,7 +28,7 @@ if (!csvName) throw new Error(`CSV가 없어요: ${SRC_DIR}`);
 
 const PLANS = [
   { season: 'spring', start: '2025-03-16', weeks: 14 },
-  { season: 'autumn', start: '2025-09-09', weeks: 15 },
+  { season: 'autumn', start: '2025-09-09', weeks: 16 },
 ];
 const KINDS = { multi: '연동온실', single: '단동온실' };
 const SLOTS_PER_DAY = 48;

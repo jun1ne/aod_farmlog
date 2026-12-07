@@ -48,7 +48,7 @@ npx expo start
   - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`. 광량 단위는 μmol/m²/s(파주 데이터 `schema.json` 기준, lux 아님 — 병해충은 흐린 날 판정에 상대값으로 씀)
   - `event`: 실제 기록에서 뽑은 위기 구간. 실제로 일어난 일만 담음 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail }`. 여러 주에 걸친 위기는 걸친 주마다 같은 `id`
   - 파일은 온실 × 연도 × 작형 조합마다 하나: `src/data/{온실}_{연도}_{작형}.json` (예: `multi_2025_spring.json`, `single_2025_autumn.json`)
-  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 3/16부터 14주·가을 9/9부터 15주, 박서우 작기 기준 날짜)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 정제 없이 자른 것. 위기 이벤트는 시험용으로 실측값에서 자동 추출(고온·저온·흐린 날 3일↑, 고습은 병해충이 맡아 뺌, 시작한 주에만 — 노션 7.4 나오면 교체). 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
+  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 3/16부터 14주·가을 9/9부터 16주, 박서우 작기 기준 날짜)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 정제 없이 자른 것. 위기 이벤트는 시험용으로 실측값에서 자동 추출(고온·저온·흐린 날 3일↑, 고습은 병해충이 맡아 뺌, 시작한 주에만 — 노션 7.4 나오면 교체). 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
 - 위기 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), effects, result, dex? }`
   - `effects`: 이 선택이 내는 환경 효과(`EffectId[]`, 예: `['vent', 'shade']`). 카드와 같은 효과는 한 번만 적용되고, 겹치는 카드는 `cardsCoveredBy(choice)`로 화면에서 비활성화
   - 주 데이터에 넣지 않고 엔진의 `EVENT_CHOICES` 표(`src/engine/event-choices.ts`)에 위기 종류별로 한 번만 씀
@@ -62,7 +62,8 @@ npx expo start
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
   - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`(온도·습도·광량)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
 - 생육 로직 `src/engine/growth.ts` + 카드 효과 `src/engine/actions.ts` (설명서 `docs/생육로직/`, 12/9 로직 합치기 때 `applyWeek`·`summarize`에 연결)
-  - `createGrowth(weeks, settings) → GrowthState`: 실측 온도로 작기 달력(화방 개화·적심·수확 날짜, 작기 주 수 `calendar.totalWeeks`)을 계산하고 화방 5개·활력·수분·곁순 상태를 만듦. 날짜는 실측 고정이라 내 선택으로 바뀌지 않음
+  - `createGrowth(weeks, settings) → GrowthState`: 실측 온도로 작기 달력(화방 개화·적심·수확 날짜, 작기 주 수 `calendar.totalWeeks`)을 계산하고 화방 4개(`TRUSS_COUNT`, 4화방 적심)·활력·수분·곁순 상태를 만듦. 날짜는 실측 고정이라 내 선택으로 바뀌지 않음
+    - 화방 속도 `trussRate`는 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2024)로 맞춘 식 `0.1105 + 0.0067 × (기온 − 20)`(20°C 초과는 20°C). 익는 일수는 Adams 등(2001) 그대로(같은 데이터로 확인). 2025년 수확 종료: 연동 봄 6/13·가을 12/28, 단동 봄 6/19·가을 12/20
   - `growWeek(growth, weekData, cards?, choice?) → { growth, report }`: 고른 카드(와 위기 선택)를 더한 환경과 물 주기·곁순 따기로 화방별 착과율·기형과·열과·빛 부족과 활력을 바꿈. `report`는 판정 시간·수분·생육 사건·원인별 잃은 열매
   - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 습도 ↑ 등). 병해충 로직도 합칠 때 이 값을 쓰기로 함(지금 `assessPests`는 실측 그대로). 그래프용 `adjustTemps`는 이 함수의 온도
   - `basicCareCards(week)`: 기본 관리(물 주기·곁순 따기 번갈아) — "실제 농부의 관리" 비교 기준
@@ -73,7 +74,7 @@ npx expo start
   - 화면 표시: 근거 있는 값만 숫자로, 게임 설정값은 ↑/↓·많이/조금으로 (설명서 5.6)
   - `growthResult(growth) → GrowthResult`: 수확률(kg 기준)·상품 비율·포기당 수확량(kg)·원인별 잃은 열매
   - `growthStageOfWeek(calendar, week)`: 생육 단계 이름 (정식·뿌리 내리기 / 개화·착과기 / 열매 키우기 / 수확기)
-  - 효과 크기는 게임 설정값 `GROWTH_RULES`·`ACTION_RULES`에 모아 둠. `npm run check:growth`(`scripts/check-growth.mts`)로 2025년 4조합의 달력이 문서와 같은지, 관리 방식별 결과·등급을 확인
+  - 효과 크기는 게임 설정값 `GROWTH_RULES`·`ACTION_RULES`에 모아 둠. `npm run check:growth`(`scripts/check-growth.mts`)로 2025년 4조합의 달력이 기대 날짜와 같은지, 관리 방식별 결과·등급을 확인
 - 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배, 반촉성 3/16 정식) | 'autumn'(가을재배, 억제 9/9 정식 — 12/2 'forcing'에서 바꿈), year }` (2025년 고정)
 - 교육·체험 연결 `src/data/education.json` (결과 화면 "진짜로 배워보기"): `npm run data:education`(`data/fetch-education.mjs`)이 만듦
   - `{ eventsUpdatedAt, events[], villages[], sources[] }`

@@ -178,13 +178,13 @@ export type TrussCalendar = {
 export type CropCalendar = {
   /** 정식일 YYYY-MM-DD (게임 시작) */
   plantDate: string;
-  /** 1화방(정식일)부터 5화방까지 */
+  /** 1화방(정식일)부터 4화방(TRUSS_COUNT)까지 */
   trusses: TrussCalendar[];
-  /** 적심일 = 5화방 개화일 */
+  /** 적심일 = 4화방 개화일 */
   toppingDate: string | null;
   /** 첫 수확 = 1화방 성숙일 */
   firstHarvestDate: string | null;
-  /** 수확 종료 = 5화방 성숙일, 못 익으면 작기 상한일 */
+  /** 수확 종료 = 4화방 성숙일, 못 익으면 작기 상한일 */
   harvestEndDate: string;
   /** 수확 종료까지의 주 수 (정식 주 = 1주차) */
   totalWeeks: number;

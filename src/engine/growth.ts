@@ -34,16 +34,24 @@ export const SEASON_DATES: Record<CropSeason, { plant: string; cap: string }> = 
   autumn: { plant: '09-09', cap: '12-31' },
 };
 
-/** 5화방에서 적심 (농업기술길잡이 78쪽, 팀 설계) */
-export const TRUSS_COUNT = 5;
+/**
+ * 4화방에서 적심 (팀 설계, 12/7). 이전 5화방은 참고 자료의 중간값이었음.
+ * 국내 농가 화방 속도(trussRate)로 계산했을 때 2025년 수확 종료가 농업기술길잡이 작기
+ * (반촉성 6/15~20, 억제 12/18~20)와 가장 가깝고 작기 상한(7/31, 12/31)에 걸리지 않는 화방 수.
+ * 5화방이면 억제 5화방이 12/31까지 못 익음
+ */
+export const TRUSS_COUNT = 4;
 
 /**
- * 하루 화방 출현 속도 (화방/일). Heuvelink(1994): 0.146 + 0.010 × (일평균 기온 − 20)
- * 7°C 이하는 0 (Shamshiri 등 2018), 23°C 초과는 23°C로 계산 (팀 규칙)
+ * 하루 화방 출현 속도 (화방/일) = 0.1105 + 0.0067 × (일평균 기온 − 20). 20°C 초과는 20°C로 계산
+ * 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2024, 93개 작기)의 4주 구간 406개에서
+ * 온실 안 일평균 기온과 화방 수 증가를 맞춘 식. 2022~2023년으로 만든 식이 2024년을 맞히는 오차가
+ * Heuvelink(1994) 식(0.146 + 0.010 × (기온 − 20))의 절반. 실제 농가는 20°C 이상에서 더 빨라지지 않고 약 9일에 1개.
+ * 7°C 이하는 0 (Shamshiri 등 2018). 농가 데이터에 14°C 아래가 거의 없어 이 부분은 문헌 규칙을 씀
  */
 export function trussRate(dailyMean: number) {
   if (dailyMean <= 7) return 0;
-  return 0.146 + 0.01 * (Math.min(dailyMean, 23) - 20);
+  return 0.1105 + 0.0067 * (Math.min(dailyMean, 20) - 20);
 }
 
 /** 개화 → 성숙 일수. Adams 등(2001), 농업기술길잡이 37쪽과 일치. 7°C는 진행 없음(팀 규칙) */
@@ -196,9 +204,9 @@ export function dailyMeans(weeks: WeekData[]) {
 /**
  * 실측 온도로 화방 개화·적심·수확 날짜를 계산 (작형 기준 문서 7장 규칙).
  * - 정식일 = 1화방 개화일
- * - 정식 다음 날부터 매일 화방 속도를 더해 1이 될 때마다 다음 화방 개화, 5화방이 피면 적심
+ * - 정식 다음 날부터 매일 화방 속도를 더해 1이 될 때마다 다음 화방 개화, 마지막(4)화방이 피면 적심
  * - 각 화방은 개화 다음 날부터 매일 성숙 진행도를 더해 1이 되면 수확
- * - 5화방이 익으면 수확 종료. 작기 상한(반촉성 7/31, 억제 12/31)을 넘지 않음
+ * - 마지막 화방이 익으면 수확 종료. 작기 상한(반촉성 7/31, 억제 12/31)을 넘지 않음
  *
  * weeks는 정식일(첫 주 startDate)부터 이어진 실측 주 데이터. 날짜 계산에는 내 선택을 더하지 않은 실측 온도만 씀.
  * 2025년 결과는 작형 기준 문서 2장 표와 같음 (scripts/check-growth.mts로 확인)
@@ -510,7 +518,7 @@ export function growthResult(growth: GrowthState): GrowthResult {
     grams += good * r.fruitWeightG * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
   }
 
-  // 5화방까지 못 피었으면(작기 상한) 피지 못한 화방도 못 거둔 열매로 셈
+  // 마지막 화방까지 못 피었으면(작기 상한) 피지 못한 화방도 못 거둔 열매로 셈
   const missing = TRUSS_COUNT - growth.trusses.length;
   lostBy.unripe += missing * r.baseSetRate * F;
 
