@@ -9,7 +9,7 @@
 - 생육·병해충 로직 합치기 전 분석(현재 화면의 문제점, 합치면 생기는 문제 7가지와 추천 해결, 서로 영향 주는 방법): `docs/합치기분석/`, 비교 시험 `scripts/pest/merge-sim.ts`
 - 앱 아키텍처와 데이터 흐름(수집 → 정제 → 적재 → 활용, 시스템 구조, 한 주 계산 흐름, 데이터 구조·키, 데이터가 실제로 있는 곳 — 발표자료 그림 재료): `docs/앱아키텍처/`
 - 팀 문서 hwpx를 내용 파일로 만드는 도구: `scripts/hwpx/` (`build_hwpx.py` + 문서별 `*_content.py`, Python 필요. 사용법은 `build_hwpx.py` 맨 위)
-- 데이터 JSON·엔진 함수·타입 설명과 킥오프 결정 사항: `docs/코드설명/` (txt). 병해충 로직 설계: `docs/코드설명/06_병해충_로직_설계.txt`
+- 데이터 JSON·엔진 함수·타입 설명과 킥오프 결정 사항: `docs/코드설명/` (txt). 병해충 로직 설계: `docs/코드설명/06_병해충_로직_설계.txt`, 실측값 비교 검증 계획(수확량·위기 피해·병해충): `docs/코드설명/07_로직_검증_계획.txt`
 - 이전 주제(우리가족 건강백서) 코드는 `jun1ne/aod_family-health-book` 저장소에 보관되어 있습니다.
 
 ## 공모전 피드백 (작업 기준으로 참고)
@@ -91,12 +91,12 @@ npx expo start
   - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선 (`actions.ts`, 기획서 6.3 기준)
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
-  - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`(온도·습도·광량)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
+  - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`(생육과 같은 내 온실 온도·습도(`adjustEnvironment`, `envAdjusted`) + 실측 광량 + 카드)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 할 일 카드 "해충 방제"(`pestControl`)는 병해충 계산에만 쓰임. 새 판을 시작할 때 `createPestState(startDate, computeCalendar(...))`로 생육 달력을 넣어 열매 썩음·균핵병 기간을 화방 날짜로 정함(`game-store.tsx`). 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
 - 생육 로직 `src/engine/growth.ts` + 카드 효과 `src/engine/actions.ts` (설명서 `docs/생육로직/`, 12/9 로직 합치기 때 `applyWeek`·`summarize`에 연결)
   - `createGrowth(weeks, settings) → GrowthState`: 실측 온도로 작기 달력(화방 개화·적심·수확 날짜, 작기 주 수 `calendar.totalWeeks`)을 계산하고 화방 4개(`TRUSS_COUNT`, 4화방 적심)·활력·수분·곁순 상태를 만듦. 날짜는 실측 고정이라 내 선택으로 바뀌지 않음
     - 화방 속도 `trussRate`는 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2024)로 맞춘 식 `0.1105 + 0.0067 × (기온 − 20)`(20°C 초과는 20°C). 익는 일수는 Adams 등(2001) 그대로(같은 데이터로 확인). 2025년 수확 종료: 연동 봄 6/13·가을 12/28, 단동 봄 6/19·가을 12/20
   - `growWeek(growth, weekData, cards?, choice?) → { growth, report }`: 고른 카드(와 위기 선택)를 더한 환경과 물 주기·곁순 따기로 화방별 착과율·기형과·열과·빛 부족과 활력을 바꿈. `report`는 판정 시간·수분·생육 사건·원인별 잃은 열매
-  - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 습도 ↑ 등). 병해충 로직도 합칠 때 이 값을 쓰기로 함(지금 `assessPests`는 실측 그대로). 그래프용 `adjustTemps`는 이 함수의 온도
+  - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 밤 온도 ↑·공기 습도 그대로(결로 위험↓는 병해충 쪽 판정), 난방은 데운 만큼 습도 ↓ 등). 병해충 로직도 합칠 때 이 값을 쓰기로 함(지금 `assessPests`는 실측 + 자체 카드 효과). 그래프용 `adjustTemps`는 이 함수의 온도
   - `basicCareCards(week)`: 기본 관리(물 주기·곁순 따기 번갈아) — "실제 농부의 관리" 비교 기준
   - `cardSlots(week)`: 한 주에 고를 수 있는 카드 수 — 위기 주 3장, 평소 2장 (위기 선택은 칸을 쓰지 않음)
   - `suggestCards(week, choice?)`: 그 주 날씨를 보고 추천하는 카드 (모범 대응, 멘토 조언용)
@@ -116,12 +116,13 @@ npx expo start
 ## 화면 흐름
 
 `/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
+`/play` 플레이(12-07 B안): "온실 안 지금" = 센서 4칸(실측 + 고른 게 바뀌면 "내 온실 N" — `adjustEnvironment` 값, 광량은 하루 빛 양 DLI로 약함 1.5 미만·보통·강함 3.5 이상) + 탭 셋(온실 장면 `src/screens/parts/greenhouse-scene.tsx` — 고른 카드·위기 선택의 설비가 그림에 나타남 / 온도 그래프 / 습도 그래프, 점선 = 내 온실). 그 아래 내 토마토(활력·수분·병해 위험 가로 막대, 생육 단계 이름 `growthStageOfWeek`) → 박 농부 → 할 일 카드
 `/result` 결과: 기본 온실(파주 실측 그대로) vs 내 온실(내 선택 더함) 비교(`src/screens/result-compare.ts`, 임시 계산), 원인 분석·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
 
 개발용: 플레이 화면의 "⏩ 개발용: 바로 결과" 버튼은 남은 주를 한 번에 넘김(`__DEV__`에서만 보임, 배포 전에 지움)
 
 `/dex` 농사 도감(카드 19장 `src/data/dex-cards.ts`, 얻는 길: 위기 대응·할 일 카드 첫 사용·생육 단계 `src/screens/dex-unlocks.ts`, 목록 정리 `docs/코드설명/04_도감카드_목록.txt`), `/records` 내 기록(조합별 최고 기록, 칸을 누르면 그 조합으로 새 판)
 
-기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
+기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움. `version`이 `SAVE_VERSION`과 다르면 버리고 새 판 — 게임 상태 모양이 바뀌면 올림). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
 
 디자인 부품 미리보기는 `/design` 화면에 있습니다.

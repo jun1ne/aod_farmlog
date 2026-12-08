@@ -5,7 +5,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { loadWeeks } from '@/data';
-import type { CropSeason, GreenhouseType } from '@/engine';
+import { computeCalendar, type CropSeason, type GreenhouseType } from '@/engine';
 
 import { useGame } from './game-store';
 import { ConfirmDialog } from './parts/confirm-dialog';
@@ -24,9 +24,12 @@ export default function StartScreen() {
   const [greenhouse, setGreenhouse] = useState<GreenhouseType>('multi');
   const [season, setSeason] = useState<CropSeason>('spring');
   const [year, setYear] = useState(YEARS[YEARS.length - 1]);
-  // 한 작기 주 수는 고른 조합의 데이터 길이 그대로 (v0.4: 작형에 따라 약 12~15주, 정제 스크립트가 자름)
-  const totalWeeks = loadWeeks({ greenhouse, season, year }).length;
   const [confirmNew, setConfirmNew] = useState(false);
+  // 작형 옆 주 수 = 고른 온실·작형의 생육 달력 길이 (예: "3월 16일 정식 (14주)"). 토마토 카드에 두면 작물 정보처럼 보여서 작형으로 옮김 (12-07 서우님 의견)
+  const weeksOf = (s: CropSeason) => {
+    const settings = { greenhouse, season: s, year };
+    return computeCalendar(loadWeeks(settings), settings).totalWeeks;
+  };
 
   const startNew = () => {
     setConfirmNew(false);
@@ -82,7 +85,7 @@ export default function StartScreen() {
           무엇을 키울까요?
         </AppText>
         <View style={sharedStyles.row}>
-          <SelectCard title="토마토" sub={`${totalWeeks}주`} selected />
+          <SelectCard title="토마토" selected />
           <SelectCard title="딸기" sub="잠금" locked />
           <SelectCard title="파프리카" sub="잠금" locked />
         </View>
@@ -119,7 +122,7 @@ export default function StartScreen() {
             <SelectCard
               key={s.id}
               title={s.label}
-              sub={s.desc}
+              sub={`${s.desc} (${weeksOf(s.id)}주)`}
               selected={season === s.id}
               onPress={() => setSeason(s.id)}
             />

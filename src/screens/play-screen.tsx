@@ -1,29 +1,34 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import {
   ACTION_CARDS,
-  adjustTemps,
+  adjustEnvironment,
   CARD_ORDER,
   cardsCoveredBy,
+  computeCalendar,
   getAdvice,
-  growthStage,
+  growthStageOfWeek,
   pestAdvice,
   pestDamageSummary,
   pestMood,
+  resolveEffects,
   riskyPests,
   type CardId,
+  type EffectId,
   type MentorMood,
   type RiskId,
   type WeekData,
+  type WeekEnvironment,
 } from '@/engine';
 
 import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
+import { GreenhouseScene } from './parts/greenhouse-scene';
 import { TomatoPlant, type PlantSymptom } from './parts/plant-art';
 import { TempChart } from './parts/temp-chart';
 import {
@@ -51,20 +56,83 @@ function max(values: (number | null)[]) {
   return nums.length ? Math.max(...nums) : null;
 }
 
-/** 이번 주 센서 요약 (온도는 한낮 최고, 나머지는 평균) */
-function snapshot(week: WeekData) {
-  const tMax = max(week.temp);
-  const hum = avg(week.humidity);
+function min(values: (number | null)[]) {
+  const nums = values.filter((v): v is number => v !== null);
+  return nums.length ? Math.min(...nums) : null;
+}
+
+/** 30분 칸 1개 = 1800초 */
+const SLOT_SECONDS = 1800;
+
+/**
+ * 하루 평균 빛 양(DLI, mol/m²/일). 광량 단위는 μmol/m²/s(파주 schema.json, lux 아님)
+ * 전에는 lux 기준(45,000·25,000)으로 나눠 늘 "약함"이었음 (합치기 분석 화면 문제)
+ */
+function dailyLight(light: (number | null)[]) {
+  const seen = light.filter((v): v is number => v !== null);
+  if (!seen.length) return null;
+  const mol = seen.reduce((a, b) => a + (b * SLOT_SECONDS) / 1_000_000, 0);
+  return mol / (seen.length / 48);
+}
+
+/**
+ * 빛 단계 [GAME]: 파주 2025 작기 주 평균 DLI가 0.3~5.4라 그 범위 안에서 나눔
+ * (생육 로직은 하루 1 미만을 빛 부족한 날로 봄 — growth.ts lowLightDli)
+ */
+function lightLevel(dli: number) {
+  return dli < 1.5 ? '약함' : dli < 3.5 ? '보통' : '강함';
+}
+
+const DAY_FROM = 6;
+const DAY_TO = 18;
+const isDaySlot = (i: number) => {
+  const h = (i % 48) / 2;
+  return h >= DAY_FROM && h < DAY_TO;
+};
+
+/**
+ * 이번 주 센서 요약: 실측(기본 온실)과 내 선택을 더한 값(내 온실)
+ * 온도는 낮 최고, 밤 장면(추위·보온 커튼)일 때는 밤 최저. 습도는 평균, 광량은 하루 빛 양
+ */
+function snapshot(week: WeekData, mine: WeekEnvironment, nightView: boolean) {
+  const pickTemp = (t: (number | null)[]) =>
+    nightView ? min(t.filter((_, i) => !isDaySlot(i))) : max(t.filter((_, i) => isDaySlot(i)));
+  const t0 = pickTemp(week.temp);
+  const t1 = pickTemp(mine.temp);
+  const h0 = avg(week.humidity);
+  const h1 = avg(mine.humidity);
   const co2 = avg(week.co2);
-  const lightMax = max(week.light);
+  const l0 = dailyLight(week.light);
+  const l1 = dailyLight(mine.light);
+  const fmtT = (v: number) => `${Math.round(v * 10) / 10}°C`;
+  const tempJudge = (v: number) => (nightView ? (v < 10 ? '낮음 · 적정 15~17' : '밤 적정 15~17') : v >= 30 ? '높음 · 적정 25~27' : '적정 25~27');
   return {
-    temp: tMax === null ? '—' : `${Math.round(tMax)}°C`,
-    tempNote: tMax === null ? '기록 없음' : tMax >= 30 ? '높음 · 적정 25~27' : tMax <= 15 ? '낮음 · 적정 25~27' : '적정 25~27',
-    humidity: hum === null ? '—' : `${Math.round(hum)}%`,
-    humidityNote: hum === null ? '기록 없음' : hum >= 85 ? '높음' : '양호',
+    tempLabel: nightView ? '밤 온도' : '온도',
+    temp: t0 === null ? '—' : fmtT(t0),
+    tempNote:
+      t0 === null ? '기록 없음' : t1 !== null && Math.abs(t1 - t0) >= 0.5 ? `내 온실 ${fmtT(t1)}` : tempJudge(t0),
+    humidity: h0 === null ? '—' : `${Math.round(h0)}%`,
+    humidityNote:
+      h0 === null ? '기록 없음' : h1 !== null && Math.abs(h1 - h0) >= 1 ? `내 온실 ${Math.round(h1)}%` : h0 >= 85 ? '높음' : '양호',
     co2: co2 === null ? '—' : `${Math.round(co2)}`,
-    light: lightMax === null ? '—' : lightMax >= 45_000 ? '강함' : lightMax >= 25_000 ? '보통' : '약함',
+    light: l0 === null ? '—' : lightLevel(l0),
+    lightNote:
+      l0 === null ? '기록 없음' : l1 !== null && lightLevel(l1) !== lightLevel(l0) ? `내 온실 ${lightLevel(l1)}` : `하루 ${l0.toFixed(1)} mol`,
   };
+}
+
+type ViewTab = 'scene' | 'temp' | 'humid';
+const TABS: { id: ViewTab; label: string }[] = [
+  { id: 'scene', label: '온실 장면' },
+  { id: 'temp', label: '온도 그래프' },
+  { id: 'humid', label: '습도 그래프' },
+];
+
+/** 밤에 쓰는 것(보온 커튼·난방)만 골랐는지 — 장면·온도 칸을 밤 기준으로 */
+function nightOnly(fx: ReadonlySet<EffectId>) {
+  const night = fx.has('curtain') || fx.has('heater');
+  const day = ['vent', 'ventMax', 'shade', 'fog', 'lighting', 'cleanFilm'].some((e) => fx.has(e as EffectId));
+  return night && !day;
 }
 
 /** ② 플레이 화면: 이번 주 온실 상태 보고 할 일 카드 고르기 */
@@ -74,6 +142,9 @@ export default function PlayScreen() {
   // 고른 카드는 "주차 + 위기 선택"마다 새로 시작 (위기 선택에 노동력을 쓰면 다시 고르게 함)
   const pickKey = `${currentWeek?.week ?? 0}-${eventChoice?.id ?? ''}`;
   const [picked, setPicked] = useState<{ key: string; cards: CardId[] }>({ key: '', cards: [] });
+  const [tab, setTab] = useState<ViewTab>('scene');
+  // 생육 달력 (생육 단계 이름용) — 판 설정이 바뀔 때만 다시 계산
+  const calendar = useMemo(() => (weeks.length ? computeCalendar(weeks, settings) : null), [weeks, settings]);
   const chosen = picked.key === pickKey ? picked.cards : [];
   const setChosen = (update: (prev: CardId[]) => CardId[]) => setPicked({ key: pickKey, cards: update(chosen) });
 
@@ -119,7 +190,14 @@ export default function PlayScreen() {
   const canAfford = (id: CardId) => !covered.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft >= ACTION_CARDS[id].cost;
   const shortOfMoney = !needsEvent && CARD_ORDER.some((id) => !chosen.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft < ACTION_CARDS[id].cost);
   const isLastWeek = currentWeek.week === weeks.length;
-  const snap = snapshot(currentWeek);
+  // 내 온실 = 실측 + 고른 카드 + 위기 선택 (생육·병해충 계산과 같은 값, actions.ts)
+  const mine = adjustEnvironment(currentWeek, chosen, eventChoice);
+  const effects = resolveEffects(chosen, eventChoice);
+  const changed = chosen.length > 0 || !!eventChoice;
+  const nightView = currentWeek.event?.kind === 'cold' || nightOnly(effects);
+  const snap = snapshot(currentWeek, mine, nightView);
+  const stageName = calendar ? growthStageOfWeek(calendar, currentWeek.week) : '';
+  const plantProgress = (currentWeek.week - 1) / weeks.length;
   const [y, m] = currentWeek.startDate.split('-');
 
   const toggle = (id: CardId) =>
@@ -174,7 +252,7 @@ export default function PlayScreen() {
       </View>
       <Bar ratio={(currentWeek.week - 1) / weeks.length} color={FarmColors.growth} />
 
-      {/* 온실 안 지금 */}
+      {/* 온실 안 지금: 센서 4칸 + 탭(온실 장면 / 온도 그래프 / 습도 그래프) — 12-07 구성안 B안 */}
       <Panel>
         <View style={sharedStyles.between}>
           <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
@@ -187,66 +265,113 @@ export default function PlayScreen() {
           </View>
         </View>
         <View style={sharedStyles.row}>
-          <SensorTile label="온도" value={snap.temp} note={snap.tempNote} color={FarmColors.temp} background={FarmColors.tempSoft} />
+          <SensorTile
+            label={snap.tempLabel}
+            value={snap.temp}
+            note={snap.tempNote}
+            color={FarmColors.temp}
+            background={FarmColors.tempSoft}
+          />
           <SensorTile label="습도" value={snap.humidity} note={snap.humidityNote} color={FarmColors.humid} background={FarmColors.humidSoft} />
           <SensorTile label="CO₂" value={snap.co2} note="ppm" color={FarmColors.co2} background={FarmColors.co2Soft} />
-          <SensorTile label="광량" value={snap.light} note="한낮" color={FarmColors.light} background={FarmColors.lightSoft} />
+          <SensorTile label="광량" value={snap.light} note={snap.lightNote} color={FarmColors.light} background={FarmColors.lightSoft} />
         </View>
-        <View style={styles.chartBox}>
-          <TempChart
-            height={96}
-            lines={[
-              { values: currentWeek.temp, color: FarmColors.temp },
-              ...(chosen.length || eventChoice
-                ? [{ values: adjustTemps(currentWeek.temp, chosen, eventChoice), color: FarmColors.growth, dashed: true, width: 2 }]
-                : []),
-            ]}
-            thresholds={[{ value: 30, color: Colors.parent, label: '30°C' }]}
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {TABS.map((t) => (
+            <Pressable
+              key={t.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === t.id }}
+              onPress={() => setTab(t.id)}
+              style={[styles.tab, tab === t.id && styles.tabOn]}>
+              <AppText weight={tab === t.id ? 'bold' : undefined} style={{ fontSize: 14, color: tab === t.id ? Colors.onPrimary : Colors.textMuted }}>
+                {t.label}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
+        {tab === 'scene' ? (
+          <GreenhouseScene
+            weather={currentWeek.event?.kind ?? 'normal'}
+            effects={effects}
+            cards={chosen}
+            renderPlant={(h) => (
+              <TomatoPlant
+                size={h / 1.4}
+                progress={plantProgress}
+                vitality={state.vitality}
+                leafPct={pestDmg?.leafPct ?? 0}
+                symptoms={plantSymptoms}
+              />
+            )}
           />
-          <View style={styles.legend}>
-            <View style={[styles.legendLine, { backgroundColor: FarmColors.temp }]} />
-            <AppText variant="tiny">기본 온실</AppText>
-            <View style={[styles.legendLine, { backgroundColor: FarmColors.growth }]} />
-            <AppText variant="tiny">내 온실</AppText>
+        ) : (
+          <View style={styles.chartBox}>
+            <TempChart
+              height={120}
+              lines={
+                tab === 'temp'
+                  ? [
+                      { values: currentWeek.temp, color: FarmColors.temp },
+                      ...(changed ? [{ values: mine.temp, color: FarmColors.growth, dashed: true, width: 2 }] : []),
+                    ]
+                  : [
+                      { values: currentWeek.humidity, color: FarmColors.humid },
+                      ...(changed ? [{ values: mine.humidity, color: FarmColors.growth, dashed: true, width: 2 }] : []),
+                    ]
+              }
+              thresholds={
+                tab === 'temp'
+                  ? [
+                      { value: 30, color: Colors.parent, label: '30°C' },
+                      ...(nightView ? [{ value: 10, color: FarmColors.causeCold, label: '10°C' }] : []),
+                    ]
+                  : [{ value: 90, color: FarmColors.humid, label: '90% 잎 젖음' }]
+              }
+              xLabels={['1일', '2일', '3일', '4일', '5일', '6일', '7일']}
+            />
+            <View style={styles.legend}>
+              <View style={[styles.legendLine, { backgroundColor: tab === 'temp' ? FarmColors.temp : FarmColors.humid }]} />
+              <AppText variant="tiny">기본 온실(실측)</AppText>
+              <View style={[styles.legendLine, { backgroundColor: FarmColors.growth }]} />
+              <AppText variant="tiny">내 온실{changed ? '' : ' (카드를 고르면 보여요)'}</AppText>
+            </View>
           </View>
-        </View>
+        )}
       </Panel>
 
-      {/* 내 토마토 */}
-      <View style={sharedStyles.row}>
-        <View style={styles.plantBox}>
-          <TomatoPlant
-            size={96}
-            progress={(currentWeek.week - 1) / weeks.length}
-            vitality={state.vitality}
-            leafPct={pestDmg?.leafPct ?? 0}
-            symptoms={plantSymptoms}
-          />
+      {/* 내 토마토: 막대 셋을 가로로 */}
+      <Panel>
+        <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
+          내 토마토{stageName ? ` · ${stageName}` : ''}
+        </AppText>
+        <View style={sharedStyles.row}>
+          <View style={styles.meter}>
+            <MeterRow label="활력" value={`${Math.round(state.vitality)}`} ratio={state.vitality / 100} color={FarmColors.growth} />
+          </View>
+          <View style={styles.meter}>
+            <MeterRow
+              label="수분"
+              value={state.water > 80 ? '많음' : state.water < 30 ? '부족' : '보통'}
+              ratio={state.water / 100}
+              color={FarmColors.water}
+            />
+          </View>
+          <View style={styles.meter}>
+            <MeterRow
+              label="병해 위험"
+              value={state.diseaseRisk >= 70 ? '높음' : state.diseaseRisk >= 40 ? '조금' : '낮음'}
+              ratio={state.diseaseRisk / 100}
+              color={FarmColors.disease}
+            />
+          </View>
         </View>
-        <Panel style={{ flex: 1 }}>
-          <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
-            내 토마토 · {growthStage(currentWeek.week)}
+        {pestLine ? (
+          <AppText variant="caption" style={{ color: Colors.dangerDark }}>
+            {pestLine}
           </AppText>
-          <MeterRow label="활력" value={`${Math.round(state.vitality)}`} ratio={state.vitality / 100} color={FarmColors.growth} />
-          <MeterRow
-            label="수분"
-            value={state.water > 80 ? '많음' : state.water < 30 ? '부족' : '보통'}
-            ratio={state.water / 100}
-            color={FarmColors.water}
-          />
-          <MeterRow
-            label="병해 위험"
-            value={state.diseaseRisk >= 70 ? '높음' : state.diseaseRisk >= 40 ? '조금' : '낮음'}
-            ratio={state.diseaseRisk / 100}
-            color={FarmColors.disease}
-          />
-          {pestLine ? (
-            <AppText variant="caption" style={{ color: Colors.dangerDark }}>
-              {pestLine}
-            </AppText>
-          ) : null}
-        </Panel>
-      </View>
+        ) : null}
+      </Panel>
 
       <MentorBubble text={mentorText} mood={mentorMood} />
 
@@ -329,14 +454,10 @@ const styles = StyleSheet.create({
   chartBox: { backgroundColor: '#FBF8F1', borderRadius: 12, padding: Spacing.sm, gap: Spacing.xs },
   legend: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, justifyContent: 'center' },
   legendLine: { width: 14, height: 3, borderRadius: 2, marginLeft: Spacing.sm },
-  plantBox: {
-    width: 120,
-    borderRadius: 20,
-    backgroundColor: '#DDEBD3',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: Spacing.sm,
-  },
+  tabs: { flexDirection: 'row', gap: Spacing.xs, backgroundColor: Colors.surfaceMuted, borderRadius: 999, padding: 3 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: Spacing.xs, borderRadius: 999 },
+  tabOn: { backgroundColor: Colors.primary },
+  meter: { flex: 1 },
   eventAlert: {
     flexDirection: 'row',
     alignItems: 'center',

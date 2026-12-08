@@ -1,4 +1,4 @@
-import { adjustTemps } from './actions';
+import { adjustEnvironment, adjustTemps } from './actions';
 import { ACTION_CARDS, START_BUDGET } from './cards';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
@@ -46,11 +46,15 @@ export function applyWeek(
   const goodHours = hoursWhere(temps, (t) => t >= 15 && t <= 28);
   const humidHours = hoursWhere(weekData.humidity, (h) => h >= 90) * (chosenCards.includes('vent') ? 0.6 : 1);
 
-  // 병해충 (담당: 최준원, src/engine/pest.ts). 정식할 때 첫 꽃송이가 1할쯤 핀 모종을 심으므로 처음부터 꽃 피는 시기로 봄
-  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), weekData.temp, weekData.humidity, {
+  // 병해충 (담당: 최준원, src/engine/pest.ts). 생육과 같은 "내 온실" 환경(카드 + 위기 선택)을 넣고,
+  // 환경 카드는 병해충 쪽에서 다시 적용하지 않음(envAdjusted). 광량은 흐린 날 판정용이라 실측 그대로.
+  // 열매·꽃 기간은 판 시작 때 state.pest에 넣은 생육 달력을 따름 (game-store). 달력이 없으면 처음부터 꽃 피는 시기로 봄
+  const env = adjustEnvironment(weekData, chosenCards, eventChoice);
+  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), env.temp, env.humidity, {
     cards: chosenCards,
     flowering: true,
     light: weekData.light,
+    envAdjusted: true,
   });
 
   // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { loadWeeks } from '@/data';
 import {
   applyWeek,
+  computeCalendar,
   createInitialState,
   getChoices,
   cardSlots,
@@ -14,6 +15,8 @@ import {
   type GameState,
   type WeekData,
 } from '@/engine';
+// 병해충 상태 만들기 (최준원 파일). engine/index.ts(박서우 파일)에 내보내기를 더하기 전까지 직접 가져옴
+import { createPestState } from '@/engine/pest';
 
 import { unlocksForWeek } from './dex-unlocks';
 import { addRecord, type RecordBook, type RecordResult } from './records';
@@ -60,8 +63,22 @@ type GameContextValue = {
 
 const KEY = { dex: 'farmlog.dex', records: 'farmlog.records', save: 'farmlog.save' } as const;
 
+/**
+ * 하던 판 저장 형식 버전. GameState 모양이 바뀌면 올림 → 버전이 다른 저장본은 불러오지 않고 새 판으로 시작
+ * 2 (12-07): 병해충 상태에 생육 달력(crop) 추가
+ */
+const SAVE_VERSION = 2;
+
 /** 하던 판 저장 모양 */
-type SavedGame = { settings: GameSettings; state: GameState; eventChoiceId?: string };
+type SavedGame = { version: number; settings: GameSettings; state: GameState; eventChoiceId?: string };
+
+/** 새 판 상태: 시작 값 + 생육 달력을 넣은 병해충 상태 (열매·꽃 기간을 화방 날짜로 계산) */
+function newGameState(settings: GameSettings): GameState {
+  const weeks = loadWeeks(settings);
+  const fresh = createInitialState();
+  if (!weeks.length) return fresh;
+  return { ...fresh, pest: createPestState(weeks[0].startDate, computeCalendar(weeks, settings)) };
+}
 
 function union(a: string[], b: string[]) {
   return [...a, ...b.filter((x) => !a.includes(x))];
@@ -92,7 +109,7 @@ const GameContext = createContext<GameContextValue | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
-  const [state, setState] = useState<GameState>(createInitialState);
+  const [state, setState] = useState<GameState>(() => newGameState(DEFAULT_SETTINGS));
   const [eventChoice, setEventChoice] = useState<EventChoice>();
   const [collected, setCollected] = useState<string[]>([]);
   const [records, setRecords] = useState<RecordBook>({});
@@ -113,6 +130,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     load<SavedGame>(KEY.save).then((saved) => {
       if (!saved?.settings || !saved.state || startedRef.current) return;
+      if (saved.version !== SAVE_VERSION) {
+        // 예전 형식으로 저장된 판은 계산이 맞지 않으니 버리고 새 판으로
+        AsyncStorage.removeItem(KEY.save).catch(() => {});
+        return;
+      }
       const savedEvent = loadWeeks(saved.settings)[saved.state.week - 1]?.event;
       setSettings(saved.settings);
       setState(saved.state);
@@ -121,7 +143,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveGame = (s: GameSettings, st: GameState, choice?: EventChoice) =>
-    save(KEY.save, { settings: s, state: st, eventChoiceId: choice?.id } satisfies SavedGame);
+    save(KEY.save, { version: SAVE_VERSION, settings: s, state: st, eventChoiceId: choice?.id } satisfies SavedGame);
 
   /** 한 주(또는 여러 주)를 진행한 뒤 상태 반영·도감·기록·하던 판 저장 */
   const commit = (next: GameState) => {
@@ -158,7 +180,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     laborLeft: currentWeek ? cardSlots(currentWeek) : 0,
     start: (next) => {
       startedRef.current = true;
-      const fresh = createInitialState();
+      const fresh = newGameState(next);
       setSettings(next);
       setState(fresh);
       setEventChoice(undefined);
