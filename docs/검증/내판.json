@@ -1,0 +1,86 @@
+{
+ "playedAt": "2026. 12. 8. 오전 10:39:18",
+ "settings": {
+  "greenhouse": "multi",
+  "season": "autumn",
+  "year": 2025
+ },
+ "log": [
+  {
+   "week": 1,
+   "cards": [],
+   "choiceId": "vent-max"
+  },
+  {
+   "week": 2,
+   "cards": [],
+   "choiceId": "wait"
+  },
+  {
+   "week": 3,
+   "cards": [],
+   "choiceId": "lighting"
+  },
+  {
+   "week": 4,
+   "cards": []
+  },
+  {
+   "week": 5,
+   "cards": []
+  },
+  {
+   "week": 6,
+   "cards": []
+  },
+  {
+   "week": 7,
+   "cards": []
+  },
+  {
+   "week": 8,
+   "cards": []
+  },
+  {
+   "week": 9,
+   "cards": []
+  },
+  {
+   "week": 10,
+   "cards": []
+  },
+  {
+   "week": 11,
+   "cards": [],
+   "choiceId": "lighting"
+  },
+  {
+   "week": 12,
+   "cards": []
+  },
+  {
+   "week": 13,
+   "cards": [],
+   "choiceId": "curtain"
+  },
+  {
+   "week": 14,
+   "cards": []
+  },
+  {
+   "week": 15,
+   "cards": [],
+   "choiceId": "curtain"
+  },
+  {
+   "week": 16,
+   "cards": [],
+   "choiceId": "heat"
+  }
+ ],
+ "screen": {
+  "harvestPct": 64,
+  "qualityPct": 80,
+  "grade": "B"
+ }
+}
