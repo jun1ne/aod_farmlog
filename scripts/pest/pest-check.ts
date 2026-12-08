@@ -38,7 +38,7 @@ function fakeDays(days: number, nightT = 16, nightH = 95, dayT = 26, dayH = 65) 
   const { t, h } = fakeDays(1);
   const r = assessPests(createPestState(), t, h).report;
   ok('16°C 밤 젖음 → 잿빛곰팡이병 감염', (r.infections.grayMold ?? 0) >= 1, JSON.stringify(r.infections));
-  ok('같은 밤 → 잎마름역병 감염(10~20°C 4시간)', (r.infections.lateBlight ?? 0) >= 1);
+  ok('같은 밤 → 잎마름역병 감염(10~25°C 6시간)', (r.infections.lateBlight ?? 0) >= 1);
   const hot = fakeDays(1, 29, 95);
   const r2 = assessPests(createPestState(), hot.t, hot.h).report;
   ok('29°C 밤 젖음 → 잿빛곰팡이병 없음', !r2.infections.grayMold, JSON.stringify(r2.infections));
@@ -255,6 +255,36 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   }
   const third = r.risk.lateBlight;
   ok('3주 연속이면 덜 들음(약제 저항성)', third > a.risk.lateBlight, `${third} > ${a.risk.lateBlight}`);
+}
+
+// 15. 12-08: 잎마름역병은 젖은 밤 하나에 1번, 아랫잎 따기는 병든 잎을 걷어 냄, 방제한 주는 잎 피해가 덜 번짐
+{
+  // 밤 12시간 내내 젖음 → 6시간째 1번만 (전에는 4시간마다 거듭 셌음)
+  const { t, h } = fakeDays(3);
+  const r = assessPests(createPestState(), t, h).report;
+  ok('젖은 구간 4번(첫날 새벽 6시간 + 밤 2번 + 마지막 저녁 6시간) → 잎마름역병 감염 4번 (전 규칙이면 9번)', (r.infections.lateBlight ?? 0) === 4, r.infections.lateBlight);
+  // 5시간만 젖은 밤 → 감염 없음
+  const short = fakeDays(1);
+  for (let i = 0; i < 48; i++) {
+    const hr = (i % 48) / 2;
+    if (!(hr >= 0 && hr < 5)) short.h[i] = 60;
+  }
+  const r2 = assessPests(createPestState(), short.t, short.h).report;
+  ok('5시간 젖음 → 잎마름역병 없음', !r2.infections.lateBlight, JSON.stringify(r2.infections));
+  // 아랫잎 따기
+  const dry = fakeDays(7, 16, 60, 24, 55);
+  const s = createPestState();
+  s.damage.leafBy.lateBlight = 40;
+  const pruned = assessPests(s, dry.t, dry.h, { cards: ['prune'] }).state.damage.leafBy.lateBlight ?? 0;
+  const kept = assessPests(s, dry.t, dry.h).state.damage.leafBy.lateBlight ?? 0;
+  ok('아랫잎 따기 → 병든 잎 비율 줄어듦', pruned < kept * 0.8, `${pruned.toFixed(1)} < ${kept.toFixed(1)}`);
+  // 방제한 주는 위험 단계여도 잎 피해가 덜 늘어남
+  const wet = fakeDays(7, 16, 95);
+  const a = createPestState();
+  a.risk.lateBlight = 100;
+  const sprayed = assessPests(a, wet.t, wet.h, { cards: ['fungicide'] }).state.damage.leafBy.lateBlight ?? 0;
+  const plain = assessPests(a, wet.t, wet.h).state.damage.leafBy.lateBlight ?? 0;
+  ok('방제한 주 → 잎마름역병 잎 피해 덜 늘어남', sprayed < plain, `${sprayed.toFixed(1)} < ${plain.toFixed(1)}`);
 }
 
 // 7. 2주 봄 시나리오 요약
