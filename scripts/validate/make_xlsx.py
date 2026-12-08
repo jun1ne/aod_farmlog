@@ -213,32 +213,22 @@ def pct(v):
     return f'{v:.0f}%'
 
 
-def kg(v):
-    return f'{v:,.0f}'
-
-
 # ═════════════ 판단 규칙 (요약과 시트가 같은 규칙을 씀) ═════════════
-RULE_YIELD = {
-    '기본': ('실제 범위 ±10% 안 = 맞음, ±30% 안 = 조금 다름',
-            '=IF(AND({v}>={lo}*0.9,{v}<={hi}*1.1),"맞음",IF(AND({v}>={lo}*0.7,{v}<={hi}*1.3),"조금 다름","다름"))',
-            lambda v, lo, hi: '맞음' if lo * .9 <= v <= hi * 1.1 else '조금 다름' if lo * .7 <= v <= hi * 1.3 else '다름'),
-    '최선': ('실제 최소 ~ 최대×1.3 = 맞음 (잘하면 평균보다 조금 높게)',
-            '=IF(AND({v}>={lo},{v}<={hi}*1.3),"맞음",IF(AND({v}>={lo}*0.7,{v}<={hi}*1.6),"조금 다름","다름"))',
-            lambda v, lo, hi: '맞음' if lo <= v <= hi * 1.3 else '조금 다름' if lo * .7 <= v <= hi * 1.6 else '다름'),
-    '반대로': ('실제 최소보다 낮음 = 맞음 (잘못하면 확실히 나빠야 함)',
-             '=IF({v}<{lo},"맞음",IF({v}<{lo}*1.1,"조금 다름","다름"))',
-             lambda v, lo, hi: '맞음' if v < lo else '조금 다름' if v < lo * 1.1 else '다름'),
-}
-RULE_YIELD['내 선택'] = RULE_YIELD['기본']
-
-
-def real_range(season):
-    y = REAL['yield'][season]
-    return y['min'], y['max']
+# ① 수확량은 비율로 비교 (12-08): 게임 kg은 열매 수·무게 설정값(근거 없음, 화면에도 안 보임)에서 나와 실제 kg과 비교하지 않음
+#   게임: 기본 관리 ÷ 최선 관리 (같은 판)  ↔  실제: 소득 하위 20% 농가 ÷ 상위 20% 농가
+FARM = REAL['yield']['farm_ratio']
+RULE_RATIO = ('실제 비율 ±10%p 안 = 맞음, ±20%p 안 = 조금 다름',
+              '=IF(ABS({v}-{ref})<=0.1,"맞음",IF(ABS({v}-{ref})<=0.2,"조금 다름","다름"))',
+              lambda v, ref: '맞음' if abs(v - ref) <= 10 else '조금 다름' if abs(v - ref) <= 20 else '다름')
 
 
 def find(combo, plan):
     return next((y for y in R['yield'] if y['combo'] == combo and y['plan'] == plan), None)
+
+
+def ratio(combo, plan='기본'):
+    """같은 판 최선 관리 대비 비율(%)"""
+    return find(combo, plan)['finalPct'] / find(combo, '최선')['finalPct'] * 100
 
 
 def top_cause(combo):
@@ -246,18 +236,16 @@ def top_cause(combo):
     return max(p['firstDays'], key=lambda x: x.get('lossPct', 0), default=None)
 
 
-def yield_reason(y):
-    lo, hi = real_range(y['season'])
-    if y['plan'] == '반대로':
-        return '잘못 관리해 적게 거둠 (의도한 결과)' if y['kg10a'] < lo else '잘못 관리해도 실제만큼 거둠 → 나쁜 선택의 벌이 약함'
-    if y['kg10a'] < lo * 0.9:
-        if y['pestLossPct'] >= 30:
-            c = top_cause(y['combo']) if y['plan'] == '기본' else None
-            return f"병해충으로 수확의 {y['pestLossPct']:.0f}%를 잃음" + (f" (주로 {c['name']})" if c else '')
-        return f"생육 수확률이 {y['growthPct']:.0f}%로 낮음"
-    if y['kg10a'] > hi * 1.3:
-        return f"포기당 {y['kgPlant']:.1f}kg로 많음 → 열매 무게·개수 설정값 확인 (생육 쪽)"
-    return '실제와 비슷함'
+def ratio_reason(combo):
+    b, v = find(combo, '기본'), ratio(combo)
+    if abs(v - FARM) <= 10:
+        return '실제 농가 차이와 비슷함'
+    if v > FARM:
+        return f"기본 관리만 해도 최선의 {v:.0f}% → 관리 차이가 실제보다 작음 (기본 관리 손해: 병해충 {b['pestLossPct']:.0f}%, 생육 {100 - b['growthPct']:.0f}%)"
+    c = top_cause(combo)
+    if b['pestLossPct'] >= 30:
+        return f"기본 관리 손해가 큼: 병해충으로 {b['pestLossPct']:.0f}% 잃음" + (f" (주로 {c['name']})" if c else '')
+    return f"기본 관리 손해가 큼: 생육 수확률 {b['growthPct']:.0f}%"
 
 
 # 병해충 판단: 실측 "+"(5% 미만)는 게임 손실도 작아야, "+++"(10% 초과)는 게임에서도 피해가 생겨야 맞음
@@ -281,66 +269,53 @@ def pest_verdict(name):
 PEST_NAMES = list(CLS) + sorted({n for (_, n), v in LOSS.items() if v >= 1 and n not in CLS})
 
 # ═════════════ ① 수확량 ═════════════
-s1 = Sheet('①수확량', '① 수확량: 게임 vs 실제 농가', [13, 9, 15, 17, 13, 12, 50, 9, 9])
-basic_v = {c: RULE_YIELD['기본'][2](find(c, '기본')['kg10a'], *real_range(find(c, '기본')['season'])) for c in COMBOS}
-order_ok = [c for c in COMBOS if find(c, '최선')['kg10a'] > find(c, '기본')['kg10a'] > find(c, '반대로')['kg10a']]
-low = [c for c in COMBOS if basic_v[c] != '맞음' and find(c, '기본')['kg10a'] < real_range(find(c, '기본')['season'])[0]]
-high = [c for c in COMBOS if basic_v[c] != '맞음' and find(c, '기본')['kg10a'] > real_range(find(c, '기본')['season'])[1]]
-concl = [f"기본 관리 4판 중 실제와 맞는 판: {', '.join(c for c in COMBOS if basic_v[c] == '맞음') or '없음'}."]
-for c in low:
-    concl.append(f"너무 적음 · {c}: {yield_reason(find(c, '기본'))}.")
-for c in high:
-    concl.append(f"너무 많음 · {c}: 실제의 {find(c, '기본')['kg10a'] / real_range(find(c, '기본')['season'])[1]:.1f}배 → 열매 무게·개수 설정값 확인 (생육 쪽).")
-concl.append(f"잘할수록 더 많이 거두는 순서(최선 > 기본 > 반대로)는 {len(order_ok)}/4판에서 맞음.")
-s1.intro('같은 판을 기본·최선·반대로 관리했을 때 거두는 양(kg/10a)이 실제 농가 수확량 범위에 드는지.', '\n'.join(concl))
-
-s1.section('한눈에 보기: 온실·작형별 수확량 (kg/10a)')
-rows = []
+s1 = Sheet('①수확량', '① 수확량: 관리에 따른 차이 (게임 vs 실제 농가)', [13, 11, 11, 11, 14, 14, 12, 50])
+basic_v = {c: RULE_RATIO[2](ratio(c), FARM) for c in COMBOS}
+order_ok = [c for c in COMBOS if find(c, '최선')['finalPct'] > find(c, '기본')['finalPct'] > find(c, '반대로')['finalPct']]
+concl = [f"실제 농가는 소득 하위 20%가 상위 20%의 {FARM:.0f}%를 거둡니다. 게임에서 기본 관리가 최선의 몇 %를 거두는지 비교했습니다.",
+         f"비슷한 판: {', '.join(c for c in COMBOS if basic_v[c] == '맞음') or '없음'}."]
 for c in COMBOS:
-    b, best = find(c, '기본'), find(c, '최선')
-    lo, hi = real_range(b['season'])
-    rows.append([c, round(b['kg10a']), round(best['kg10a']), round((lo + hi) / 2)])
-f, l = s1.table(['온실·작형', '게임 기본', '게임 최선', '실제 가운데값'], rows, align='lrrr', fmt={2: '#,##0', 3: '#,##0', 4: '#,##0'})
+    if basic_v[c] != '맞음':
+        concl.append(f"{c} ({ratio(c):.0f}%): {ratio_reason(c)}.")
+concl.append(f"잘할수록 더 많이 거두는 순서(최선 > 기본 > 반대로)는 {len(order_ok)}/4판에서 맞음.")
+s1.intro('화면과 같은 수확률(피해 없을 때 대비 %)로, 기본 관리가 최선 관리의 몇 %를 거두는지가 실제 농가의 "못한 농가 ÷ 잘한 농가" 비율과 비슷한지.', '\n'.join(concl))
+
+s1.section('한눈에 보기: 기본 관리 ÷ 최선 관리 (실제 농가 52%)')
+rows = [[c, ratio(c) / 100, FARM / 100] for c in COMBOS]
+f, l = s1.table(['온실·작형', '게임 기본 ÷ 최선', '실제 하위 ÷ 상위'], rows, align='lrr', fmt={2: '0%', 3: '0%'})
 bar = BarChart()
 bar.type = 'col'
-bar.add_data(Reference(s1.ws, min_col=2, max_col=4, min_row=f - 1, max_row=l), titles_from_data=True)
+bar.add_data(Reference(s1.ws, min_col=2, max_col=3, min_row=f - 1, max_row=l), titles_from_data=True)
 bar.set_categories(Reference(s1.ws, min_col=1, min_row=f, max_row=l))
-style_chart(bar, '게임 수확량과 실제 (kg/10a)', w=20, h=7.5)
-bar.y_axis.number_format = '#,##0'
+style_chart(bar, '기본 관리가 최선의 몇 %를 거두나', w=20, h=7.5)
+bar.y_axis.number_format = '0%'
+bar.y_axis.scaling.min = 0
+bar.y_axis.scaling.max = 1
 s1.chart(bar, 16)
 
 s1.section('전체 결과')
-plans = ['기본', '최선', '반대로'] + (['내 선택'] if MINE else [])
-yrows = sorted([y for y in R['yield'] if y['plan'] in plans], key=lambda y: (COMBOS.index(y['combo']), plans.index(y['plan'])))
 head = s1.row
 rows = []
-for i, y in enumerate(yrows):
+for i, c in enumerate(COMBOS):
     r = head + 1 + i
-    lo, hi = real_range(y['season'])
-    rows.append([y['combo'], y['plan'], None, f'{lo:,} ~ {hi:,}', f'=C{r}/AVERAGE(H{r}:I{r})-1',
-                 RULE_YIELD[y['plan']][1].format(v=f'C{r}', lo=f'H{r}', hi=f'I{r}'), yield_reason(y), lo, hi])
-f, l = s1.table(['온실·작형', '관리', '게임 수확량 (kg/10a)', '실제 범위 (kg/10a)', '실제 가운데와 차이', '판단', '이유', '최소', '최대'],
-                rows, align='lcrcccl' + 'rr', fmt={3: '#,##0', 5: '+0%;-0%;0%'}, verdict_col=6)
-main_first = f
-s1.ws.column_dimensions['H'].hidden = True
-s1.ws.column_dimensions['I'].hidden = True
-s1.para('판단 기준 — 기본: ' + RULE_YIELD['기본'][0] + '  /  최선: ' + RULE_YIELD['최선'][0] + '  /  반대로: ' + RULE_YIELD['반대로'][0],
-        font=F_SUB, span=7)
+    b, best, w = find(c, '기본'), find(c, '최선'), find(c, '반대로')
+    rows.append([c, b['finalPct'] / 100, best['finalPct'] / 100, w['finalPct'] / 100, f'=B{r}/C{r}', FARM / 100,
+                 RULE_RATIO[1].format(v=f'E{r}', ref=f'F{r}'), ratio_reason(c)])
+s1.table(['온실·작형', '기본 수확률', '최선 수확률', '반대로 수확률', '기본 ÷ 최선', '실제 하위 ÷ 상위', '판단', '이유'],
+         rows, align='lccccccl', fmt={2: '0%', 3: '0%', 4: '0%', 5: '0%', 6: '0%'}, verdict_col=7)
+s1.para('수확률 = 화면과 같은 값(피해 없을 때 대비) = 생육 수확률 × (1 − 병해충으로 잃은 몫).  기본 = 물·곁순만(실제 농부 관리), 최선 = 주마다 카드 조합을 모두 시험한 가장 좋은 선택, 반대로 = 일부러 날씨와 반대로.',
+        font=F_SUB, span=8)
+s1.para('판단 기준: ' + RULE_RATIO[0] + '.  실제 비율 — ' + REAL['yield']['farm_note'], font=F_SUB, span=8)
+s1.para('kg으로 비교하지 않는 이유: 게임 kg은 열매 수(5개)·무게(200g) 설정값에서 나오는 값이라 근거가 없고 화면에도 보이지 않음(생육 로직 설명서 6.1). 비율은 이 설정값이 나눗셈에서 지워짐.',
+        font=F_SUB, span=8)
 
-s1.section('계산 과정: 게임 수확량 = 포기당 kg × 10a당 포기 수')
+s1.section('계산 과정: 수확률 = 생육 수확률 × (1 − 병해충으로 잃은 몫)')
 calc_first = s1.row + 1
 rows = []
-for i, y in enumerate(yrows):
+for i, y in enumerate(sorted([y for y in R['yield'] if y['plan'] in ('기본', '최선', '반대로')], key=lambda y: (COMBOS.index(y['combo']), ['기본', '최선', '반대로'].index(y['plan'])))):
     r = calc_first + i
-    rows.append([y['combo'], y['plan'], y['growthPct'] / 100, y['pestLossPct'] / 100, f'=C{r}*(1-D{r})', round(y['kgPlant'], 3),
-                 R['plants'][y['season']]])
-s1.table(['온실·작형', '관리', '생육 수확률', '병해충으로 잃은 몫', '최종 수확률', '포기당 kg', '10a당 포기 수'], rows,
-         align='lcccccc', fmt={3: '0%', 4: '0%', 5: '0%', 6: '0.00', 7: '#,##0'})
-for i in range(len(yrows)):
-    s1.ws.cell(row=main_first + i, column=3, value=f'=F{calc_first + i}*G{calc_first + i}').number_format = '#,##0'
-s1.para('최종 수확률 = 생육 수확률 × (1 − 병해충으로 잃은 몫).  10a당 포기 수: 농업기술길잡이 토마토 표 4-3 (반촉성 4,848, 억제 2,424).',
-        font=F_SUB, span=7)
-s1.para('실제 범위 — 반촉성: ' + REAL['yield']['spring']['note'] + '  /  억제: ' + REAL['yield']['autumn']['note'], font=F_SUB, span=7)
+    rows.append([y['combo'], y['plan'], y['growthPct'] / 100, y['pestLossPct'] / 100, f'=C{r}*(1-D{r})'])
+s1.table(['온실·작형', '관리', '생육 수확률', '병해충으로 잃은 몫', '수확률'], rows, align='lcccc', fmt={3: '0%', 4: '0%', 5: '0%'})
 
 s1.section('최선 관리는 이렇게 골랐어요 (주마다 카드 조합을 모두 시험해 가장 좋은 것)')
 rows = []
@@ -351,7 +326,7 @@ for c in COMBOS:
             w, cards = part.split(':')
             weeks.append(f"{w}주 " + '·'.join(CARD.get(x, x) for x in cards.split('+') if x and x != '-'))
     rows.append([c, '   '.join(weeks)])
-s1.table(['온실·작형', '주마다 고른 카드'], rows, merge_last=7)
+s1.table(['온실·작형', '주마다 고른 카드'], rows, merge_last=8)
 s1.finish()
 
 # ═════════════ ② 위기 피해 ═════════════
@@ -534,7 +509,6 @@ s4.finish()
 gap = 0
 if MINE:
     s5 = Sheet('내 판', f"내 판 검증: {MINE['combo']}", [8, 12, 40, 18, 12, 12, 30])
-    lo, hi = real_range(next(y['season'] for y in R['yield'] if y['combo'] == MINE['combo']))
     b, best = find(MINE['combo'], '기본'), find(MINE['combo'], '최선')
     span = best['finalPct'] - b['finalPct']
     pos = (MINE['finalPct'] - b['finalPct']) / span if abs(span) > 1e-9 else 0
@@ -547,17 +521,17 @@ if MINE:
                      '게임 화면 계산이 아직 생육·병해충을 합친 계산과 같지 않기 때문 → 12/9 로직 합치기에서 맞출 부분.')
     s5.intro(f"게임에서 플레이한 판(플레이 {MINE['playedAt']})의 선택을 그대로 다시 계산해, 기본·최선 관리와 실제 수확량에 비교.", '\n'.join(concl))
     s5.section('결과')
-    v = RULE_YIELD['기본'][2](MINE['kg10a'], lo, hi)
     rows = [
         ['결과 화면 수확률 · 등급', f"{MINE['screen']['harvestPct']}%  ·  {MINE['screen']['grade']}", '게임 결과 화면에 나온 값'],
         ['검증 계산 최종 수확률', pct(MINE['finalPct']), f"생육 {MINE['growthPct']:.0f}% × (1 − 병해충 {MINE['pestLossPct']:.0f}%)"],
         ['같은 판 기본 / 최선', f"{pct(b['finalPct'])} / {pct(best['finalPct'])}", '기본 = 물·곁순만, 최선 = 카드 조합을 모두 시험한 가장 좋은 선택'],
-        ['내 수확량', f"{kg(MINE['kg10a'])} kg/10a", f'실제 범위 {lo:,} ~ {hi:,} kg/10a'],
-        ['실제 범위와 비교', v, RULE_YIELD['기본'][0]],
+        ['최선 대비 내 수확', pct(MINE['finalPct'] / best['finalPct'] * 100), f'실제 농가: 소득 하위 20%가 상위 20%의 {FARM:.0f}% (이보다 높으면 "못한 농가"보다 잘한 것)'],
+        ['화면 vs 검증 계산', '맞음' if abs(gap) < 5 else '다름',
+         f"결과 화면 {MINE['screen']['harvestPct']}% / 검증 계산 {MINE['finalPct']:.0f}%"
+         + ('' if abs(gap) < 5 else ' → 화면 계산과 검증 계산을 12/9 로직 합치기에서 맞추기')],
     ]
-    r0 = s5.row
-    s5.table(['항목', '값', '설명'], rows, align='lcl', spans=[(1, 2), (3, 3), (4, 7)])
-    colour_verdicts(s5.ws, f'C{r0 + 5}')
+    f5, l5 = s5.table(['항목', '값', '설명'], rows, align='lcl', spans=[(1, 2), (3, 3), (4, 7)])
+    colour_verdicts(s5.ws, f'C{l5}')
     s5.section('주마다 고른 것과 결과')
     rows = [[f"{x['week']}주", x['date'][5:].replace('-', '/'), x['cards'], x['choice'] or '-', x['leafPct'] / 100, x['plantPct'] / 100, x['outbreaks'] or '-']
             for x in MINE['weeks']]
@@ -586,26 +560,22 @@ s6.finish()
 # ═════════════ 출처 ═════════════
 s7 = Sheet('출처', '실제값 출처', [16, 58, 64])
 srcs = [
-    ['① 수확량 (봄)', REAL['yield']['spring']['source'], REAL['yield']['spring']['note']],
-    ['① 수확량 (가을)', REAL['yield']['autumn']['source'], REAL['yield']['autumn']['note']],
+    ['① 수확량 (비율)', REAL['yield']['farm_source'], REAL['yield']['farm_note']],
     ['② 위기 피해', REAL['crisis_paper']['source'], REAL['crisis_paper']['note']],
     ['③ 병해충', REAL['pest']['source'], REAL['pest']['leafMold_note']],
     ['④ 상관관계', '농촌진흥청_스마트팜 현장 농가 데이터 (공공데이터포털 15108734)', '환경 1시간 간격, 생산(출하량 kg·판매금액), 재배정보. 원본: 01_데이터조사\\현장농가_원본'],
-    ['10a당 포기 수', '농업기술길잡이 106 토마토 표 4-3', '반촉성 4화방 3.3㎡당 16주(10a 4,848), 억제 8주(2,424)'],
 ]
 s7.table(['항목', '자료', '내용'], srcs)
 s7.para('실제값을 고치려면 docs/검증/실제값.json을 고친 뒤 다시 만들기.', font=F_SUB)
 s7.finish()
 
 # ═════════════ 요약 (맨 앞) ═════════════
-s0 = Sheet('요약', '팜로그 로직 검증 결과', [22, 30, 34, 12, 48])
+s0 = Sheet('로직통합 요약', '로직통합 요약: 4조합 전체 검증 결과', [22, 30, 34, 12, 48])
 rows = []
 for c in COMBOS:
-    b = find(c, '기본')
-    lo, hi = real_range(b['season'])
     v = basic_v[c]
-    rows.append([f'① 수확량 · {c}', '실제 농가 수확량 (kg/10a)', f"게임 {kg(b['kg10a'])}  /  실제 {lo:,}~{hi:,}", v,
-                 yield_reason(b) if v != '맞음' else '-'])
+    rows.append([f'① 수확량 · {c}', f'실제 농가 하위÷상위 ({FARM:.0f}%)', f"게임 기본÷최선 {ratio(c):.0f}%", v,
+                 ratio_reason(c) if v != '맞음' else '-'])
 rows.append(['① 관리에 따른 순서', '최선 > 기본 > 반대로', f'{len(order_ok)}/4판에서 순서가 맞음', '맞음' if len(order_ok) == 4 else '조금 다름',
              '-' if len(order_ok) == 4 else '순서가 틀린 판 확인'])
 for kind, v in kv.items():
@@ -630,26 +600,25 @@ if good3:
     rows.append(['③ 병해충 · 나머지', '무농약 실측', ', '.join(good3), '맞음', '-'])
 rows.append(['④ 상관관계', '실제 농가별 수확량', f'농가 {len(farms)}곳' if farms else '농가 자료 준비 중',
              f"='④상관관계'!I{top + 8}" if farms else '자료 없음', '-' if farms else '현장 농가 데이터를 게임 형식으로 바꾸기 (다음 작업)'])
-if MINE:
-    rows.append(['내 판', f"{MINE['combo']} · 결과 화면 {MINE['screen']['harvestPct']}%", f"검증 계산 {MINE['finalPct']:.0f}%",
-                 '맞음' if abs(gap) < 5 else '다름', '-' if abs(gap) < 5 else '화면 계산과 검증 계산을 12/9에 맞추기'])
 cnt = {k: sum(1 for r in rows if r[3] == k) for k in VERDICT}
 big = []
-if low:
-    big.append(f"{'·'.join(low)} 수확량이 실제보다 훨씬 적음(병해충 피해 과다)")
-if high:
-    big.append(f"{'·'.join(high)} 수확량이 실제의 2배 이상")
+gap_hi = [c for c in COMBOS if basic_v[c] != '맞음' and ratio(c) > FARM]
+gap_lo = [c for c in COMBOS if basic_v[c] != '맞음' and ratio(c) < FARM]
+if gap_lo:
+    big.append(f"{'·'.join(gap_lo)} 기본 관리 손해가 실제 농가 차이보다 큼")
+if gap_hi:
+    big.append(f"{'·'.join(gap_hi)} 관리를 잘해도 기본과 차이가 실제보다 작음")
 if dead:
     big.append(f"{'·'.join(dead)} 위기가 수확량에 반영되지 않음")
-s0.intro('게임 결과를 실제 농가 수확량, 국내 실험 논문, 무농약 하우스 조사와 비교한 결과. 판단은 맞음(초록) / 조금 다름(노랑) / 다름(빨강) / 자료 없음(회색).',
+s0.intro('내 판과 상관없이 4조합(단동·연동 × 봄·가을) 전체로 게임 로직을 점검한 결과. 게임 결과를 실제 농가 간 수확 차이(비율), 국내 실험 논문, 무농약 하우스 조사와 비교한 결과. 판단은 맞음(초록) / 조금 다름(노랑) / 다름(빨강) / 자료 없음(회색).',
          f"맞음 {cnt['맞음']}  ·  조금 다름 {cnt['조금 다름']}  ·  다름 {cnt['다름']}  ·  자료 없음 {cnt['자료 없음']}"
          + ('\n가장 큰 문제: ' + ', '.join(big) + '.' if big else ''))
 s0.table(['항목', '무엇과 비교했나', '결과', '판단', '원인 · 다음 할 일'], rows, align='lllcl', verdict_col=4)
-s0.para('시트 안내: ①수확량 · ②위기피해 · ③병해충 · ④상관관계' + (' · 내 판' if MINE else '') + ' · 기록 · 출처.  시트마다 맨 위에 결론이 있습니다.', font=F_SUB)
+s0.para('시트 안내: 내 판(버튼으로 연 판) · 로직통합 요약 · ①수확량 · ②위기피해 · ③병해충 · ④상관관계 · 기록 · 출처.  시트마다 맨 위에 결론이 있습니다.', font=F_SUB)
 s0.para('다시 만들기: 게임 결과 화면(웹)의 [검증 엑셀 열기], 또는 npm run validate:all', font=F_SUB)
 s0.finish()
 
-order = ['요약'] + (['내 판'] if MINE else []) + ['①수확량', '②위기피해', '③병해충', '④상관관계', '기록', '출처']
+order = (['내 판'] if MINE else []) + ['로직통합 요약'] + ['①수확량', '②위기피해', '③병해충', '④상관관계', '기록', '출처']
 wb._sheets = [wb[n] for n in order]
 wb.active = 0
 

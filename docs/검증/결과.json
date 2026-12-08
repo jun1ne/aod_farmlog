@@ -108,6 +108,17 @@
    "top": "목화진딧물 0, 흰가루병 0"
   },
   {
+   "combo": "연동 봄",
+   "season": "spring",
+   "plan": "내 선택",
+   "growthPct": 47,
+   "pestLossPct": 0.17297005804257637,
+   "finalPct": 46.91870407271999,
+   "kgPlant": 1.7968865389552338,
+   "kg10a": 8711.305940854973,
+   "top": "목화진딧물 0"
+  },
+  {
    "combo": "연동 가을",
    "season": "autumn",
    "plan": "기본",
@@ -332,7 +343,138 @@
    "darkChange": 0
   }
  ],
- "mine": null,
+ "mine": {
+  "combo": "연동 봄",
+  "playedAt": "2026. 12. 8. 오후 5:22:01",
+  "screen": {
+   "harvestPct": 96,
+   "qualityPct": 85,
+   "grade": "S"
+  },
+  "growthPct": 47,
+  "pestLossPct": 0.17297005804257637,
+  "finalPct": 46.91870407271999,
+  "kg10a": 8711.305940854973,
+  "weeks": [
+   {
+    "week": 1,
+    "date": "2025-03-16",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 2,
+    "date": "2025-03-23",
+    "cards": "-",
+    "choice": "대응 안 함",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 3,
+    "date": "2025-03-30",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 4,
+    "date": "2025-04-06",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 5,
+    "date": "2025-04-13",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 6,
+    "date": "2025-04-20",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 7,
+    "date": "2025-04-27",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 8,
+    "date": "2025-05-04",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 9,
+    "date": "2025-05-11",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 10,
+    "date": "2025-05-18",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 11,
+    "date": "2025-05-25",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0.09880952380952382,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 12,
+    "date": "2025-06-01",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0.40944076831874004,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 13,
+    "date": "2025-06-08",
+    "cards": "-",
+    "choice": "대응 안 함",
+    "leafPct": 0.6718548285002411,
+    "plantPct": 0,
+    "outbreaks": ""
+   }
+  ]
+ },
  "pest": [
   {
    "combo": "단동 봄",
