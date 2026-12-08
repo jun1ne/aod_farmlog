@@ -1,10 +1,10 @@
+import { adjustEnvironment, adjustTemps } from './actions';
 import { ACTION_CARDS, START_BUDGET } from './cards';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
 
 /** 30분 간격 값 1칸 = 0.5시간 */
 const HOURS_PER_SLOT = 0.5;
-const SLOTS_PER_DAY = 48;
 
 /** 새 판의 시작 상태 */
 export function createInitialState(): GameState {
@@ -27,28 +27,6 @@ export function hoursWhere(values: (number | null)[], test: (v: number) => boole
 }
 
 /**
- * 카드 효과를 반영한 "내 선택" 온도 (그래프의 두 번째 선)
- * ⚠ 임시 계산. 기획서 6.3 수치로 박서우가 바꿈
- */
-export function adjustTemps(temps: (number | null)[], cards: CardId[], choice?: EventChoice) {
-  const vent = cards.includes('vent');
-  const shade = cards.includes('shade') || choice?.id.includes('shade');
-  const curtain = cards.includes('curtain');
-  return temps.map((t, i) => {
-    if (t === null) return null;
-    const hour = (i % SLOTS_PER_DAY) / 2;
-    const daytime = hour >= 10 && hour <= 17;
-    const night = hour < 6 || hour >= 20;
-    let v = t;
-    if (vent && t > 25) v -= 3;
-    if (shade && daytime) v -= 2;
-    if (curtain && night) v += 2;
-    if (choice && daytime && t >= 30) v -= 4 * choice.mitigation;
-    return Math.round(v * 10) / 10;
-  });
-}
-
-/**
  * 한 주를 진행한다: 지금 상태 + 그 주 실측값 + 고른 카드 (+ 위기 선택) → 다음 상태
  *
  * ⚠ 뼈대(임시 계산)입니다. 판정 규칙(기획서 6.2)과 카드 효과(6.3)는 박서우가 채웁니다.
@@ -68,11 +46,15 @@ export function applyWeek(
   const goodHours = hoursWhere(temps, (t) => t >= 15 && t <= 28);
   const humidHours = hoursWhere(weekData.humidity, (h) => h >= 90) * (chosenCards.includes('vent') ? 0.6 : 1);
 
-  // 병해충 (담당: 최준원, src/engine/pest.ts). 정식할 때 첫 꽃송이가 1할쯤 핀 모종을 심으므로 처음부터 꽃 피는 시기로 봄
-  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), weekData.temp, weekData.humidity, {
+  // 병해충 (담당: 최준원, src/engine/pest.ts). 생육과 같은 "내 온실" 환경(카드 + 위기 선택)을 넣고,
+  // 환경 카드는 병해충 쪽에서 다시 적용하지 않음(envAdjusted). 광량은 흐린 날 판정용이라 실측 그대로.
+  // 열매·꽃 기간은 판 시작 때 state.pest에 넣은 생육 달력을 따름 (game-store). 달력이 없으면 처음부터 꽃 피는 시기로 봄
+  const env = adjustEnvironment(weekData, chosenCards, eventChoice);
+  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), env.temp, env.humidity, {
     cards: chosenCards,
     flowering: true,
     light: weekData.light,
+    envAdjusted: true,
   });
 
   // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산

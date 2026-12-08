@@ -25,6 +25,7 @@ const NO_RESPONSE: EventChoice = {
   labor: 0,
   cost: 0,
   mitigation: 0,
+  effects: [],
   result: '',
 };
 

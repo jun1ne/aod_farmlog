@@ -12,7 +12,7 @@
   필드         타입                      설명
   ----------   -----------------------   -------------------------------
   greenhouse   'multi' | 'single'        연동온실 / 단동온실
-  season       'spring' | 'forcing'      봄재배(3월 정식) / 촉성재배(9월 정식)
+  season       'spring' | 'autumn'       반촉성(봄, 3/16 정식) / 억제(가을, 9/9 정식)
   year         number                    실제 날씨 연도 (예: 2024)
 
   이 세 값이 JSON 파일 이름이 된다: src/data/{greenhouse}_{year}_{season}.json

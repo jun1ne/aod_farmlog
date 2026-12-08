@@ -12,7 +12,7 @@ const plans: [string, (w: number) => string[]][] = [
   ['환기+커튼+방제3주', (w) => ['vent', 'curtain', ...(w % 3 === 2 ? ['pestControl'] : [])]],
   ['커튼+방제 매주', () => ['curtain', 'pestControl']],
 ];
-for (const f of ['multi_2025_spring', 'multi_2025_forcing', 'single_2025_spring', 'single_2025_forcing']) {
+for (const f of ['multi_2025_spring', 'multi_2025_autumn', 'single_2025_spring', 'single_2025_autumn']) {
   const weeks = JSON.parse(readFileSync(new URL(f + '.json', D), 'utf8'));
   console.log('\n### ' + f);
   for (const [name, p] of plans) {

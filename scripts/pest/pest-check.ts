@@ -44,14 +44,18 @@ function fakeDays(days: number, nightT = 16, nightH = 95, dayT = 26, dayH = 65) 
   ok('29°C 밤 젖음 → 잿빛곰팡이병 없음', !r2.infections.grayMold, JSON.stringify(r2.infections));
 }
 
-// 3. 보온 커튼: 밤 +2°C로 습도가 내려가 젖은 시간이 줄어든다
+// 3. 보온 커튼: 공기 습도는 그대로, 밤 젖음 판정만 97%로 (12-07 서우님 확인)
 {
   const { t, h } = fakeDays(1, 16, 91);
   const base = assessPests(createPestState(), t, h).report.wetHours;
   const cur = assessPests(createPestState(), t, h, { cards: ['curtain'] }).report.wetHours;
   ok('커튼이 젖은 시간을 줄임', cur < base, `${base}h → ${cur}h`);
   const adj = applyCardsToClimate([16], [91], 0, ['curtain']);
-  ok('16°C·91% → 18°C면 습도 약 80%', Math.abs((adj.humidity[0] as number) - 80.4) < 1.5, String(adj.humidity[0]));
+  ok('커튼: 밤 16°C → 18°C, 공기 습도 91% 그대로', adj.temp[0] === 18 && adj.humidity[0] === 91, `${adj.temp[0]}°C ${adj.humidity[0]}%`);
+  const sat = fakeDays(1, 16, 98);
+  const satBase = assessPests(createPestState(), sat.t, sat.h).report.wetHours;
+  const satCur = assessPests(createPestState(), sat.t, sat.h, { cards: ['curtain'] }).report.wetHours;
+  ok('습도 98% 밤은 커튼을 쳐도 젖음', satCur === satBase, `${satBase}h → ${satCur}h`);
 }
 
 // 4. DSV 표 (Madden 1978)
@@ -192,6 +196,65 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok('진딧물이 "위험"이면 CMV 점수 줄지 않음', assessPests(v, dry.t, dry.h).state.risk.cmv >= 60);
   v.risk.aphid = 20;
   ok('진딧물을 줄이면 CMV 점수가 줄어듦', assessPests(v, dry.t, dry.h).state.risk.cmv < 60);
+}
+
+// 6-2. 생육 달력: 열매 썩음은 열매가 달린 기간에만, 환경 카드는 envAdjusted면 다시 적용하지 않음 (12-07)
+{
+  const { t, h } = fakeDays(28, 16, 95);
+  const cal = (fromFlower: number, lastHarvest: number | null) => ({
+    plantDate: '2025-03-16',
+    trusses: [
+      { no: 1, flowerDay: 0, flowerDate: '', harvestDay: 40, harvestDate: '' },
+      { no: 2, flowerDay: fromFlower, flowerDate: '', harvestDay: lastHarvest, harvestDate: '' },
+    ],
+    toppingDate: null,
+    firstHarvestDate: null,
+    harvestEndDate: '',
+    totalWeeks: 4,
+    endedByCap: false,
+  });
+  const withCal = createPestState('2025-03-16', cal(10, 60));
+  ok('달력 → 열매 7일부터·꽃 17일까지', withCal.crop?.fruitFromDay === 7 && withCal.crop?.flowerToDay === 17 && withCal.crop?.fruitToDay === 60, JSON.stringify(withCal.crop));
+  const early = assessPests(withCal, t, h, { flowering: true }).state;
+  const late = assessPests(createPestState('2025-03-16'), t, h, { flowering: true }).state;
+  const rot = (s: typeof early) => Object.values(s.damage.lossBy).reduce((a, b) => a + (b ?? 0), 0);
+  ok('열매가 일찍 달리면(7일) 고정 14일보다 썩음 피해가 큼', rot(early) > rot(late), `${rot(early).toFixed(2)} > ${rot(late).toFixed(2)}`);
+  const ended = assessPests(createPestState('2025-03-16', cal(10, 5)), t, h, { flowering: true }).state;
+  ok('마지막 수확 뒤에는 썩음 없음', rot(ended) <= rot(early), `${rot(ended).toFixed(2)} ≤ ${rot(early).toFixed(2)}`);
+  const n = createPestState();
+  const a = assessPests(n, t, h, { cards: ['vent', 'shade'], envAdjusted: true }).state;
+  const b = assessPests(n, t, h, {}).state;
+  ok('envAdjusted면 환기·차광을 다시 적용하지 않음 (= 카드 없이 같은 값)', JSON.stringify(a.risk) === JSON.stringify(b.risk));
+  const night = fakeDays(1, 16, 92);
+  const wetNo = assessPests(createPestState(), night.t, night.h, { envAdjusted: true }).report.wetHours;
+  const wetCur = assessPests(createPestState(), night.t, night.h, { cards: ['curtain'], envAdjusted: true }).report.wetHours;
+  ok('envAdjusted여도 커튼 결로 판정은 들어감', wetCur < wetNo, `${wetNo}h → ${wetCur}h`);
+}
+
+// 6-3. 병 방제(살균제) 카드 (12-07)
+{
+  const dry = { t: Array(48 * 7).fill(22), h: Array(48 * 7).fill(60) };
+  const s = createPestState();
+  s.risk.lateBlight = 80;
+  s.risk.bacterialWilt = 80;
+  s.dsvSum = 40;
+  const a = assessPests(s, dry.t, dry.h, { cards: ['fungicide'] }).state;
+  ok('병 방제 → 역병 점수 줄어듦', a.risk.lateBlight < 40, a.risk.lateBlight);
+  ok('병 방제 → 겹무늬병 DSV 줄어듦', a.dsvSum < 40, a.dsvSum.toFixed(1));
+  ok('병 방제는 세균병(풋마름병)에 안 들음', a.risk.bacterialWilt >= 80 - 5 * 7 - 1, a.risk.bacterialWilt);
+  // 젖은 주: 방제한 주는 감염 점수가 덜 쌓임
+  const { t, h } = fakeDays(7, 16, 95);
+  const sprayed = assessPests(createPestState(), t, h, { cards: ['fungicide'] }).state.risk.grayMold;
+  const plain = assessPests(createPestState(), t, h).state.risk.grayMold;
+  ok('방제한 주는 잿빛곰팡이병 점수가 덜 쌓임', sprayed < plain, `${sprayed} < ${plain}`);
+  // 3주 넘게 이어 쓰면 효과 절반
+  let r = createPestState();
+  for (let i = 0; i < 3; i++) {
+    r.risk.lateBlight = 80;
+    r = assessPests(r, dry.t, dry.h, { cards: ['fungicide'] }).state;
+  }
+  const third = r.risk.lateBlight;
+  ok('3주 연속이면 덜 들음(약제 저항성)', third > a.risk.lateBlight, `${third} > ${a.risk.lateBlight}`);
 }
 
 // 7. 2주 봄 시나리오 요약

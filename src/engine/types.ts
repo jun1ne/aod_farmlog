@@ -10,8 +10,8 @@ import type { PestState, PestWeekLog } from './pest';
 /** 온실 종류: 연동온실 / 단동온실 */
 export type GreenhouseType = 'multi' | 'single';
 
-/** 작형: 봄재배(반촉성, 3/16 정식) / 가을재배(억제, 9/9 정식). 'forcing'은 예전 이름(촉성)이 남은 id — 바꿀지는 박서우와 정함 */
-export type CropSeason = 'spring' | 'forcing';
+/** 작형: 봄재배(반촉성, 3/16 정식) / 가을재배(억제, 9/9 정식) — 기획서 v0.6 6.1. 12/2 박서우: id를 'forcing' → 'autumn'으로 바꿈 */
+export type CropSeason = 'spring' | 'autumn';
 
 /** 판을 시작할 때 고르는 조건 */
 export type GameSettings = {
@@ -40,6 +40,12 @@ export type WeekEvent = {
   detail: string;
 };
 
+/**
+ * 환경 효과 (actions.ts). 카드와 위기 선택이 이 효과로 바뀌어 계산됨.
+ * 같은 효과는 한 번만, 같은 계열(vent < ventMax)은 강한 것 하나만 적용
+ */
+export type EffectId = 'vent' | 'ventMax' | 'shade' | 'curtain' | 'lighting' | 'fog' | 'heater' | 'leafThin' | 'cleanFilm';
+
 /** 위기 선택지 하나 (엔진의 EVENT_CHOICES 표에 위기 종류별로 있음) */
 export type EventChoice = {
   id: string;
@@ -50,8 +56,10 @@ export type EventChoice = {
   labor: number;
   /** 예산(원) */
   cost: number;
-  /** 위기 피해를 얼마나 줄이는지 0~1 (게임 설정값) */
+  /** 위기 피해를 얼마나 줄이는지 0~1 (게임 설정값, 예전 임시 계산용. 생육 로직은 effects로 계산) */
   mitigation: number;
+  /** 이 선택이 내는 환경 효과. 카드와 같은 효과는 한 번만 적용되고, 그 카드는 화면에서 비활성화 */
+  effects: EffectId[];
   /** 고른 뒤 보여 줄 결과와 원리 (예: "차광으로 한낮 온도를 낮춰 꽃이 덜 떨어졌어요...") */
   result: string;
   /** 이 선택으로 도감에 기록되는 항목 (예: "고온 착과 불량") */
@@ -70,13 +78,13 @@ export type WeekData = {
   temp: (number | null)[];
   humidity: (number | null)[];
   co2: (number | null)[];
-  /** 광량 (lux) */
+  /** 광량 (μmol/m²/s, 광합성에 쓰이는 빛의 양 PPFD — 파주 데이터 schema.json 단위) */
   light: (number | null)[];
   event?: WeekEvent;
 };
 
 /** 매주 고르는 할 일 카드 */
-export type CardId = 'vent' | 'shade' | 'water' | 'prune' | 'curtain' | 'lighting' | 'pestControl';
+export type CardId = 'vent' | 'shade' | 'water' | 'prune' | 'curtain' | 'lighting' | 'pestControl' | 'fungicide';
 
 export type ActionCard = {
   id: CardId;
@@ -145,4 +153,135 @@ export type GameSummary = {
   losses: { week: number; kind: EventKind | 'water' | 'pest'; title: string; detail: string; lossPct: number }[];
   /** 얻은 지식 (도감 항목) */
   lessons: string[];
+};
+
+/* ───────────── 생육 로직 (src/engine/growth.ts, 담당: 박서우) ─────────────
+ * 기준: 팀 문서 「팜로그 토마토 작형(작기) 기준 및 근거」, 기획서 v0.6 6.1·6.2
+ * 날짜(화방 개화·적심·수확)는 실측 온도로만 계산해 판마다 같고,
+ * 플레이어의 관리는 화방별 착과율·기형과·열과·활력을 바꿔 수확량에 영향을 줌.
+ */
+
+/** 화방 하나의 작기 날짜 (실측 온도로 계산, 판 시작 때 정해짐) */
+export type TrussCalendar = {
+  /** 1부터 (아래 화방부터 먼저 피고 먼저 익음) */
+  no: number;
+  /** 정식일부터 센 날짜 번호 (정식일 = 0) */
+  flowerDay: number;
+  /** YYYY-MM-DD */
+  flowerDate: string;
+  /** 다 익은 날 (정식일 = 0). 작기 상한까지 못 익으면 null */
+  harvestDay: number | null;
+  harvestDate: string | null;
+};
+
+/** 한 판의 작기 달력 */
+export type CropCalendar = {
+  /** 정식일 YYYY-MM-DD (게임 시작) */
+  plantDate: string;
+  /** 1화방(정식일)부터 4화방(TRUSS_COUNT)까지 */
+  trusses: TrussCalendar[];
+  /** 적심일 = 4화방 개화일 */
+  toppingDate: string | null;
+  /** 첫 수확 = 1화방 성숙일 */
+  firstHarvestDate: string | null;
+  /** 수확 종료 = 4화방 성숙일, 못 익으면 작기 상한일 */
+  harvestEndDate: string;
+  /** 수확 종료까지의 주 수 (정식 주 = 1주차) */
+  totalWeeks: number;
+  /** 작기 상한(반촉성 7/31, 억제 12/31)에 걸려 끝났는지 */
+  endedByCap: boolean;
+};
+
+/** 화방 하나의 지금 상태 (주마다 바뀜) */
+export type TrussState = TrussCalendar & {
+  /** 착과율 0~1: 꽃이 열매로 맺힌 비율 = 기본 착과율 − heatLoss − warmNightLoss */
+  setRate: number;
+  /** 개화·착과 기간의 낮 고온(30°C 이상)으로 줄어든 착과율 */
+  heatLoss: number;
+  /** 개화·착과 기간의 밤 고온(20°C 이상)으로 줄어든 착과율 */
+  warmNightLoss: number;
+  /** 기형과 비율 0~1: 개화 무렵 저온으로 늘어남 */
+  malformed: number;
+  /** 열과 비율 0~1: 익을 무렵 낮 습도가 높으면 늘어남 */
+  cracked: number;
+  /** 열매가 크는 동안 빛이 부족했던 날 수 (당도·착색 저하) */
+  lowLightDays: number;
+  /** 수확할 때의 활력 (열매 크기에 반영). 아직 안 땄으면 null */
+  vitalityAtHarvest: number | null;
+};
+
+/** 생육 상태 (GameState와 따로 두고, 로직 합치기 때 GameState에 넣음) */
+export type GrowthState = {
+  calendar: CropCalendar;
+  trusses: TrussState[];
+  /** 작물 활력 0~100 */
+  vitality: number;
+  /** 흙 수분 0~100 (30 미만이면 마름, 80 초과면 과습) */
+  water: number;
+  /** 곁순을 마지막으로 딴 뒤 지난 주 수 */
+  suckerWeeks: number;
+};
+
+/** 한 주 동안 생육에 일어난 일 (원인 분석·조언·화면 표시에 사용) */
+export type GrowthWeekReport = {
+  /** 1부터 */
+  week: number;
+  /** 그 주 생육 단계 이름 (예: "개화·착과기") */
+  stage: string;
+  /** 낮 30°C 이상 시간 */
+  hotHours: number;
+  /** 밤 20°C 이상 시간 */
+  warmNightHours: number;
+  /** 밤 15°C 이하 시간 (생육 느려짐) */
+  coolNightHours: number;
+  /** 10°C 이하 시간 (생육 정지·기형과) */
+  coldHours: number;
+  /** 적온(낮 25~28°C, 밤 15~18°C) 시간 */
+  goodHours: number;
+  /** 낮 습도 70% 이상 시간 */
+  humidDayHours: number;
+  /** 빛이 부족한 날 수 */
+  lowLightDays: number;
+  /** 활력 변화 */
+  vitalityChange: number;
+  /** 주 끝 수분 */
+  water: number;
+  /** 수분이 30 미만이었던 날 수 (시듦 → 활력 −) */
+  dryDays: number;
+  /** 수분이 80 초과였던 날 수 (익을 무렵 열과 두 배) */
+  wetDays: number;
+  /** 곁순을 안 딴 지 몇 주째인지 (2주째부터 활력 −) */
+  suckerWeeks: number;
+  /** 이번 주에 일어난 생육 사건 (예: "3화방 개화", "적심", "1화방 수확") */
+  milestones: string[];
+  /** 이번 주 피해로 줄어든 예상 수확 열매 수 (원인별) */
+  losses: { heat: number; warmNight: number; cold: number; crack: number };
+};
+
+/** 작기가 끝난 뒤 생육 결과 (summarize에서 씀) */
+export type GrowthResult = {
+  /** 피해가 없을 때 거둘 수 있는 열매 수 (포기 1그루 기준) */
+  potentialFruits: number;
+  /**
+   * 피해가 없고 활력 100일 때 수확량(kg, 포기 1그루).
+   * 열매 무게 200g·화방당 5개(근거 없는 게임 설정값)에서 나온 게임 안 값이라 화면에 숫자로 보여 주지 않음
+   */
+  potentialKg: number;
+  /** 실제로 딴 열매 수 */
+  harvestedFruits: number;
+  /** 그중 팔 수 있는 열매(기형과·열과 제외) */
+  marketableFruits: number;
+  /** 그중 상품(당도·착색 좋은) 열매 */
+  premiumFruits: number;
+  /**
+   * 수확률 % = 거둔 무게 ÷ 피해 없고 활력 100일 때 무게 (무게 비율).
+   * 열매 수(착과·기형과·열과)와 크기(활력)를 함께 반영. 비율이라 열매 무게·화방당 열매 수 설정값과 상관없음
+   */
+  harvestPct: number;
+  /** 상품 비율 % = 상품 ÷ 팔 수 있는 열매 */
+  premiumPct: number;
+  /** 포기당 예상 수확량(kg), 열매 크기에 활력 반영. potentialKg처럼 게임 안 값이라 화면에 보여 주지 않음 (점검 스크립트용) */
+  yieldKg: number;
+  /** 원인별로 잃은 열매 수 */
+  lostBy: { heat: number; warmNight: number; cold: number; crack: number; unripe: number };
 };

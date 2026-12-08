@@ -1,9 +1,9 @@
 import type { GameSettings, WeekData } from '@/engine';
 
-import multi_2025_forcing from './multi_2025_forcing.json';
+import multi_2025_autumn from './multi_2025_autumn.json';
 import multi_2025_spring from './multi_2025_spring.json';
 import { SAMPLE_WEEKS } from './sample-weeks';
-import single_2025_forcing from './single_2025_forcing.json';
+import single_2025_autumn from './single_2025_autumn.json';
 import single_2025_spring from './single_2025_spring.json';
 
 /**
@@ -18,9 +18,9 @@ const WEEKS: Partial<Record<string, WeekData[]>> = {
   // ⚠ 임시 (12-02 최준원): 병해충 시험용으로 파주 CSV를 정제 없이 주 단위로 자른 것. data/make-temp-weeks.mjs
   //    위기 이벤트 없음. 박서우의 정식 JSON이 나오면 바꿈
   multi_2025_spring: multi_2025_spring as WeekData[],
-  multi_2025_forcing: multi_2025_forcing as WeekData[],
+  multi_2025_autumn: multi_2025_autumn as WeekData[],
   single_2025_spring: single_2025_spring as WeekData[],
-  single_2025_forcing: single_2025_forcing as WeekData[],
+  single_2025_autumn: single_2025_autumn as WeekData[],
 };
 
 /** 조합 이름 (예: "multi_2024_spring") */

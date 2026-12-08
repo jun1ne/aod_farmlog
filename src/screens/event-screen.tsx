@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
-import { getChoices, LABOR_PER_WEEK, type EventKind } from '@/engine';
+import { getChoices, type EventKind } from '@/engine';
 
 import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
@@ -128,7 +128,7 @@ export default function EventScreen() {
         {choices.map((c) => {
           const on = c.id === choiceId;
           const noMoney = c.cost > state.budget;
-          const tooMuch = c.labor > LABOR_PER_WEEK || noMoney;
+          const tooMuch = noMoney;
           return (
             <Pressable
               key={c.id}
