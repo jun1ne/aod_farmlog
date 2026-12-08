@@ -241,6 +241,8 @@ const DANGER = 70;
 const OUTBREAK_DANGER_DAYS = 3;
 /** 시작 뒤 이 날 수가 지나야 발생 판정 (GAME) — 감염은 쌓이지만 첫 주엔 경고만 보고 대응할 기회를 줌 */
 const OUTBREAK_FROM_DAY = 7;
+/** 잎마름역병 감염에 필요한 연속 젖음 칸 수 (6시간, 충남농업기술원 외 2017) */
+const BLIGHT_WET_SLOTS = 12;
 /** 좋은 조건이 없는 날 위험 점수가 줄어드는 양 (GAME) */
 const DAILY_DECAY = 5;
 
@@ -525,6 +527,9 @@ export function assessPests(
   if (cards.includes('prune')) {
     // 농사로: TMV는 눈따기 등 작업 때 접촉 전염 (점수는 GAME)
     infect('mosaic');
+    // 아랫잎 따기: 병든 아랫잎을 걷어 내 잎 피해 비율이 줄어듦 (12-08)
+    // 근거: 농촌진흥청 — 잎마름역병·잎곰팡이병은 "병든 잎과 줄기는 일찍 제거"(시설 관리). 걷어 내는 비율은 GAME
+    for (const id of Object.keys(s.damage.leafBy) as RiskId[]) s.damage.leafBy[id] = (s.damage.leafBy[id] ?? 0) * (1 - PRUNE_LEAF_REMOVE);
   }
   s.waterStreak = cards.includes('water') ? s.waterStreak + 1 : 0;
   if (s.waterStreak >= 2) {
@@ -595,13 +600,14 @@ export function assessPests(
         }
       } else s.runs.white = 0;
 
-      // 잎마름역병: 밤에 젖음 + 10~20°C가 4시간(8칸) 이상 (농사로 기술자료 대발생 조건 ①②)
-      if (isNight(hour) && wet && t >= 10 && t <= 20) {
+      // 잎마름역병: 밤에 젖음 + 10~25°C가 6시간(12칸) 이어지면 감염 1회, 젖음이 끊길 때까지는 다시 세지 않음 (12-08 고침)
+      // 근거: 충남농업기술원 외 2017(한국국제농업개발학회지 29(4)) — 엽면 습윤 6시간·15~20°C에서 발병, 10°C·25°C에서도 발병, 30°C는 16시간에도 없음
+      //       농사로 기술자료 대발생 조건 ①② (밤 결로·저온다습). 전에는 4시간마다 한 번씩 거듭 셌음 → 젖은 밤 하나 = 감염 1회로
+      if (isNight(hour) && wet && t >= 10 && t <= 25) {
         s.runs.blight++;
-        if (s.runs.blight >= 8) {
+        if (s.runs.blight === BLIGHT_WET_SLOTS) {
           infect('lateBlight');
           s.day.blightInfections++;
-          s.runs.blight = 0;
         }
       } else s.runs.blight = 0;
 
@@ -736,7 +742,7 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
       if (s.dangerDays[id] >= OUTBREAK_DANGER_DAYS && !s.outbreaks.includes(id)) s.outbreaks.push(id);
     }
   }
-  updateDamage(s);
+  updateDamage(s, blightProtect);
   s.day = emptyDay();
 }
 
@@ -786,12 +792,12 @@ const CAUTION_SHARE = 0.25;
  * - 흰가루병·겹무늬병·잿빛곰팡이병(잎)·균핵병: 잎 일부 / 총채벌레·가루이(그을음)·진딧물: 직접 피해는 작음
  */
 export const LEAF_RATE: Partial<Record<RiskId, number>> = {
-  lateBlight: 3,
+  lateBlight: 1,
   leafMold: 1,
   spiderMite: 1,
   powderyMildew: 0.5,
-  earlyBlight: 0.5,
-  grayMold: 0.5,
+  earlyBlight: 0.3,
+  grayMold: 0.3,
   whiteMold: 0.3,
   thrips: 0.3,
   whitefly: 0.3,
@@ -804,6 +810,8 @@ export const LEAF_RATE: Partial<Record<RiskId, number>> = {
  * 포기에 잎 약 18장을 둔다고 보면 한 주에 1/6이 새 잎 → 하루 1/42 (GAME)
  */
 const NEW_LEAF_PER_DAY = 1 / 42;
+/** 아랫잎 따기 한 번에 걷어 내는 병든 잎 비율 (GAME, 12-08) */
+const PRUNE_LEAF_REMOVE = 0.3;
 
 /** 잎 피해율(%) → 그날 성장 감소(0~1). 서울대 2004: (0,0) (5,13) (20,30), 20% 넘으면 같은 기울기로 늘리되 90%까지 */
 export function leafYieldLoss(leafPct: number) {
@@ -829,11 +837,11 @@ export const PLANT_RATE: Partial<Record<RiskId, { rate: number; loss: number }>>
 
 /** 위험 단계에서 그날 자란 열매 중 썩는 비율(%) — 잿빛곰팡이병 과실 무름(농사로) 등 (GAME) */
 export const FRUIT_ROT: Partial<Record<RiskId, number>> = {
-  grayMold: 5,
-  lateBlight: 5,
+  grayMold: 2,
+  lateBlight: 2,
   whiteMold: 3,
   canker: 3,
-  earlyBlight: 2,
+  earlyBlight: 1,
 };
 /** 생육 달력이 없을 때 열매가 달리기 시작하는 날 (정식 때 첫 꽃 1할 개화 → 약 2주 뒤 착과, GAME) */
 const FRUIT_FROM_DAY = 14;
@@ -845,9 +853,11 @@ const VIRUS_IDS: RiskId[] = ['tylcv', 'tswv', 'cmv', 'mosaic'];
 const sumOf = (r: Partial<Record<RiskId, number>>) => Object.values(r).reduce<number>((a, b) => a + (b ?? 0), 0);
 
 /** 하루 피해 갱신 (endOfDay에서 부름) */
-function updateDamage(s: PestState) {
+function updateDamage(s: PestState, sprayProtect = 1) {
   const dmg = s.damage;
-  const level = (id: RiskId) => (s.risk[id] >= DANGER ? 1 : s.risk[id] >= CAUTION ? CAUTION_SHARE : 0);
+  // 병 방제한 주: 약이 듣는 병은 병반이 덜 번짐 (sprayProtect = 그 주 FUNGICIDE_PROTECT 효과, 12-08)
+  const level = (id: RiskId) =>
+    (s.risk[id] >= DANGER ? 1 : s.risk[id] >= CAUTION ? CAUTION_SHARE : 0) * (FUNGICIDE_TARGETS.includes(id as DiseaseId) ? sprayProtect : 1);
   const touch = (id: RiskId, v: number) => {
     dmg.peakBy[id] = Math.max(dmg.peakBy[id] ?? 0, v);
     dmg.firstDayBy[id] ??= dmg.days + 1;
@@ -984,7 +994,7 @@ const PEST_TEXT: Record<RiskId, { see: string; cause: string; lesson: string }> 
   lateBlight: {
     see: '아래 잎에 물에 데친 듯한 검푸른 얼룩이 생겼어요. 아침마다 비닐에 물방울이 맺혀 있더라고요.',
     cause: '밤새 젖어 있는 잎을 좋아하는 병이에요. 흐린 날엔 더 빨라요.',
-    lesson: '잎마름역병은 밤 결로가 10~20도에서 4시간 넘게 이어지면 번져요. 밤 온도를 조금만 올려도 결로가 줄어요. 번지기 시작하면 병 방제(약)도 도움이 되지만, 같은 약만 계속 쓰면 잘 안 들어요.',
+    lesson: '잎마름역병은 밤에 잎이 젖은 채 10~25도가 6시간 넘게 이어지면 번져요. 밤 온도를 조금만 올려도 결로가 줄어요. 병든 아랫잎을 일찍 따 주고, 번지기 시작하면 병 방제(약)도 도움이 되지만 같은 약만 계속 쓰면 잘 안 들어요.',
   },
   leafMold: {
     see: '잎 앞쪽이 연노랗게 바래고, 뒤집어 보니 갈색 곰팡이가 피어 있어요.',

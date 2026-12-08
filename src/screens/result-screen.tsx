@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
@@ -11,6 +11,7 @@ import { START_BUDGET, summarize } from '@/engine';
 import { useGame } from './game-store';
 import { EduSection } from './parts/edu-section';
 import { GameLayout } from './parts/game-layout';
+import { VerifyButton } from './parts/verify-button';
 import { GameButton, HomeButton } from './parts/widgets';
 import { buildLedger, compareWithFarmer, type FarmerCompare } from './result-compare';
 
@@ -108,6 +109,8 @@ export default function ResultScreen() {
           </View>
         </View>
       }>
+      {/* ⚠ 개발용(웹): 이 판을 검증 도구로 보내 엑셀 열기 — 배포 빌드(__DEV__ false)·휴대폰에서는 안 보임 */}
+      {__DEV__ && Platform.OS === 'web' ? <VerifyButton settings={settings} state={state} summary={summary} /> : null}
       <FarmerComparePanel compare={compare} />
 
       <View style={styles.tabs}>

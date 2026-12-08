@@ -1,0 +1,1094 @@
+{
+ "stamp": "20261208",
+ "plants": {
+  "spring": 4848,
+  "autumn": 2424
+ },
+ "yield": [
+  {
+   "combo": "단동 봄",
+   "season": "spring",
+   "plan": "기본",
+   "growthPct": 80,
+   "pestLossPct": 33.964678867529805,
+   "finalPct": 52.828256905976154,
+   "kgPlant": 1.9810596339741058,
+   "kg10a": 9604.177105506466,
+   "top": "잎마름역병 22, 잿빛곰팡이병 6"
+  },
+  {
+   "combo": "단동 봄",
+   "season": "spring",
+   "plan": "최선",
+   "growthPct": 90,
+   "pestLossPct": 5.884532637736061,
+   "finalPct": 84.70392062603754,
+   "kgPlant": 3.199925890316974,
+   "kg10a": 15513.240716256689,
+   "top": "잎마름역병 4, 잿빛곰팡이병 2",
+   "bestCards": "1:- 2:vent+prune+fungicide 3:water+curtain 4:vent+prune+fungicide 5:water+curtain+fungicide 6:vent+prune+curtain 7:vent+water+fungicide 8:vent+prune+fungicide 9:vent+water+pestControl 10:prune+pestControl+fungicide 11:vent+water+fungicide 12:vent+prune+fungicide 13:vent+water+fungicide 14:prune+pestControl+fungicide"
+  },
+  {
+   "combo": "단동 봄",
+   "season": "spring",
+   "plan": "반대로",
+   "growthPct": 42,
+   "pestLossPct": 45.801918311071546,
+   "finalPct": 22.763194309349952,
+   "kgPlant": 0.8671693070228553,
+   "kg10a": 4204.036800446803,
+   "top": "잎마름역병 31, 잿빛곰팡이병 8"
+  },
+  {
+   "combo": "단동 가을",
+   "season": "autumn",
+   "plan": "기본",
+   "growthPct": 82,
+   "pestLossPct": 46.216855200515305,
+   "finalPct": 44.102178735577446,
+   "kgPlant": 1.6672774887840256,
+   "kg10a": 4041.4806328124782,
+   "top": "잎마름역병 21, 잿빛곰팡이병 8"
+  },
+  {
+   "combo": "단동 가을",
+   "season": "autumn",
+   "plan": "최선",
+   "growthPct": 91,
+   "pestLossPct": 10.282841158441302,
+   "finalPct": 81.64261454581842,
+   "kgPlant": 3.0503834006129957,
+   "kg10a": 7394.129363085902,
+   "top": "잎마름역병 5, 잿빛곰팡이병 4",
+   "bestCards": "1:vent+shade+fungicide 2:prune+pestControl+fungicide 3:shade+water+pestControl 4:prune+pestControl+fungicide 5:water+pestControl+fungicide 6:shade+prune+pestControl 7:water+prune+fungicide 8:vent+prune+fungicide 9:water+curtain+pestControl 10:prune+pestControl+fungicide 11:water+pestControl+fungicide 12:vent+prune+curtain 13:vent+water+curtain 14:vent+shade+prune 15:vent+shade+prune"
+  },
+  {
+   "combo": "단동 가을",
+   "season": "autumn",
+   "plan": "반대로",
+   "growthPct": 46,
+   "pestLossPct": 65.12347019471524,
+   "finalPct": 16.04320371043099,
+   "kgPlant": 0.5929010066898409,
+   "kg10a": 1437.1920402161743,
+   "top": "잎마름역병 30, 잎곰팡이병 11"
+  },
+  {
+   "combo": "연동 봄",
+   "season": "spring",
+   "plan": "기본",
+   "growthPct": 92,
+   "pestLossPct": 0.16302662383576028,
+   "finalPct": 91.8500155060711,
+   "kgPlant": 3.4942940681657486,
+   "kg10a": 16940.337642467548,
+   "top": "목화진딧물 0"
+  },
+  {
+   "combo": "연동 봄",
+   "season": "spring",
+   "plan": "최선",
+   "growthPct": 98,
+   "pestLossPct": 0,
+   "finalPct": 98,
+   "kgPlant": 3.7,
+   "kg10a": 17937.600000000002,
+   "top": "-",
+   "bestCards": "1:vent+shade+curtain 2:shade+prune 3:shade+water+curtain 4:vent+prune+pestControl 5:vent+shade+water 6:vent+prune 7:vent+shade+water 8:vent+prune+pestControl 9:vent+water+pestControl 10:vent+prune+pestControl 11:vent+water+pestControl 12:vent+shade+prune 13:-"
+  },
+  {
+   "combo": "연동 봄",
+   "season": "spring",
+   "plan": "반대로",
+   "growthPct": 46,
+   "pestLossPct": 0.13914500524428997,
+   "finalPct": 45.93599329758763,
+   "kgPlant": 1.7974953899056028,
+   "kg10a": 8714.257650262361,
+   "top": "목화진딧물 0, 흰가루병 0"
+  },
+  {
+   "combo": "연동 봄",
+   "season": "spring",
+   "plan": "내 선택",
+   "growthPct": 47,
+   "pestLossPct": 0.17297005804257637,
+   "finalPct": 46.91870407271999,
+   "kgPlant": 1.7968865389552338,
+   "kg10a": 8711.305940854973,
+   "top": "목화진딧물 0"
+  },
+  {
+   "combo": "연동 가을",
+   "season": "autumn",
+   "plan": "기본",
+   "growthPct": 81,
+   "pestLossPct": 9.93616898921854,
+   "finalPct": 72.95170311873298,
+   "kgPlant": 2.7919787613342253,
+   "kg10a": 6767.756517474162,
+   "top": "목화진딧물 5, 흰가루병 4"
+  },
+  {
+   "combo": "연동 가을",
+   "season": "autumn",
+   "plan": "최선",
+   "growthPct": 95,
+   "pestLossPct": 0.13255704418330128,
+   "finalPct": 94.87407080802586,
+   "kgPlant": 3.595227946409401,
+   "kg10a": 8714.832542096388,
+   "top": "잎마름역병 0, 궤양병 0",
+   "bestCards": "1:vent+shade 2:prune+pestControl+fungicide 3:vent+water+pestControl 4:vent+prune+pestControl 5:vent+water+pestControl 6:vent+prune+pestControl 7:vent+water+pestControl 8:vent+prune+pestControl 9:vent+water+pestControl 10:vent+prune+pestControl 11:shade+water+pestControl 12:vent+shade+prune 13:shade+water 14:shade+prune+curtain 15:vent+shade+water 16:water+prune"
+  },
+  {
+   "combo": "연동 가을",
+   "season": "autumn",
+   "plan": "반대로",
+   "growthPct": 48,
+   "pestLossPct": 12.446864443280392,
+   "finalPct": 42.02550506722541,
+   "kgPlant": 1.575956440020953,
+   "kg10a": 3820.11841061079,
+   "top": "흰가루병 6, 목화진딧물 6"
+  }
+ ],
+ "crisis": [
+  {
+   "combo": "단동 봄",
+   "week": 9,
+   "title": "흐린 날 3일",
+   "kind": "dark",
+   "none": 52.828256905976154,
+   "good": 52.828256905976154,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 52.828256905976154,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "단동 봄",
+   "week": 14,
+   "title": "한낮 고온 3일",
+   "kind": "heat",
+   "none": 52.828256905976154,
+   "good": 53.62929455282556,
+   "goodLabel": "환기만 최대로",
+   "noEvent": 52.828256905976154,
+   "fixedNone": 9,
+   "fixedRec": 6
+  },
+  {
+   "combo": "단동 가을",
+   "week": 4,
+   "title": "흐린 날 5일",
+   "kind": "dark",
+   "none": 44.102178735577446,
+   "good": 44.102178735577446,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 44.102178735577446,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "단동 가을",
+   "week": 5,
+   "title": "흐린 날 5일",
+   "kind": "dark",
+   "none": 44.102178735577446,
+   "good": 44.102178735577446,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 44.102178735577446,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "단동 가을",
+   "week": 11,
+   "title": "흐린 날 3일",
+   "kind": "dark",
+   "none": 44.102178735577446,
+   "good": 44.102178735577446,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 44.102178735577446,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "연동 봄",
+   "week": 2,
+   "title": "밤 저온 3일",
+   "kind": "cold",
+   "none": 91.8500155060711,
+   "good": 92.84838523983274,
+   "goodLabel": "보온 커튼 치기",
+   "noEvent": 92.84838523983274,
+   "fixedNone": 7,
+   "fixedRec": 3
+  },
+  {
+   "combo": "연동 봄",
+   "week": 13,
+   "title": "한낮 고온 5일",
+   "kind": "heat",
+   "none": 91.8500155060711,
+   "good": 92.84838523983274,
+   "goodLabel": "환기만 최대로",
+   "noEvent": 92.84838523983274,
+   "fixedNone": 9,
+   "fixedRec": 6
+  },
+  {
+   "combo": "연동 가을",
+   "week": 1,
+   "title": "한낮 고온 6일",
+   "kind": "heat",
+   "none": 72.95170311873298,
+   "good": 78.35553297937987,
+   "goodLabel": "환기만 최대로",
+   "noEvent": 80.86591930942038,
+   "fixedNone": 9,
+   "fixedRec": 6
+  },
+  {
+   "combo": "연동 가을",
+   "week": 2,
+   "title": "흐린 날 3일",
+   "kind": "dark",
+   "none": 72.95170311873298,
+   "good": 72.95170311873298,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 72.95170311873298,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "연동 가을",
+   "week": 3,
+   "title": "흐린 날 22일",
+   "kind": "dark",
+   "none": 72.95170311873298,
+   "good": 72.95170311873298,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 72.95170311873298,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "연동 가을",
+   "week": 11,
+   "title": "흐린 날 3일",
+   "kind": "dark",
+   "none": 72.95170311873298,
+   "good": 72.95170311873298,
+   "goodLabel": "보광등 켜기",
+   "noEvent": 72.95170311873298,
+   "fixedNone": 4,
+   "fixedRec": 1
+  },
+  {
+   "combo": "연동 가을",
+   "week": 13,
+   "title": "밤 저온 5일",
+   "kind": "cold",
+   "none": 72.95170311873298,
+   "good": 73.8523414288408,
+   "goodLabel": "보온 커튼 치기",
+   "noEvent": 74.75297973894861,
+   "fixedNone": 7,
+   "fixedRec": 3
+  },
+  {
+   "combo": "연동 가을",
+   "week": 15,
+   "title": "밤 저온 3일",
+   "kind": "cold",
+   "none": 72.95170311873298,
+   "good": 73.8523414288408,
+   "goodLabel": "보온 커튼 치기",
+   "noEvent": 73.8523414288408,
+   "fixedNone": 7,
+   "fixedRec": 3
+  },
+  {
+   "combo": "연동 가을",
+   "week": 16,
+   "title": "밤 저온 3일",
+   "kind": "cold",
+   "none": 72.95170311873298,
+   "good": 73.8523414288408,
+   "goodLabel": "보온 커튼 치기",
+   "noEvent": 73.8523414288408,
+   "fixedNone": 7,
+   "fixedRec": 3
+  }
+ ],
+ "paper": [
+  {
+   "combo": "단동 봄",
+   "delta": 0.3906586538460033,
+   "ctrl": 52.828256905976154,
+   "cold": 52.72407502350527,
+   "dark": 52.72407502350527,
+   "coldChange": -0.19720863146460765,
+   "darkChange": -0.19720863146460765
+  },
+  {
+   "combo": "연동 봄",
+   "delta": 0.4434480769259608,
+   "ctrl": 91.8500155060711,
+   "cold": 91.8500155060711,
+   "dark": 91.8500155060711,
+   "coldChange": 0,
+   "darkChange": 0
+  }
+ ],
+ "mine": {
+  "combo": "연동 봄",
+  "playedAt": "2026. 12. 8. 오후 5:22:01",
+  "screen": {
+   "harvestPct": 96,
+   "qualityPct": 85,
+   "grade": "S"
+  },
+  "growthPct": 47,
+  "pestLossPct": 0.17297005804257637,
+  "finalPct": 46.91870407271999,
+  "kg10a": 8711.305940854973,
+  "weeks": [
+   {
+    "week": 1,
+    "date": "2025-03-16",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 2,
+    "date": "2025-03-23",
+    "cards": "-",
+    "choice": "대응 안 함",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 3,
+    "date": "2025-03-30",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 4,
+    "date": "2025-04-06",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 5,
+    "date": "2025-04-13",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 6,
+    "date": "2025-04-20",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 7,
+    "date": "2025-04-27",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 8,
+    "date": "2025-05-04",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 9,
+    "date": "2025-05-11",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 10,
+    "date": "2025-05-18",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 11,
+    "date": "2025-05-25",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0.09880952380952382,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 12,
+    "date": "2025-06-01",
+    "cards": "-",
+    "choice": "",
+    "leafPct": 0.40944076831874004,
+    "plantPct": 0,
+    "outbreaks": ""
+   },
+   {
+    "week": 13,
+    "date": "2025-06-08",
+    "cards": "-",
+    "choice": "대응 안 함",
+    "leafPct": 0.6718548285002411,
+    "plantPct": 0,
+    "outbreaks": ""
+   }
+  ]
+ },
+ "pest": [
+  {
+   "combo": "단동 봄",
+   "weekly": [
+    {
+     "week": 1,
+     "date": "2025-03-16",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 2,
+     "date": "2025-03-23",
+     "leafPct": 4.81384635853729,
+     "plantPct": 0
+    },
+    {
+     "week": 3,
+     "date": "2025-03-30",
+     "leafPct": 10.860499540743756,
+     "plantPct": 0
+    },
+    {
+     "week": 4,
+     "date": "2025-04-06",
+     "leafPct": 14.373981455583724,
+     "plantPct": 0
+    },
+    {
+     "week": 5,
+     "date": "2025-04-13",
+     "leafPct": 21.106947049121956,
+     "plantPct": 0
+    },
+    {
+     "week": 6,
+     "date": "2025-04-20",
+     "leafPct": 22.93220593669231,
+     "plantPct": 0
+    },
+    {
+     "week": 7,
+     "date": "2025-04-27",
+     "leafPct": 29.803595804457252,
+     "plantPct": 0
+    },
+    {
+     "week": 8,
+     "date": "2025-05-04",
+     "leafPct": 28.0551707177128,
+     "plantPct": 0
+    },
+    {
+     "week": 9,
+     "date": "2025-05-11",
+     "leafPct": 34.13135745792008,
+     "plantPct": 0
+    },
+    {
+     "week": 10,
+     "date": "2025-05-18",
+     "leafPct": 30.614365483017558,
+     "plantPct": 0
+    },
+    {
+     "week": 11,
+     "date": "2025-05-25",
+     "leafPct": 36.29330575201366,
+     "plantPct": 0
+    },
+    {
+     "week": 12,
+     "date": "2025-06-01",
+     "leafPct": 33.02401584333212,
+     "plantPct": 0
+    },
+    {
+     "week": 13,
+     "date": "2025-06-08",
+     "leafPct": 40.423452799360795,
+     "plantPct": 0
+    },
+    {
+     "week": 14,
+     "date": "2025-06-15",
+     "leafPct": 41.58510221812654,
+     "plantPct": 0
+    }
+   ],
+   "outbreaks": [
+    {
+     "name": "잎마름역병",
+     "week": 2,
+     "date": "2025-03-23"
+    },
+    {
+     "name": "잿빛곰팡이병",
+     "week": 4,
+     "date": "2025-04-06"
+    },
+    {
+     "name": "겹무늬병",
+     "week": 6,
+     "date": "2025-04-20"
+    },
+    {
+     "name": "잎곰팡이병",
+     "week": 14,
+     "date": "2025-06-15"
+    },
+    {
+     "name": "궤양병",
+     "week": 14,
+     "date": "2025-06-15"
+    }
+   ],
+   "firstDays": [
+    {
+     "name": "잎마름역병",
+     "day": 8,
+     "lossPct": 22.23192399293468,
+     "peak": 23.606196786651978,
+     "kind": "leaf"
+    },
+    {
+     "name": "잿빛곰팡이병",
+     "day": 11,
+     "lossPct": 6.389134462284385,
+     "peak": 6.970000080760091,
+     "kind": "leaf"
+    },
+    {
+     "name": "겹무늬병",
+     "day": 28,
+     "lossPct": 4.41227106443708,
+     "peak": 6.774532447034864,
+     "kind": "leaf"
+    },
+    {
+     "name": "잎곰팡이병",
+     "day": 87,
+     "lossPct": 0.444262269953798,
+     "peak": 7.0833044044576905,
+     "kind": "leaf"
+    },
+    {
+     "name": "흰가루병",
+     "day": 81,
+     "lossPct": 0.2395814828168398,
+     "peak": 1.5317116948507101,
+     "kind": "leaf"
+    },
+    {
+     "name": "목화진딧물",
+     "day": 79,
+     "lossPct": 0.11065622155605648,
+     "peak": 0.9563805696105507,
+     "kind": "leaf"
+    },
+    {
+     "name": "균핵병",
+     "day": 39,
+     "lossPct": 0.08656468698185958,
+     "peak": 0.21968537414965983,
+     "kind": "leaf"
+    },
+    {
+     "name": "궤양병",
+     "day": 84,
+     "lossPct": 0.05028468656507913,
+     "peak": 0,
+     "kind": "fruit"
+    }
+   ]
+  },
+  {
+   "combo": "단동 가을",
+   "weekly": [
+    {
+     "week": 1,
+     "date": "2025-09-09",
+     "leafPct": 2.798070754088538,
+     "plantPct": 0
+    },
+    {
+     "week": 2,
+     "date": "2025-09-16",
+     "leafPct": 17.35746706439122,
+     "plantPct": 0
+    },
+    {
+     "week": 3,
+     "date": "2025-09-23",
+     "leafPct": 32.34765907340534,
+     "plantPct": 0
+    },
+    {
+     "week": 4,
+     "date": "2025-09-30",
+     "leafPct": 35.21590642792912,
+     "plantPct": 0
+    },
+    {
+     "week": 5,
+     "date": "2025-10-07",
+     "leafPct": 45.954259029745124,
+     "plantPct": 0
+    },
+    {
+     "week": 6,
+     "date": "2025-10-14",
+     "leafPct": 39.311576991417375,
+     "plantPct": 0
+    },
+    {
+     "week": 7,
+     "date": "2025-10-21",
+     "leafPct": 43.966476797735545,
+     "plantPct": 0
+    },
+    {
+     "week": 8,
+     "date": "2025-10-28",
+     "leafPct": 37.47139650154,
+     "plantPct": 0
+    },
+    {
+     "week": 9,
+     "date": "2025-11-04",
+     "leafPct": 43.38984139573694,
+     "plantPct": 0
+    },
+    {
+     "week": 10,
+     "date": "2025-11-11",
+     "leafPct": 37.39318711943458,
+     "plantPct": 0
+    },
+    {
+     "week": 11,
+     "date": "2025-11-18",
+     "leafPct": 43.323771926340854,
+     "plantPct": 0
+    },
+    {
+     "week": 12,
+     "date": "2025-11-25",
+     "leafPct": 37.35411735225144,
+     "plantPct": 1.2437656054785156
+    },
+    {
+     "week": 13,
+     "date": "2025-12-02",
+     "leafPct": 43.290766694516634,
+     "plantPct": 2.9590918241181146
+    },
+    {
+     "week": 14,
+     "date": "2025-12-09",
+     "leafPct": 33.03844880246474,
+     "plantPct": 4.64462403477035
+    },
+    {
+     "week": 15,
+     "date": "2025-12-16",
+     "leafPct": 30.311046963885435,
+     "plantPct": 6.300879738364375
+    }
+   ],
+   "outbreaks": [
+    {
+     "name": "잿빛곰팡이병",
+     "week": 2,
+     "date": "2025-09-16"
+    },
+    {
+     "name": "잎곰팡이병",
+     "week": 2,
+     "date": "2025-09-16"
+    },
+    {
+     "name": "잎마름역병",
+     "week": 2,
+     "date": "2025-09-16"
+    },
+    {
+     "name": "겹무늬병",
+     "week": 2,
+     "date": "2025-09-16"
+    },
+    {
+     "name": "궤양병",
+     "week": 2,
+     "date": "2025-09-16"
+    },
+    {
+     "name": "균핵병",
+     "week": 4,
+     "date": "2025-09-30"
+    },
+    {
+     "name": "목화진딧물",
+     "week": 8,
+     "date": "2025-10-28"
+    }
+   ],
+   "firstDays": [
+    {
+     "name": "잎마름역병",
+     "day": 6,
+     "lossPct": 21.13246284404517,
+     "peak": 23.64924867932085,
+     "kind": "leaf"
+    },
+    {
+     "name": "잿빛곰팡이병",
+     "day": 2,
+     "lossPct": 7.710964629217069,
+     "peak": 7.1208499495468915,
+     "kind": "leaf"
+    },
+    {
+     "name": "잎곰팡이병",
+     "day": 5,
+     "lossPct": 6.4656865336236,
+     "peak": 14.530446092802938,
+     "kind": "leaf"
+    },
+    {
+     "name": "겹무늬병",
+     "day": 7,
+     "lossPct": 6.346103197947081,
+     "peak": 7.083024645485203,
+     "kind": "leaf"
+    },
+    {
+     "name": "목화진딧물",
+     "day": 27,
+     "lossPct": 2.1237642583756595,
+     "peak": 4.529607728678328,
+     "kind": "leaf"
+    },
+    {
+     "name": "균핵병",
+     "day": 18,
+     "lossPct": 1.0081351084950987,
+     "peak": 2.2767355376653837,
+     "kind": "leaf"
+    },
+    {
+     "name": "궤양병",
+     "day": 9,
+     "lossPct": 0.7318094547897693,
+     "peak": 0,
+     "kind": "fruit"
+    },
+    {
+     "name": "오이모자이크바이러스",
+     "day": 80,
+     "lossPct": 0.697929174021874,
+     "peak": 6.300879738364375,
+     "kind": "plant"
+    }
+   ]
+  },
+  {
+   "combo": "연동 봄",
+   "weekly": [
+    {
+     "week": 1,
+     "date": "2025-03-16",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 2,
+     "date": "2025-03-23",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 3,
+     "date": "2025-03-30",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 4,
+     "date": "2025-04-06",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 5,
+     "date": "2025-04-13",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 6,
+     "date": "2025-04-20",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 7,
+     "date": "2025-04-27",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 8,
+     "date": "2025-05-04",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 9,
+     "date": "2025-05-11",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 10,
+     "date": "2025-05-18",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 11,
+     "date": "2025-05-25",
+     "leafPct": 0.09880952380952382,
+     "plantPct": 0
+    },
+    {
+     "week": 12,
+     "date": "2025-06-01",
+     "leafPct": 0.3843991711332176,
+     "plantPct": 0
+    },
+    {
+     "week": 13,
+     "date": "2025-06-08",
+     "leafPct": 0.6507002688510183,
+     "plantPct": 0
+    }
+   ],
+   "outbreaks": [],
+   "firstDays": [
+    {
+     "name": "목화진딧물",
+     "day": 76,
+     "lossPct": 0.16302662383574626,
+     "peak": 0.6507002688510183,
+     "kind": "leaf"
+    }
+   ]
+  },
+  {
+   "combo": "연동 가을",
+   "weekly": [
+    {
+     "week": 1,
+     "date": "2025-09-09",
+     "leafPct": 0,
+     "plantPct": 0
+    },
+    {
+     "week": 2,
+     "date": "2025-09-16",
+     "leafPct": 0.2951356189679197,
+     "plantPct": 0
+    },
+    {
+     "week": 3,
+     "date": "2025-09-23",
+     "leafPct": 0.7149307341438083,
+     "plantPct": 0
+    },
+    {
+     "week": 4,
+     "date": "2025-09-30",
+     "leafPct": 3.081422525084379,
+     "plantPct": 0
+    },
+    {
+     "week": 5,
+     "date": "2025-10-07",
+     "leafPct": 5.4989823106403195,
+     "plantPct": 0
+    },
+    {
+     "week": 6,
+     "date": "2025-10-14",
+     "leafPct": 5.082067570011363,
+     "plantPct": 0
+    },
+    {
+     "week": 7,
+     "date": "2025-10-21",
+     "leafPct": 5.101678744820412,
+     "plantPct": 0
+    },
+    {
+     "week": 8,
+     "date": "2025-10-28",
+     "leafPct": 4.320720903952656,
+     "plantPct": 0
+    },
+    {
+     "week": 9,
+     "date": "2025-11-04",
+     "leafPct": 4.953919771017926,
+     "plantPct": 0
+    },
+    {
+     "week": 10,
+     "date": "2025-11-11",
+     "leafPct": 4.233344559652469,
+     "plantPct": 0
+    },
+    {
+     "week": 11,
+     "date": "2025-11-18",
+     "leafPct": 4.880106264885099,
+     "plantPct": 0
+    },
+    {
+     "week": 12,
+     "date": "2025-11-25",
+     "leafPct": 4.189695404816788,
+     "plantPct": 1.7369295509861573
+    },
+    {
+     "week": 13,
+     "date": "2025-12-02",
+     "leafPct": 4.843232472739626,
+     "plantPct": 3.4436898593214247
+    },
+    {
+     "week": 14,
+     "date": "2025-12-09",
+     "leafPct": 4.167890318633235,
+     "plantPct": 5.120804943496715
+    },
+    {
+     "week": 15,
+     "date": "2025-12-16",
+     "leafPct": 4.824812042408887,
+     "plantPct": 6.7687897201709175
+    },
+    {
+     "week": 16,
+     "date": "2025-12-23",
+     "leafPct": 4.156997512454925,
+     "plantPct": 8.388150162263313
+    }
+   ],
+   "outbreaks": [
+    {
+     "name": "흰가루병",
+     "week": 4,
+     "date": "2025-09-30"
+    },
+    {
+     "name": "목화진딧물",
+     "week": 8,
+     "date": "2025-10-28"
+    }
+   ],
+   "firstDays": [
+    {
+     "name": "목화진딧물",
+     "day": 26,
+     "lossPct": 4.829340139500436,
+     "peak": 4.567876094901147,
+     "kind": "leaf"
+    },
+    {
+     "name": "흰가루병",
+     "day": 16,
+     "lossPct": 3.6041037639579283,
+     "peak": 4.713545414903894,
+     "kind": "leaf"
+    },
+    {
+     "name": "오이모자이크바이러스",
+     "day": 78,
+     "lossPct": 1.1890997492052495,
+     "peak": 8.388150162263313,
+     "kind": "plant"
+    },
+    {
+     "name": "잎마름역병",
+     "day": 10,
+     "lossPct": 0.26259913656846684,
+     "peak": 0.36341232205645757,
+     "kind": "leaf"
+    },
+    {
+     "name": "잿빛곰팡이병",
+     "day": 10,
+     "lossPct": 0.04436793073585308,
+     "peak": 0.075,
+     "kind": "leaf"
+    },
+    {
+     "name": "궤양병",
+     "day": 10,
+     "lossPct": 0.006658269250619296,
+     "peak": 0,
+     "kind": "fruit"
+    }
+   ]
+  }
+ ]
+}
