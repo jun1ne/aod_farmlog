@@ -6,6 +6,8 @@
 # 내용 모듈(*_content.py): TITLE, SUBTITLE, LINE, VERSION, FOOTER, DOC_TITLE, BLOCKS
 #   BLOCKS 종류: ('h1', 제목[, 새 쪽]) ('h2', 제목) ('p', 글) ('bullets', [글]) ('green'|'yellow', [글]) ('code', [줄])
 #                ('table', [열 너비 비율], [머리글], [[칸]], 굵게 할 줄 번호들)   글 안의 **굵게** 표기 가능
+#                ('flow', [(단계, 내용)]) 단계 상자를 ↓로 이음 / ('box', 제목, [줄]) 테두리 글 상자
+#                'code'(회색 배경 고정폭 글꼴)는 한글에서 줄이 어긋나 보이니 흐름은 'flow'를 씀
 # Python 기본 기능만 씀. 한글 프로그램에서 열어 모양을 꼭 확인할 것.
 import sys, re, random
 from xml.sax.saxutils import escape
@@ -73,6 +75,49 @@ def table(widths, header, rows, bold_rows=()):
             f'<hp:run charPrIDRef="0">{tbl}<hp:t/></hp:run></hp:p>')
 
 
+def _cell(lines, r, c, width, bf, char, ppr=P_CELL, colspan=1):
+    ps = ''.join(f'<hp:p id="0" paraPrIDRef="{ppr}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+                 f'{runs_xml(line, normal=char, bold=C_CELL_HEAD)}</hp:p>' for line in lines)
+    return (f'<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" '
+            f'borderFillIDRef="{bf}"><hp:subList id="" textDirection="HORIZONTAL" '
+            f'lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" '
+            f'hasTextRef="0" hasNumRef="0">{ps}</hp:subList><hp:cellAddr colAddr="{c}" rowAddr="{r}"/>'
+            f'<hp:cellSpan colSpan="{colspan}" rowSpan="1"/><hp:cellSz width="{width}" height="0"/>'
+            f'<hp:cellMargin left="700" right="700" top="400" bottom="400"/></hp:tc>')
+
+
+def _tbl(rows_xml, n_rows, n_cols, outline_bf):
+    tbl = (f'<hp:tbl id="{pid()}" zOrder="1" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" '
+           f'lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="0" rowCnt="{n_rows}" colCnt="{n_cols}" '
+           f'cellSpacing="0" borderFillIDRef="{outline_bf}" noAdjust="0"><hp:sz width="{TABLE_WIDTH}" widthRelTo="ABSOLUTE" '
+           f'height="{2000 * n_rows}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="0" affectLSpacing="0" '
+           f'flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" '
+           f'horzAlign="LEFT" vertOffset="0" horzOffset="0"/><hp:outMargin left="0" right="0" top="0" bottom="0"/>'
+           f'<hp:inMargin left="540" right="540" top="0" bottom="0"/>{rows_xml}</hp:tbl>')
+    return (f'<hp:p id="{pid()}" paraPrIDRef="{P_TABLE}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+            f'<hp:run charPrIDRef="0">{tbl}<hp:t/></hp:run></hp:p>')
+
+
+def flow(steps):
+    """흐름 상자: [(단계 이름, 내용)] → 단계마다 상자 한 줄, 사이에 ↓ (내용의 \\n은 줄바꿈)"""
+    w0 = round(TABLE_WIDTH * 0.2)
+    w1 = TABLE_WIDTH - w0
+    rows, r = [], 0
+    for i, (label, text) in enumerate(steps):
+        if i:
+            rows.append('<hp:tr>' + _cell(['↓'], r, 0, TABLE_WIDTH, 1, C_CELL_HEAD, ppr=14, colspan=2) + '</hp:tr>')
+            r += 1
+        rows.append('<hp:tr>' + _cell(label.split('\n'), r, 0, w0, BF_HEAD, C_CELL_HEAD, ppr=14)
+                    + _cell(text.split('\n'), r, 1, w1, BF_CELL, C_CELL) + '</hp:tr>')
+        r += 1
+    return _tbl(''.join(rows), r, 2, 1)
+
+
+def box(title, lines):
+    """글 상자: 테두리 한 칸 안에 굵은 제목 한 줄 + 줄들"""
+    return _tbl('<hp:tr>' + _cell([f'**{title}**'] + list(lines), 0, 0, TABLE_WIDTH, BF_CELL, C_CELL) + '</hp:tr>', 1, 1, BF_TABLE)
+
+
 def render(blocks):
     out = []
     for b in blocks:
@@ -93,6 +138,10 @@ def render(blocks):
                        for i, l in enumerate(lines))
         elif kind == 'table':
             out.append(table(*b[1:]))
+        elif kind == 'flow':
+            out.append(flow(b[1]))
+        elif kind == 'box':
+            out.append(box(b[1], b[2]))
         else:
             raise SystemExit(f'모르는 블록: {kind}')
     return ''.join(out)
