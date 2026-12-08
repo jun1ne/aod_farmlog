@@ -80,6 +80,8 @@ export type WeekData = {
   co2: (number | null)[];
   /** 광량 (μmol/m²/s, 광합성에 쓰이는 빛의 양 PPFD — 파주 데이터 schema.json 단위) */
   light: (number | null)[];
+  /** 센서 정지로 비어 있어 정제 때 채운 칸 번호(0~335). 네 값 중 하나라도 채웠으면 들어감. 없으면 모두 실측 */
+  filled?: number[];
   event?: WeekEvent;
 };
 
