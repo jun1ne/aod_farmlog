@@ -249,7 +249,7 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
       {crises.length ? (
         <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
           <AppText weight="bold" style={{ fontSize: 14, color: Colors.textMuted }}>
-            위기 때 피해 (대응 안 했을 때 → 내 대응)
+            위기 때 피해 (수확 감소)
           </AppText>
           {crises.map((c) => (
             <View key={c.week} style={styles.crisis}>
@@ -264,13 +264,7 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
                   내 대응: {c.myChoice}
                 </AppText>
               </View>
-              <AppText weight="bold" style={{ fontSize: 14, color: Colors.textSecondary }}>
-                −{c.farmerLossPct}%
-              </AppText>
-              <AppText style={{ color: Colors.textSecondary }}>→</AppText>
-              <AppText
-                weight="bold"
-                style={{ fontSize: 14, color: c.myLossPct < c.farmerLossPct ? FarmColors.goodText : Colors.dangerDark }}>
+              <AppText weight="bold" style={{ fontSize: 14, color: c.myLossPct > 0 ? Colors.dangerDark : FarmColors.goodText }}>
                 −{c.myLossPct}%
               </AppText>
             </View>

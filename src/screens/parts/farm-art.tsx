@@ -94,7 +94,7 @@ export function GreenhouseTypeArt({ type, width = 120 }: { type: 'single' | 'mul
 
 /**
  * 시작 화면 작형 고르기 그림 (12-09)
- * 봄재배 = 따뜻한 해 + 분홍 꽃 + 어린 모종 / 가을재배 = 단풍나무·떨어지는 잎 + 고추잠자리 + 어린 모종 (둘 다 심는 때)
+ * 봄재배 = 따뜻한 해 + 분홍 꽃 + 어린 모종 / 가을재배 = 날리는 단풍잎·은행잎 + 고추잠자리 + 어린 모종 (둘 다 심는 때)
  */
 export function SeasonArt({ season, width = 120 }: { season: 'spring' | 'autumn'; width?: number }) {
   const h = width * 0.5;
@@ -153,17 +153,14 @@ export function SeasonArt({ season, width = 120 }: { season: 'spring' | 'autumn'
   return (
     <Svg width={width} height={h} viewBox="0 0 120 60">
       <Rect x="0" y="50" width="120" height="10" rx="2" fill={FarmColors.soil} />
-      {/* 단풍나무: 갈색 줄기 + 빨강·주황 둥근 잎 덩어리 */}
-      <Rect x="22" y="30" width="5" height="20" rx="1.5" fill="#7A4E2D" />
-      <Circle cx="24.5" cy="20" r="13" fill="#D9482B" />
-      <Circle cx="14" cy="26" r="8" fill={FarmColors.tomatoOrange} />
-      <Circle cx="35" cy="25" r="8.5" fill="#E8692E" />
-      <Circle cx="27" cy="11" r="7" fill={FarmColors.tomatoOrange} />
-      {/* 떨어지는 잎과 바닥에 쌓인 잎 */}
-      {maple(48, 18, '#D9482B', 25, 0.7)}
-      {maple(56, 34, FarmColors.tomatoOrange, -30, 0.6)}
-      {maple(42, 44, '#E8692E', 60, 0.55)}
-      <Ellipse cx="22" cy="50" rx="14" ry="2.5" fill={FarmColors.tomatoOrange} />
+      {/* 크게 날리는 단풍잎·은행잎 */}
+      {maple(20, 18, '#D9482B', -15, 1.5)}
+      {maple(44, 30, FarmColors.tomatoOrange, 20, 1.2)}
+      <G transform="translate(30 42) rotate(-20)">
+        <Path d="M0 0 L-7 -8 Q0 -12 7 -8 Z" fill="#F2C94C" />
+        <Line x1="0" y1="0" x2="0" y2="4" stroke="#C9A227" strokeWidth="1.2" strokeLinecap="round" />
+      </G>
+      {maple(60, 12, '#E8692E', 40, 0.8)}
       {/* 고추잠자리 */}
       <G transform="translate(98 14)">
         <Ellipse cx="-5" cy="-2.5" rx="5" ry="1.8" fill="#E9EEF2" stroke="#9AA7B0" strokeWidth="0.6" />
