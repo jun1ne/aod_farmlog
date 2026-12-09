@@ -121,7 +121,7 @@ npx expo start
 
 개발용: 플레이 화면의 "⏩ 개발용: 바로 결과" 버튼은 남은 주를 한 번에 넘김(`__DEV__`에서만 보임, 배포 전에 지움)
 
-`/dex` 농사 도감(카드 19장 `src/data/dex-cards.ts`, 얻는 길: 위기 대응·할 일 카드 첫 사용·생육 단계 `src/screens/dex-unlocks.ts`, 목록 정리 `docs/코드설명/04_도감카드_목록.txt`), `/records` 내 기록(조합별 최고 기록, 칸을 누르면 그 조합으로 새 판)
+`/dex` 농사 도감(카드 37장 `src/data/dex-cards.ts`, 얻는 길: 위기 대응·할 일 카드 첫 사용·생육 단계·병해충 첫 발생(`WeekLog.pest.outbreaks`) `src/screens/dex-unlocks.ts`, 목록 정리 `docs/코드설명/04_도감카드_목록.txt`), `/records` 내 기록(조합별 최고 기록, 칸을 누르면 그 조합으로 새 판)
 
 기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움. `version`이 `SAVE_VERSION`과 다르면 버리고 새 판 — 게임 상태 모양이 바뀌면 올림). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
 

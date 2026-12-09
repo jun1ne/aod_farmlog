@@ -18,7 +18,7 @@ import {
 // 병해충 상태 만들기 (최준원 파일). engine/index.ts(박서우 파일)에 내보내기를 더하기 전까지 직접 가져옴
 import { createPestState } from '@/engine/pest';
 
-import { unlocksForWeek } from './dex-unlocks';
+import { pestUnlocks, unlocksForWeek } from './dex-unlocks';
 import { addRecord, type RecordBook, type RecordResult } from './records';
 
 /**
@@ -84,7 +84,7 @@ function union(a: string[], b: string[]) {
   return [...a, ...b.filter((x) => !a.includes(x))];
 }
 
-/** 위기 대응 말고 다른 길(할 일 카드 첫 사용·생육 단계)로 얻은 도감 카드를 이번 판 기록에 더함 */
+/** 위기 대응 말고 다른 길(할 일 카드 첫 사용·생육 단계·병해충 첫 발생)로 얻은 도감 카드를 이번 판 기록에 더함 */
 function withUnlocks(state: GameState, names: string[]): GameState {
   const dex = union(state.dex, names);
   return dex.length === state.dex.length ? state : { ...state, dex };
@@ -194,7 +194,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     },
     playWeek: (cards) => {
       if (!currentWeek) return;
-      commit(withUnlocks(applyWeek(state, currentWeek, cards, eventChoice), unlocksForWeek(currentWeek.week, cards)));
+      const next = applyWeek(state, currentWeek, cards, eventChoice);
+      commit(withUnlocks(next, [...unlocksForWeek(currentWeek.week, cards), ...pestUnlocks(next)]));
     },
     devFinish: () => {
       let next = state;
@@ -203,7 +204,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         // 예산 안에서 고를 수 있는 대응 중 무작위 (게임 화면과 같은 규칙)
         const choices = week.event ? getChoices(week.event).filter((c) => c.cost <= next.budget) : [];
         const choice = i === state.week - 1 && eventChoice ? eventChoice : choices[Math.floor(Math.random() * choices.length)];
-        next = withUnlocks(applyWeek(next, week, [], choice), unlocksForWeek(week.week, []));
+        next = applyWeek(next, week, [], choice);
+        next = withUnlocks(next, [...unlocksForWeek(week.week, []), ...pestUnlocks(next)]);
       }
       commit(next);
     },

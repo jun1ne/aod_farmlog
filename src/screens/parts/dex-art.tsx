@@ -1,7 +1,10 @@
 import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
 
 import { FarmColors } from '@/constants/theme';
-import type { DexArt as DexArtKind } from '@/data/dex-cards';
+import type { DexArt as DexArtKind, DexCard } from '@/data/dex-cards';
+import type { RiskId } from '@/engine';
+
+import { TomatoPlant } from './plant-art';
 
 /**
  * 도감 카드 그림 (간단한 SVG). 카드 앞면 위쪽과 상세 보기에 같이 씀
@@ -13,6 +16,63 @@ export function DexArt({ kind, color, width = 120 }: { kind: DexArtKind; color: 
     <Svg width={width} height={height} viewBox="0 0 120 90">
       {ART[kind](color)}
     </Svg>
+  );
+}
+
+/**
+ * 카드 그림: 병해충 카드(pest 있음)는 작물 그림에 그 증상을 위험 단계로 그리고, 나머지는 DexArt
+ * 작물 그림은 세로가 길어서(1:1.4) 카드 그림 칸 높이에 맞춤
+ */
+export function CardArt({ card, color, width = 120 }: { card: DexCard; color: string; width?: number }) {
+  if (card.pest) {
+    // 증상이 그려지는 자리를 4:3으로 확대 (작물 그림 좌표, 열매 키우는 단계 기준)
+    const y = PEST_FOCUS_Y[card.pest] ?? 58;
+    return (
+      <TomatoPlant
+        progress={0.55}
+        vitality={70}
+        leafPct={8}
+        symptoms={[{ id: card.pest, danger: true }]}
+        frame={{ width, height: width * 0.75, viewBox: `10 ${y} 80 60` }}
+      />
+    );
+  }
+  return <DexArt kind={card.art} color={color} width={width} />;
+}
+
+/** 카드 그림에서 확대할 영역의 위쪽 y (없으면 아래 잎·열매 쪽 58) */
+const PEST_FOCUS_Y: Partial<Record<RiskId, number>> = {
+  // 해충은 위쪽 잎, 황화잎말림바이러스는 꼭대기 새 잎
+  thrips: 16,
+  whitefly: 16,
+  spiderMite: 16,
+  aphid: 16,
+  tylcv: 2,
+  // 줄기 증상(궤양병·균핵병)은 가운데, 시드는 병·뿌리역병은 밑동까지
+  canker: 36,
+  whiteMold: 36,
+  bacterialWilt: 50,
+  rootRot: 66,
+};
+
+/** 분무기 (병해충 방제 카드 그림) */
+function Sprayer({ color }: { color: string }) {
+  return (
+    <>
+      <Rect x="12" y="40" width="26" height="40" rx="6" fill="#FFFFFF" stroke={color} strokeWidth="3" />
+      <Rect x="18" y="30" width="14" height="10" rx="2" fill={color} />
+      <Path d="M32 32 L46 26" stroke={color} strokeWidth="4" strokeLinecap="round" />
+      <Path d="M22 34 Q14 40 18 48" stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" />
+      {[
+        [54, 22],
+        [60, 30],
+        [56, 38],
+        [66, 22],
+        [68, 36],
+      ].map(([x, y], i) => (
+        <Circle key={i} cx={x} cy={y} r="2.2" fill={color} opacity={0.5} />
+      ))}
+    </>
   );
 }
 
@@ -341,6 +401,30 @@ const ART: Record<DexArtKind, (c: string) => React.ReactNode> = {
       <Line x1="10" y1="82" x2="110" y2="82" stroke={soil} strokeWidth="3" strokeLinecap="round" />
       <Seedling x={34} y={82} scale={0.9} />
       <Seedling x={84} y={82} />
+    </>
+  ),
+  // 병해충 카드는 CardArt가 작물 그림으로 그림 (여기 오면 빈칸)
+  pestPlant: () => null,
+  // 해충 방제: 분무기 + 잎 위 해충에 X
+  sprayBug: (c) => (
+    <>
+      <Sprayer color={c} />
+      <Line x1="10" y1="84" x2="110" y2="84" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Ellipse cx="90" cy="52" rx="18" ry="9" fill={leaf} transform="rotate(-15 90 52)" />
+      <Circle cx="86" cy="50" r="4" fill="#5E7D2E" stroke={FarmColors.pestBug} strokeWidth="1" />
+      <Circle cx="97" cy="47" r="3.4" fill="#5E7D2E" stroke={FarmColors.pestBug} strokeWidth="1" />
+      <Path d="M78 36 L104 62 M104 36 L78 62" stroke={c} strokeWidth="3.5" strokeLinecap="round" />
+    </>
+  ),
+  // 병 방제: 분무기 + 병 반점 든 잎에 보호막
+  sprayLeaf: (c) => (
+    <>
+      <Sprayer color={c} />
+      <Line x1="10" y1="84" x2="110" y2="84" stroke={soil} strokeWidth="3" strokeLinecap="round" />
+      <Circle cx="90" cy="52" r="22" fill={c} opacity={0.12} stroke={c} strokeWidth="2.5" strokeDasharray="5 4" />
+      <Ellipse cx="90" cy="52" rx="16" ry="8" fill={leaf} transform="rotate(-15 90 52)" />
+      <Circle cx="85" cy="53" r="3" fill="#8A6038" />
+      <Circle cx="96" cy="49" r="2.4" fill="#8A6038" />
     </>
   ),
 };

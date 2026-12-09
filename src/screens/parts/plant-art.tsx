@@ -1,4 +1,5 @@
-import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
+import { useId } from 'react';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 
 import { FarmColors } from '@/constants/theme';
 import type { RiskId } from '@/engine';
@@ -11,6 +12,7 @@ import type { RiskId } from '@/engine';
  * 2) 잘 자라는 정도 (활력 vitality): 좋음 70↑ 잎이 크고 열매 많음 / 보통 / 약함 40 미만 잎이 작고 처지고 열매 적음
  * 3) 병해충 증상 (주의 이상인 것 4개까지, 위험이면 표시가 더 많음): 병마다 실제 증상 모양을 단순하게 그림
  *    근거는 06 문서 4·5절 병해충 설명 (잎마름역병 = 큰 갈색 무름 반점, 겹무늬병 = 겹 동그라미 무늬 등)
+ *    잎마름역병·잿빛곰팡이병은 벌레처럼 떠 보이지 않게 잎·열매 모양 안에서만 번지게 그림(12-03 플레이 피드백)
  * 4) 잎 피해율(%)만큼 잎 전체가 누렇게
  */
 
@@ -65,14 +67,6 @@ function Bug({ id, x, y }: { id: RiskId; x: number; y: number }) {
 /** 잎 위 증상 하나 */
 function LeafMark({ id, x, y }: { id: RiskId; x: number; y: number }) {
   switch (id) {
-    case 'lateBlight': // 잎마름역병: 잎 가장자리부터 번지는 큰 암갈색 무름 반점
-      return (
-        <Path
-          d={`M${x - 5} ${y} Q${x - 3} ${y - 4.5} ${x + 2} ${y - 3.5} Q${x + 6} ${y} ${x + 2} ${y + 3.5} Q${x - 2} ${y + 4.5} ${x - 5} ${y} Z`}
-          fill="#4A2E1A"
-          opacity={0.9}
-        />
-      );
     case 'earlyBlight': // 겹무늬병: 겹 동그라미(과녁) 무늬 갈색 반점
       return (
         <>
@@ -112,6 +106,41 @@ function LeafMark({ id, x, y }: { id: RiskId; x: number; y: number }) {
   }
 }
 
+/**
+ * 잎마름역병: 잎 끝·가장자리부터 갈색으로 무르며 말라 들어가고, 경계에 누런 테.
+ * 잎 모양으로 잘라(clip) 그려서 잎 밖으로 나가지 않음 — 반점이 아니라 "잎이 타 들어간" 모양
+ */
+function BlightTip({ lf, len, danger }: { lf: LeafPos; len: number; danger: boolean }) {
+  const tipX = 50 + lf.s * len;
+  const r = len * (danger ? 0.62 : 0.45);
+  return (
+    <>
+      <Circle cx={tipX} cy={lf.y + 1} r={r + 2.6} fill="#C8B54A" opacity={0.9} />
+      <Circle cx={tipX} cy={lf.y + 1} r={r} fill="#6B4426" />
+      <Circle cx={tipX - lf.s * r * 0.35} cy={lf.y + 2.5} r={r * 0.45} fill="#4A2E1A" opacity={0.7} />
+    </>
+  );
+}
+
+/** 잿빛곰팡이병: 열매가 물러 갈색이 되고 그 위를 회색 솜털 곰팡이가 덮음 (열매 모양으로 잘라 그림) */
+function GrayMoldPatch({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <>
+      <Circle cx={x + r * 0.15} cy={y + r * 0.2} r={r * 1.0} fill="#8B6B4A" opacity={0.9} />
+      {[
+        [0.0, 0.35, 0.55],
+        [0.55, 0.0, 0.45],
+        [-0.45, 0.6, 0.42],
+        [0.5, 0.7, 0.4],
+        [-0.15, -0.25, 0.36],
+        [-0.6, -0.05, 0.3],
+      ].map(([dx, dy, rr], i) => (
+        <Circle key={i} cx={x + dx * r} cy={y + dy * r} r={rr * r} fill="#C9C9C1" opacity={0.92} />
+      ))}
+    </>
+  );
+}
+
 const LEAF_SYMPTOMS = new Set<RiskId>(['lateBlight', 'earlyBlight', 'leafMold', 'powderyMildew', 'tswv', 'mosaic', 'cmv']);
 const PESTS = new Set<RiskId>(['thrips', 'whitefly', 'spiderMite', 'aphid']);
 
@@ -121,6 +150,7 @@ export function TomatoPlant({
   vitality = 80,
   leafPct = 0,
   symptoms = [],
+  frame,
 }: {
   size?: number;
   /** 작기 진행률 0~1 */
@@ -130,7 +160,10 @@ export function TomatoPlant({
   leafPct?: number;
   /** 주의 이상인 병해충 (점수 높은 순) */
   symptoms?: PlantSymptom[];
+  /** 일부만 확대해서 그릴 때 (도감 카드): 그림 크기와 보여 줄 영역(viewBox, 전체는 0 0 100 140) */
+  frame?: { width: number; height: number; viewBox: string };
 }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const stage = progress < 0.15 ? 0 : progress < 0.4 ? 1 : progress < 0.7 ? 2 : 3;
   const vigor = vitality >= 70 ? 2 : vitality >= 40 ? 1 : 0;
   const has = (id: RiskId) => symptoms.some((x) => x.id === id);
@@ -169,6 +202,7 @@ export function TomatoPlant({
 
   // 증상 놓을 자리: 잎 증상은 아래 잎부터(겹무늬병은 아래 잎에서 시작), 해충은 잎 윗면
   const leafMarks: { id: RiskId; x: number; y: number }[] = [];
+  const blighted = new Map<number, boolean>(); // 잎 번호 → 위험 단계 여부
   const bugs: { id: RiskId; x: number; y: number }[] = [];
   let leafSlot = 0;
   let bugSlot = leaves.length - 1;
@@ -176,8 +210,10 @@ export function TomatoPlant({
     const reps = LEAF_SYMPTOMS.has(sym.id) ? (sym.danger ? 3 : 2) : sym.danger ? 2 : 1;
     for (let r = 0; r < reps && leaves.length; r++) {
       if (LEAF_SYMPTOMS.has(sym.id)) {
-        const lf = leaves[leafSlot++ % leaves.length];
-        leafMarks.push({ id: sym.id, x: lf.cx, y: lf.cy });
+        const li = leafSlot++ % leaves.length;
+        const lf = leaves[li];
+        if (sym.id === 'lateBlight') blighted.set(li, sym.danger || blighted.get(li) === true);
+        else leafMarks.push({ id: sym.id, x: lf.cx, y: lf.cy });
       } else if (PESTS.has(sym.id)) {
         const lf = leaves[(bugSlot-- + leaves.length) % leaves.length];
         bugs.push({ id: sym.id, x: lf.cx + lf.s * 3, y: lf.cy - 5 });
@@ -185,10 +221,28 @@ export function TomatoPlant({
     }
   }
   const midStem = (stemTop + POT_Y) / 2;
-  const grayOn = fruits[0] ?? (flowerSlot ? { x: 50 + flowerSlot.s * 10, y: flowerSlot.y } : undefined);
+  // 잿빛곰팡이병 자리: 아래 화방 열매(위험이면 2개), 열매가 없으면 꽃
+  const grayDanger = symptoms.some((x) => x.id === 'grayMold' && x.danger);
+  const graySpots = fruits.length
+    ? fruits.slice(0, grayDanger ? 2 : 1).map((f) => ({ x: f.x, y: f.y, r: fruitR }))
+    : flowerSlot
+      ? [{ x: 50 + flowerSlot.s * 11, y: flowerSlot.y, r: 4.2 }]
+      : [];
 
   return (
-    <Svg width={size} height={size * 1.4} viewBox="0 0 100 140">
+    <Svg width={frame?.width ?? size} height={frame?.height ?? size * 1.4} viewBox={frame?.viewBox ?? '0 0 100 140'}>
+      <Defs>
+        {[...blighted.keys()].map((li) => (
+          <ClipPath key={li} id={`${uid}leaf${li}`}>
+            <Path d={leafPath(leaves[li].y, leaves[li].s, len, droop)} />
+          </ClipPath>
+        ))}
+        {graySpots.map((g, i) => (
+          <ClipPath key={`g${i}`} id={`${uid}gray${i}`}>
+            <Circle cx={g.x} cy={g.y} r={g.r} />
+          </ClipPath>
+        ))}
+      </Defs>
       <Line x1="50" y1={stemTop} x2="50" y2={POT_Y + 2} stroke={FarmColors.stem} strokeWidth="4" />
       {leaves.map((lf, i) => (
         <Path key={`l${i}`} d={leafPath(lf.y, lf.s, len, droop)} fill={leafColor} />
@@ -220,23 +274,22 @@ export function TomatoPlant({
       {/* 궤양병: 줄기에 갈색 줄무늬 / 뿌리역병: 줄기 밑동이 검게 */}
       {has('canker') ? <Rect x="48.2" y={midStem - 8} width="3.6" height="18" rx="1.5" fill="#6B4A2A" /> : null}
       {has('rootRot') ? <Rect x="48" y={POT_Y - 14} width="4" height="16" fill="#3E2A1C" /> : null}
+      {[...blighted.entries()].map(([li, danger]) => (
+        <G key={`bl${li}`} clipPath={`url(#${uid}leaf${li})`}>
+          <BlightTip lf={leaves[li]} len={len} danger={danger} />
+        </G>
+      ))}
       {leafMarks.map((m, i) => (
         <LeafMark key={`m${i}`} {...m} />
       ))}
-      {/* 잿빛곰팡이병: 열매(없으면 꽃)에 회색 솜털 곰팡이 */}
-      {has('grayMold') && grayOn ? (
-        <>
-          <Circle cx={grayOn.x} cy={grayOn.y} r="4.8" fill="#9A9A92" />
-          {[
-            [-2.4, -2],
-            [2.2, -2.4],
-            [2.8, 1.6],
-            [-2, 2.4],
-          ].map(([dx, dy], i) => (
-            <Circle key={`g${i}`} cx={grayOn.x + dx} cy={grayOn.y + dy} r="1.4" fill="#D0D0C8" />
-          ))}
-        </>
-      ) : null}
+      {/* 잿빛곰팡이병: 열매(없으면 꽃)가 물러 회색 솜털 곰팡이로 덮임 */}
+      {has('grayMold')
+        ? graySpots.map((g, i) => (
+            <G key={`gm${i}`} clipPath={`url(#${uid}gray${i})`}>
+              <GrayMoldPatch x={g.x} y={g.y} r={g.r} />
+            </G>
+          ))
+        : null}
       {/* 균핵병: 줄기에 흰 솜 같은 곰팡이 + 검은 균핵 */}
       {has('whiteMold') ? (
         <>

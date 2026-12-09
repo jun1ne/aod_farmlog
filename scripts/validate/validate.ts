@@ -20,10 +20,11 @@ const COMBOS: [string, string, GameSettings][] = [
 ];
 /**
  * 10a당 재식 주수 — 농촌진흥청 농업기술길잡이 106 토마토(2020) (표 4-3) 작형 및 재배기간별 재식 거리 (PDF 73쪽, 본문 070쪽)
- * 반촉성 4화방까지 수확: 160(2조)×20cm, 3.3㎡당 16주 → 16 ÷ 3.3 × 1000 ≈ 4,848주/10a
- * 억제재배: 100×40cm, 3.3㎡당 8주 → ≈ 2,424주/10a
+ * 4화방까지 수확: 160(2조)×20cm, 3.3㎡당 16주 → 16 ÷ 3.3 × 1000 ≈ 4,848주/10a
+ * 팀 규칙(docs/팜로그 작형 기준 및 근거)상 봄·가을 모두 4화방 수확이라 둘 다 이 간격을 씀
  */
-const PLANTS_PER_10A = { spring: Math.round((16 / 3.3) * 1000), autumn: Math.round((8 / 3.3) * 1000) };
+const PLANTS_4TRUSS = Math.round((16 / 3.3) * 1000);
+const PLANTS_PER_10A = { spring: PLANTS_4TRUSS, autumn: PLANTS_4TRUSS };
 
 // ───────── 한 판 돌리기 ─────────
 type St = { g: GrowthState; p: PestState };
@@ -165,7 +166,7 @@ log('최종 수확률 = 생육 수확률 × (1 − 병해충 수확 감소)');
 log('');
 log('## ① 수확량');
 log('');
-log(`10a당 재식 주수: 봄(반촉성 4화방) ${PLANTS_PER_10A.spring.toLocaleString()}주, 가을(억제) ${PLANTS_PER_10A.autumn.toLocaleString()}주 — 농업기술길잡이 토마토 (표 4-3)`);
+log(`10a당 재식 주수: 봄·가을 모두 4화방 수확 ${PLANTS_4TRUSS.toLocaleString()}주 — 농업기술길잡이 토마토 (표 4-3), 팀 작형 기준`);
 log('포기당 kg은 열매 200g·화방당 5개(게임 설정값)에서 나온 값이라 kg/10a는 크기 비교용(참고). 비율(%)이 주 비교값');
 log('');
 log('| 조합 | 관리 | 생육 수확률 | 병해충 감소 | 최종 수확률 | 포기당 kg | kg/10a | 큰 병해충 원인 |');

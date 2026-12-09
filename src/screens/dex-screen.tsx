@@ -13,7 +13,7 @@ import {
 } from '@/data/dex-cards';
 
 import { useGame } from './game-store';
-import { DexArt } from './parts/dex-art';
+import { CardArt } from './parts/dex-art';
 import { Bar, HomeButton } from './parts/widgets';
 
 const TONE: Record<DexTone, { color: string; soft: string }> = {
@@ -125,7 +125,7 @@ function CardFront({ card, isNew, onPress }: { card: DexCard; isNew: boolean; on
             </View>
           ) : null}
         </View>
-        <DexArt kind={card.art} color={tone.color} width={112} />
+        <CardArt card={card} color={tone.color} width={112} />
       </View>
       <View style={styles.cardBody}>
         <AppText weight="bold" style={styles.cardName} numberOfLines={2}>
@@ -186,7 +186,7 @@ function CardDetail({ card, onClose }: { card?: DexCard; onClose: () => void }) 
               <AppText weight="bold" style={[styles.cardNo, styles.sheetNo, { color: tone.color }]}>
                 No.{cardNo(card)} · {DEX_CATEGORY_LABEL[card.category]}
               </AppText>
-              <DexArt kind={card.art} color={tone.color} width={200} />
+              <CardArt card={card} color={tone.color} width={200} />
             </View>
             <AppText weight="bold" style={styles.sheetTitle}>
               {card.name}
