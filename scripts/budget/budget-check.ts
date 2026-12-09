@@ -2,7 +2,11 @@
 // 4조합을 "기본 관리"(물·곁순 번갈아, 위기 대응 없음)와 "많이 쓰는 관리"로 돌려 매출·비용·순이익을 봄
 import { readFileSync } from 'node:fs';
 import { basicCareCards } from '../../src/engine/actions';
-import { budgetReport, heatingCost, won, REAL_PROFIT_RATE, BASE_PER_CROP, LIGHTING_WEEKLY, installShare } from '../../src/engine/budget';
+import { applyWeek, createInitialState } from '../../src/engine/apply-week';
+import { budgetReport, cardCost, harvestShareByWeek, heatingCost, won, REAL_PROFIT_RATE, BASE_PER_CROP, LIGHTING_WEEKLY, installShare } from '../../src/engine/budget';
+import { getChoices } from '../../src/engine/event-choices';
+import { createPestState } from '../../src/engine/pest';
+import { summarize } from '../../src/engine/summary';
 import { computeCalendar, createGrowth, growWeek, growthResult } from '../../src/engine/growth';
 import type { CardId, GameSettings, GameState, WeekData } from '../../src/engine/types';
 
@@ -35,4 +39,23 @@ for (const [name, file, settings] of COMBOS) {
     console.log(`- ${plan}: 수확률 ${r.harvestPct}% → ${rep.harvestKg.toLocaleString()}kg · 매출 ${won(rep.revenue)} − 비용 ${won(rep.cost)} = 순이익 ${won(rep.profit)} (소득률 ${rep.profitRate}%, 실제 ${REAL_PROFIT_RATE}%)`);
     if (process.argv.includes('--items')) for (const i of rep.items) console.log(`    ${i.group} | ${i.label} | ${i.detail} | ${won(i.amount)}`);
   }
+
+  // 게임 진행과 같은 방식(applyWeek + 예산 연결)으로 돌려 주마다 남은 돈을 봄
+  const share = harvestShareByWeek(weeks, settings);
+  for (const plan of ['기본', '커튼+방제'] as const) {
+    let st = { ...createInitialState(), pest: createPestState(weeks[0].startDate, computeCalendar(weeks, settings)) };
+    const trail: string[] = [];
+    for (const w of W) {
+      const cards: CardId[] = plan === '기본' ? basicCareCards(w.week) : [basicCareCards(w.week)[0], 'curtain', 'fungicide'];
+      const choice = w.event ? getChoices(w.event).find((c) => c.id === 'wait') ?? getChoices(w.event)[0] : undefined;
+      const sum = summarize(st);
+      st = applyWeek(st, w, cards, choice, { totalWeeks: n, harvestShare: share.get(w.week) ?? 0, harvestPct: sum.harvestPct, qualityPct: sum.qualityPct });
+      trail.push(`${Math.round(st.budget / 10_000)}`);
+    }
+    const end = summarize(st);
+    const rep = budgetReport(st, W, settings, end);
+    console.log(`- 게임 진행(${plan}) 주마다 남은 돈(만 원): ${trail.join(' ')} → 순이익 ${won(rep.profit)} (소득률 ${rep.profitRate}%)`);
+  }
 }
+console.log(`
+카드 처음 값: ${(['shade', 'curtain', 'lighting', 'water', 'fungicide'] as CardId[]).map((id) => `${id} ${won(cardCost(id))}`).join(' · ')}`);

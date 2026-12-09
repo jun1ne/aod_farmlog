@@ -88,6 +88,7 @@ npx expo start
   - `createInitialState() → GameState`: 새 판 시작 상태
   - `getChoices(event) → EventChoice[]`: 그 주 위기의 선택지
   - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`: 위기 대응도 여기서 카드와 함께 계산
+  - 예산(`src/engine/budget.ts`, 담당 최준원, 근거 `docs/코드설명/08_예산_근거.txt`): `applyWeek`의 5번째 인자 `WeekMoneyCtx`(`{ totalWeeks, harvestShare, harvestPct, qualityPct }`, `game-store.tsx`가 채움)가 있으면 `weekMoney`로 그 주 비용(설비 설치 몫·운영비·소모·난방(실측 온도)·기본 경영비)을 빼고 수확하는 주엔 매출을 더함. 설치한 설비는 `GameState.installed`(`'curtain'|'shade'|'fog'|'lighting'`), 그 주 장부 줄은 `WeekLog.money`(`{ group, label, detail, amount, kg?, liters? }[]`). 화면 금액은 `cardCost(id, installed)`·`choiceCost(choice, week, installed)`, 결과 장부는 `budgetReport`. 시작 운영자금 500만 원(`START_BUDGET`). 가격은 `src/data/price.json`(`npm run data:price`, KAMIS)
   - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선 (`actions.ts`, 기획서 6.3 기준)
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
   - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식

@@ -1,4 +1,5 @@
 import { adjustEnvironment, adjustTemps } from './actions';
+import { weekMoney, type WeekMoneyCtx } from './budget';
 import { ACTION_CARDS, START_BUDGET } from './cards';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
 import type { CardId, EventChoice, GameState, WeekData } from './types';
@@ -37,8 +38,14 @@ export function applyWeek(
   weekData: WeekData,
   chosenCards: CardId[],
   eventChoice?: EventChoice,
+  /** 예산 계산에 쓸 판 정보 (budget.ts, 담당: 최준원). 없으면 예전처럼 카드 cost만 뺌 */
+  money?: WeekMoneyCtx,
 ): GameState {
-  const cost = chosenCards.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0) + (eventChoice?.cost ?? 0);
+  // 예산 (budget.ts): 설비 설치 몫·운영비·소모·난방(실측 온도)·기본 경영비를 빼고, 수확하는 주엔 매출을 더함
+  const week$ = money ? weekMoney(state.installed ?? [], weekData, chosenCards, eventChoice, money) : null;
+  const cost = week$
+    ? week$.spent - week$.income
+    : chosenCards.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0) + (eventChoice?.cost ?? 0);
 
   const temps = adjustTemps(weekData.temp, chosenCards, eventChoice);
   const hotHours = hoursWhere(temps, (t) => t >= 30);
@@ -70,6 +77,7 @@ export function applyWeek(
     ...state,
     week: state.week + 1,
     budget: state.budget - cost,
+    installed: week$ ? week$.installed : state.installed,
     water,
     vitality: Math.max(0, Math.min(100, state.vitality + vitalityChange)),
     growth: state.growth + (goodHours / 10) * light,
@@ -97,6 +105,7 @@ export function applyWeek(
         humidHours,
         overWatered,
         pest: pestWeekLog(pestResult.state, pestResult.report),
+        money: week$?.items,
       },
     ],
   };

@@ -25,6 +25,8 @@ import {
   type WeekEnvironment,
 } from '@/engine';
 
+import { BASE_PER_CROP, CARD_EQUIPMENT, cardCost, choiceCost, runningCost, weekMoney, won } from '@/engine/budget';
+
 import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
@@ -138,7 +140,7 @@ function nightOnly(fx: ReadonlySet<EffectId>) {
 /** ② 플레이 화면: 이번 주 온실 상태 보고 할 일 카드 고르기 */
 export default function PlayScreen() {
   const router = useRouter();
-  const { settings, state, weeks, currentWeek, eventChoice, laborLeft, playWeek, devFinish } = useGame();
+  const { settings, state, weeks, currentWeek, eventChoice, laborLeft, weekMoneyCtx, playWeek, devFinish } = useGame();
   // 고른 카드는 "주차 + 위기 선택"마다 새로 시작 (위기 선택에 노동력을 쓰면 다시 고르게 함)
   const pickKey = `${currentWeek?.week ?? 0}-${eventChoice?.id ?? ''}`;
   const [picked, setPicked] = useState<{ key: string; cards: CardId[] }>({ key: '', cards: [] });
@@ -157,7 +159,13 @@ export default function PlayScreen() {
     );
   }
 
-  const usedLabor = chosen.reduce((sum, id) => sum + ACTION_CARDS[id].labor, 0);
+  // 이미 설치한 설비(보온 커튼·차광막·보광등)는 "내 설비"에서 켜고 끄기만 함 — 카드 칸을 쓰지 않음
+  const installed = state.installed ?? [];
+  const isMyEquipment = (id: CardId) => {
+    const eq = CARD_EQUIPMENT[id];
+    return !!eq && installed.includes(eq);
+  };
+  const usedLabor = chosen.filter((id) => !isMyEquipment(id)).reduce((sum, id) => sum + ACTION_CARDS[id].labor, 0);
   // 병해충: 위험한 것 2개 + 쌓인 피해 (잎 피해·감염된 포기)
   const pestLine = (() => {
     if (!state.pest) return '';
@@ -183,12 +191,34 @@ export default function PlayScreen() {
     pestSay && state.pest ? pestMood(state.pest) : mentorText.startsWith('온도가 알맞아요') ? 'calm' : 'worried';
   const remaining = laborLeft - usedLabor;
   const needsEvent = !!currentWeek.event && !eventChoice;
-  // 이번 주에 쓸 수 있는 돈 = 남은 예산 − 위기 대응 비용 − 이미 고른 카드 비용
-  const budgetLeft = state.budget - (eventChoice?.cost ?? 0) - chosen.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0);
+  // 이번 주 장부 미리 보기 (budget.ts weekMoney — "다음 주로"를 누르면 이 값 그대로 빠짐): 카드·위기 대응·기본 경영비, 수확하는 주면 매출
+  const spentWith = (cards: CardId[]) =>
+    weekMoneyCtx ? weekMoney(installed, currentWeek, cards, eventChoice, weekMoneyCtx).spent : 0;
+  const thisWeek = weekMoneyCtx ? weekMoney(installed, currentWeek, chosen, eventChoice, weekMoneyCtx) : null;
+  const spent = thisWeek?.spent ?? 0;
+  const income = thisWeek?.income ?? 0;
+  const budgetLeft = state.budget - spent;
+  /** 이 카드를 더 고르면 늘어나는 돈 (설비는 설치 전이면 설치 몫 포함) */
+  const extraCost = (id: CardId) => spentWith([...chosen, id]) - spent;
   // 위기 선택에 이미 들어 있는 카드는 고를 필요가 없음 (같은 효과는 한 번만 적용)
   const covered = cardsCoveredBy(eventChoice);
-  const canAfford = (id: CardId) => !covered.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft >= ACTION_CARDS[id].cost;
-  const shortOfMoney = !needsEvent && CARD_ORDER.some((id) => !chosen.includes(id) && remaining >= ACTION_CARDS[id].labor && budgetLeft < ACTION_CARDS[id].cost);
+  const enoughMoney = (id: CardId) => extraCost(id) === 0 || budgetLeft >= extraCost(id);
+  const hasSlot = (id: CardId) => isMyEquipment(id) || remaining >= ACTION_CARDS[id].labor;
+  const canAfford = (id: CardId) => !covered.includes(id) && hasSlot(id) && enoughMoney(id);
+  // 예산이 모자라 막힌 카드 (칸은 남았는데 돈이 모자란 것만)
+  const shortOfMoney = needsEvent
+    ? []
+    : CARD_ORDER.filter((id) => !chosen.includes(id) && !covered.includes(id) && hasSlot(id) && !enoughMoney(id));
+  /** 카드 금액 글: 설치 전 설비는 "설치 …", 일손 카드는 0원 */
+  const costLabel = (id: CardId) => {
+    const eq = CARD_EQUIPMENT[id];
+    if (eq && !installed.includes(eq)) return `처음 설치 ${won(cardCost(id, installed))}`;
+    if (eq) return runningCost(eq) ? `켜면 ${won(runningCost(eq))}` : '켜도 0원';
+    const c = cardCost(id, installed);
+    return c ? won(c) : '0원 · 일손';
+  };
+  const gridCards = CARD_ORDER.filter((id) => !isMyEquipment(id));
+  const myEquipmentCards = CARD_ORDER.filter(isMyEquipment);
   const isLastWeek = currentWeek.week === weeks.length;
   // 내 온실 = 실측 + 고른 카드 + 위기 선택 (생육·병해충 계산과 같은 값, actions.ts)
   const mine = adjustEnvironment(currentWeek, chosen, eventChoice);
@@ -241,8 +271,12 @@ export default function PlayScreen() {
           </AppText>
         </View>
         <View style={styles.headRight}>
-          <AppText weight="bold" style={{ color: Colors.text, fontSize: 15 }}>
-            예산 {budgetLeft.toLocaleString()}원
+          <AppText weight="bold" style={{ color: budgetLeft < 0 ? Colors.dangerDark : Colors.text, fontSize: 15 }}>
+            예산 {won(budgetLeft)}
+          </AppText>
+          <AppText variant="caption">
+            이번 주 −{won(spent)}
+            {income ? ` · 수확 +${won(income)}` : ''}
           </AppText>
           <View style={styles.laborRow}>
             <AppText variant="caption">할 일</AppText>
@@ -383,7 +417,7 @@ export default function PlayScreen() {
               위기 대응 · {currentWeek.event.title}
             </AppText>
             <AppText weight="bold" style={{ color: FarmColors.goodText }}>
-              {eventChoice.label} (노동력 {eventChoice.labor} · {eventChoice.cost.toLocaleString()}원)
+              {eventChoice.label} ({won(choiceCost(eventChoice, currentWeek, installed, chosen.includes('curtain')))})
             </AppText>
           </View>
         ) : (
@@ -415,26 +449,52 @@ export default function PlayScreen() {
           </AppText>
         </View>
         <View style={styles.grid}>
-          {CARD_ORDER.map((id) => (
+          {gridCards.map((id) => (
             <ActionTile
               key={id}
               label={ACTION_CARDS[id].label}
               hint={ACTION_CARDS[id].hint}
+              cost={costLabel(id)}
               selected={chosen.includes(id)}
               disabled={needsEvent || (!chosen.includes(id) && !canAfford(id))}
               onPress={() => toggle(id)}
             />
           ))}
         </View>
+        {/* 내 설비: 한 번 설치한 설비는 끝까지 남음. 켜고 끄기만 하고 카드 칸은 쓰지 않음 */}
+        {myEquipmentCards.length ? (
+          <View style={{ gap: Spacing.sm }}>
+            <AppText weight="bold" style={{ fontSize: 15, color: Colors.text }}>
+              내 설비 <AppText variant="caption">(설치함 · 카드 칸을 쓰지 않아요)</AppText>
+            </AppText>
+            <View style={styles.grid}>
+              {myEquipmentCards.map((id) => (
+                <ActionTile
+                  key={id}
+                  label={`${ACTION_CARDS[id].label} ${chosen.includes(id) ? '켬' : '끔'}`}
+                  hint={ACTION_CARDS[id].hint}
+                  cost={costLabel(id)}
+                  selected={chosen.includes(id)}
+                  disabled={needsEvent || (!chosen.includes(id) && !canAfford(id))}
+                  onPress={() => toggle(id)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {needsEvent ? <AppText variant="caption">위기에 먼저 대응해야 할 일을 고를 수 있어요.</AppText> : null}
         {covered.length ? (
           <AppText variant="caption">위기 대응에 이미 들어 있는 카드({covered.map((id) => ACTION_CARDS[id].label).join(', ')})는 고르지 않아도 돼요.</AppText>
         ) : null}
-        {shortOfMoney ? (
+        {shortOfMoney.length ? (
           <AppText variant="caption" style={{ color: Colors.dangerDark }}>
-            예산이 모자라 고를 수 없는 카드가 있어요.
+            예산이 모자라요: {shortOfMoney.map((id) => `${ACTION_CARDS[id].label} ${won(extraCost(id))}`).join(', ')} (남은 예산 {won(budgetLeft)})
           </AppText>
         ) : null}
+        <AppText variant="caption">
+          매주 기본 경영비(비료·모종·자재) {won(weekMoneyCtx ? Math.round(BASE_PER_CROP / weekMoneyCtx.totalWeeks) : 0)}가 함께 빠져요.
+          {income ? ' 이번 주 거둔 토마토 값이 들어와요.' : ''}
+        </AppText>
       </View>
     </GameLayout>
   );

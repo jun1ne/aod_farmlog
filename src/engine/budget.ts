@@ -9,12 +9,13 @@
  *  ③ 일손(환기·곁순 따기·아랫잎 따기·비닐 닦기): 0원 — 농산물소득조사 경영비에 농가 본인 노동은 들어가지 않음
  * 매출 = 목표 수확량(kg) × 수확률 × 상품 비율 × 수확한 달의 kg당 가격(2025 KAMIS). 비상품은 0원
  *
- * ⚠ 게임 진행 중 예산 차감(apply-week)·카드 금액(cards.ts)과는 아직 연결 안 함 → 서우님과 맞춘 뒤 연결
+ * 게임 진행: applyWeek가 weekMoney로 그 주 장부 줄을 만들어 예산에서 빼고(수확한 주엔 매출을 더함) WeekLog.money에 남김.
+ * 화면은 cardCost·choiceCost로 금액을 보여 주고 예산이 모자라면 막음. 결과 화면은 budgetReport로 판 전체를 합산.
  */
 import PRICE from '@/data/price.json';
 
 import { computeCalendar } from './growth';
-import type { CardId, GameSettings, GameState, WeekData } from './types';
+import type { CardId, EquipmentId, EventChoice, GameSettings, GameState, MoneyItem, WeekData } from './types';
 
 // ───────── 기준값 (출처는 08_예산_근거.txt 번호) ─────────
 
@@ -28,8 +29,7 @@ export const TARGET_KG = 9800;
 const CROPS_PER_YEAR = 2;
 
 /** 설비: 설치비(원/10a)·내용연수(년)·켤 때 한 주 운영비(원) */
-type Equipment = 'curtain' | 'shade' | 'fog' | 'lighting';
-export const EQUIPMENT: Record<Equipment, { label: string; install: number; years: number; weekly: number; note: string }> = {
+export const EQUIPMENT: Record<EquipmentId, { label: string; install: number; years: number; weekly: number; note: string }> = {
   // 다겹보온커튼 수평권취식 기준단가 13,000원/㎡ [근거 3]
   curtain: { label: '보온 커튼', install: 13_000 * AREA_M2, years: 5, weekly: 0, note: '다겹보온커튼 13,000원/㎡' },
   // 차광막 200만 원/330㎡ ≈ 6,000원/㎡ [근거 4]
@@ -76,10 +76,25 @@ const SLOT_HOURS = 0.5;
 // ───────── 계산 ─────────
 
 /** 설비 설치비 중 이번 작기 몫 */
-export function installShare(id: Equipment) {
+export function installShare(id: EquipmentId) {
   const e = EQUIPMENT[id];
   return Math.round(e.install / e.years / CROPS_PER_YEAR);
 }
+
+/** 설비를 켠 주의 운영비 */
+export function runningCost(id: EquipmentId) {
+  return id === 'lighting' ? LIGHTING_WEEKLY : EQUIPMENT[id].weekly;
+}
+
+/** 설비 카드 (나머지 카드는 소모 또는 일손) */
+export const CARD_EQUIPMENT: Partial<Record<CardId, EquipmentId>> = { curtain: 'curtain', shade: 'shade', lighting: 'lighting' };
+/** 설비를 쓰는 위기 선택 */
+export const CHOICE_EQUIPMENT: Partial<Record<string, EquipmentId>> = {
+  'vent-shade': 'shade',
+  fog: 'fog',
+  curtain: 'curtain',
+  lighting: 'lighting',
+};
 
 /** 그 주 난방에 드는 등유(L)와 돈. 실측 온도가 설정 온도보다 낮은 칸만 데움 */
 export function heatingCost(week: WeekData, curtainOn: boolean) {
@@ -88,6 +103,27 @@ export function heatingCost(week: WeekData, curtainOn: boolean) {
   const joules = HEAT.uValue * AREA_M2 * HEAT.coverRatio * degreeHours * 3600 * (curtainOn ? 1 - HEAT.curtainSave : 1);
   const liters = joules / (HEAT.keroseneMJ * 1e6 * HEAT.boilerEff);
   return { liters: Math.round(liters), cost: Math.round(liters * HEAT.keroseneWon), degreeHours: Math.round(degreeHours) };
+}
+
+/** 카드 한 장 값: 설비는 설치 전이면 설치 몫 + 운영비, 설치 뒤엔 운영비만. 소모는 정해진 값, 일손은 0원 */
+export function cardCost(id: CardId, installed: readonly EquipmentId[] = []) {
+  const eq = CARD_EQUIPMENT[id];
+  if (eq) return (installed.includes(eq) ? 0 : installShare(eq)) + runningCost(eq);
+  return CONSUMABLE[id]?.cost ?? 0;
+}
+
+/** 위기 선택 값: 설비 선택은 카드와 같고, "난방 더 하기"는 그 주 실측 온도로 계산 */
+export function choiceCost(
+  choice: Pick<EventChoice, 'id'> | undefined,
+  week: WeekData,
+  installed: readonly EquipmentId[] = [],
+  curtainOn = false,
+) {
+  if (!choice) return 0;
+  const eq = CHOICE_EQUIPMENT[choice.id];
+  if (eq) return (installed.includes(eq) ? 0 : installShare(eq)) + runningCost(eq);
+  if (choice.id === 'heat') return heatingCost(week, curtainOn || installed.includes('curtain')).cost;
+  return 0;
 }
 
 /** 달(1~12)의 kg당 가격. 그 달 자료가 없으면 가장 가까운 달 */
@@ -103,7 +139,7 @@ export function harvestShareByWeek(weeks: WeekData[], settings: GameSettings) {
   const ripe = cal.trusses.filter((t) => t.harvestDay !== null);
   const share = new Map<number, number>();
   for (const t of ripe) {
-    const week = Math.floor((t.harvestDay as number) / 7) + 1;
+    const week = Math.min(Math.floor((t.harvestDay as number) / 7) + 1, cal.totalWeeks);
     share.set(week, (share.get(week) ?? 0) + 1 / ripe.length);
   }
   // 익은 화방이 하나도 없으면 마지막 주에 모두
@@ -111,49 +147,33 @@ export function harvestShareByWeek(weeks: WeekData[], settings: GameSettings) {
   return share;
 }
 
-export type LedgerItem = { group: LedgerGroup; label: string; detail: string; amount: number };
-export type LedgerGroup = '매출' | '설비 설치' | '설비 운영' | '소모' | '위기 대응' | '기본 경영비' | '일손';
-export type BudgetReport = {
-  revenue: number;
-  cost: number;
-  profit: number;
-  /** 소득률 % = 순이익 ÷ 매출 */
-  profitRate: number;
-  harvestKg: number;
-  items: LedgerItem[];
-  /** 주마다 수확 kg·매출 (플레이 화면 "이번 주 수확"용) */
-  harvestByWeek: { week: number; kg: number; price: number; revenue: number }[];
-};
-
-/** 위기 선택 → 설비 설치 / 난방 / 비용 없음 */
-const CHOICE_EQUIPMENT: Record<string, Equipment | undefined> = {
-  'vent-shade': 'shade',
-  fog: 'fog',
-  curtain: 'curtain',
-  lighting: 'lighting',
+/** 그 주 장부를 만들 때 필요한 판 정보 (game-store가 채움) */
+export type WeekMoneyCtx = {
+  /** 진행하는 주 수 (기본 경영비를 주마다 나눔, 합하면 BASE_PER_CROP) */
+  totalWeeks: number;
+  /** 이번 주에 거두는 몫(0~1, harvestShareByWeek) */
+  harvestShare: number;
+  /** 수확할 때의 수확률·상품 비율 % (그 시점 summarize 값) */
+  harvestPct: number;
+  qualityPct: number;
 };
 
 /**
- * 한 판의 매출·비용을 장부로 계산 (결과 화면용)
- * 판 기록(state.log)의 카드·위기 선택만 보고 계산하므로 게임 진행 로직은 바꾸지 않음
+ * 한 주의 돈: 고른 카드·위기 선택·기본 경영비를 쓰고, 수확하는 주면 매출을 더함
+ * spent·income은 원, installed는 이번 주까지 설치된 설비
  */
-export function budgetReport(
-  state: GameState,
-  weeks: WeekData[],
-  settings: GameSettings,
-  result: { harvestPct: number; qualityPct: number },
-): BudgetReport {
-  const items: LedgerItem[] = [];
-  const installed = new Set<Equipment>();
-  const counts = new Map<string, { group: LedgerGroup; label: string; n: number; amount: number; extra: number }>();
-  const add = (group: LedgerGroup, label: string, amount: number, extra = 0) => {
-    const key = `${group}|${label}`;
-    const prev = counts.get(key) ?? { group, label, n: 0, amount: 0, extra: 0 };
-    counts.set(key, { ...prev, n: prev.n + 1, amount: prev.amount + amount, extra: prev.extra + extra });
-  };
-  const runEquipment = (id: Equipment, group: LedgerGroup = '설비 운영') => {
-    if (!installed.has(id)) {
-      installed.add(id);
+export function weekMoney(
+  installedBefore: readonly EquipmentId[],
+  week: WeekData,
+  cards: CardId[],
+  choice: Pick<EventChoice, 'id' | 'label'> | undefined,
+  ctx: WeekMoneyCtx,
+) {
+  const items: MoneyItem[] = [];
+  const installed = [...installedBefore];
+  const runEquipment = (id: EquipmentId, group: MoneyItem['group']) => {
+    if (!installed.includes(id)) {
+      installed.push(id);
       const e = EQUIPMENT[id];
       items.push({
         group: '설비 설치',
@@ -162,62 +182,108 @@ export function budgetReport(
         amount: installShare(id),
       });
     }
-    const weekly = id === 'lighting' ? LIGHTING_WEEKLY : EQUIPMENT[id].weekly;
-    add(group, `${EQUIPMENT[id].label} 켜기`, weekly);
+    items.push({ group, label: `${EQUIPMENT[id].label} 켜기`, detail: '', amount: runningCost(id) });
   };
 
-  for (const l of state.log) {
-    const week = weeks[l.week - 1];
-    const curtainOn = l.cards.includes('curtain') || l.event?.choiceId === 'curtain';
-    for (const id of l.cards) {
-      if (id === 'curtain' || id === 'shade' || id === 'lighting') runEquipment(id);
-      else if (CONSUMABLE[id]) add('소모', cardLabel(id), CONSUMABLE[id]!.cost);
-      else add('일손', cardLabel(id), 0);
-    }
-    if (l.event && week) {
-      const choiceId = l.event.choiceId;
-      const eq = CHOICE_EQUIPMENT[choiceId];
-      if (eq) runEquipment(eq, '위기 대응');
-      else if (choiceId === 'heat') {
-        const h = heatingCost(week, curtainOn);
-        add('위기 대응', '난방 더 하기', h.cost, h.liters);
-      }
+  const curtainOn = cards.includes('curtain') || choice?.id === 'curtain';
+  for (const id of cards) {
+    const eq = CARD_EQUIPMENT[id];
+    if (eq) runEquipment(eq, '설비 운영');
+    else if (CONSUMABLE[id]) items.push({ group: '소모', label: CARD_LABEL[id], detail: '', amount: CONSUMABLE[id]!.cost });
+    else items.push({ group: '일손', label: CARD_LABEL[id], detail: '', amount: 0 });
+  }
+  if (choice) {
+    const eq = CHOICE_EQUIPMENT[choice.id];
+    if (eq) runEquipment(eq, '위기 대응');
+    else if (choice.id === 'heat') {
+      const h = heatingCost(week, curtainOn || installed.includes('curtain'));
+      items.push({ group: '위기 대응', label: '난방 더 하기', detail: '', amount: h.cost, liters: h.liters });
     }
   }
-  for (const c of counts.values()) {
-    if (c.group === '일손') {
-      items.push({ group: '일손', label: c.label, detail: `${c.n}회 · 본인 노동이라 0원`, amount: 0 });
+  items.push({ group: '기본 경영비', label: '비료·모종·자재·기본 시설', detail: '', amount: Math.round(BASE_PER_CROP / ctx.totalWeeks) });
+
+  if (ctx.harvestShare > 0) {
+    const kg = Math.round(TARGET_KG * (ctx.harvestPct / 100) * (ctx.qualityPct / 100) * ctx.harvestShare);
+    const price = priceOf(Number(week.startDate.slice(5, 7)));
+    items.push({ group: '매출', label: `${week.week}주 차 수확`, detail: `${kg.toLocaleString()}kg × ${price.toLocaleString()}원`, amount: kg * price, kg });
+  }
+
+  const income = items.filter((i) => i.group === '매출').reduce((s, i) => s + i.amount, 0);
+  const spent = items.filter((i) => i.group !== '매출').reduce((s, i) => s + i.amount, 0);
+  return { items, spent, income, installed };
+}
+
+export type LedgerItem = MoneyItem;
+export type LedgerGroup = MoneyItem['group'];
+export type BudgetReport = {
+  revenue: number;
+  cost: number;
+  profit: number;
+  /** 소득률 % = 순이익 ÷ 매출 */
+  profitRate: number;
+  harvestKg: number;
+  items: LedgerItem[];
+};
+
+/**
+ * 한 판 장부 합산 (결과 화면): 주마다 남긴 WeekLog.money를 종류·이름별로 묶음.
+ * money가 없는 기록(검증 스크립트 등)은 같은 규칙(weekMoney)으로 다시 계산하고, 매출은 최종 수확률로.
+ */
+export function budgetReport(
+  state: Pick<GameState, 'log'>,
+  weeks: WeekData[],
+  settings: GameSettings,
+  result: { harvestPct: number; qualityPct: number },
+): BudgetReport {
+  // 기본 경영비를 나누는 주 수 = 게임에서 진행하는 주 수 (game-store와 같음)
+  const totalWeeks = weeks.length || state.log.length;
+  let lines: MoneyItem[];
+  if (state.log.length && state.log.every((l) => l.money)) {
+    lines = state.log.flatMap((l) => l.money!);
+  } else {
+    const share = harvestShareByWeek(weeks, settings);
+    let installed: EquipmentId[] = [];
+    lines = [];
+    for (const l of state.log) {
+      const week = weeks[l.week - 1];
+      if (!week) continue;
+      const choice = l.event ? { id: l.event.choiceId, label: '' } : undefined;
+      const m = weekMoney(installed, week, l.cards, choice, { totalWeeks, harvestShare: share.get(l.week) ?? 0, ...result });
+      installed = m.installed;
+      lines.push(...m.items);
+    }
+  }
+
+  // 묶기: 매출·설치는 줄 그대로, 나머지는 같은 이름끼리 합침
+  const items: LedgerItem[] = [];
+  const grouped = new Map<string, { item: LedgerItem; n: number; liters: number }>();
+  for (const line of lines) {
+    if (line.group === '매출' || line.group === '설비 설치') {
+      items.push(line);
       continue;
     }
-    const detail = c.label === '난방 더 하기' ? `${c.n}주 · 등유 ${c.extra.toLocaleString()}L` : `${c.n}회`;
-    items.push({ group: c.group, label: c.label, detail, amount: c.amount });
+    const key = `${line.group}|${line.label}`;
+    const g = grouped.get(key) ?? { item: { ...line, amount: 0 }, n: 0, liters: 0 };
+    g.item.amount += line.amount;
+    g.n += 1;
+    g.liters += line.liters ?? 0;
+    grouped.set(key, g);
   }
-  // 끝까지 안 한 판이면 한 주 몫씩만 (작기 주 수로 나눔)
-  const totalWeeks = computeCalendar(weeks, settings).totalWeeks;
-  const baseWeekly = Math.round(BASE_PER_CROP / totalWeeks);
-  const weeksPlayed = Math.min(state.log.length, totalWeeks);
-  items.push({
-    group: '기본 경영비',
-    label: '비료·모종·자재·기본 시설',
-    detail: weeksPlayed === totalWeeks ? '한 작기 몫 (실제 농가 1년 경영비의 절반)' : `${weeksPlayed}주 × ${won(baseWeekly)}`,
-    amount: weeksPlayed === totalWeeks ? BASE_PER_CROP : baseWeekly * weeksPlayed,
-  });
+  for (const { item, n, liters } of grouped.values()) {
+    const detail =
+      item.group === '기본 경영비'
+        ? n >= totalWeeks
+          ? '한 작기 몫 (실제 농가 1년 경영비의 절반)'
+          : `${n}주 × ${won(Math.round(item.amount / n))}`
+        : item.group === '일손'
+          ? `${n}회 · 본인 노동이라 0원`
+          : item.label === '난방 더 하기'
+            ? `${n}주 · 등유 ${liters.toLocaleString()}L`
+            : `${n}회`;
+    items.push({ ...item, detail });
+  }
 
-  // 매출
-  const harvestKg = TARGET_KG * (result.harvestPct / 100) * (result.qualityPct / 100);
-  const share = harvestShareByWeek(weeks, settings);
-  const harvestByWeek = [...share.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([w, s]) => {
-      const date = weeks[Math.min(w, weeks.length) - 1]?.startDate ?? weeks[weeks.length - 1].startDate;
-      const price = priceOf(Number(date.slice(5, 7)));
-      const kg = Math.round(harvestKg * s);
-      return { week: w, kg, price, revenue: kg * price };
-    });
-  for (const h of harvestByWeek)
-    items.unshift({ group: '매출', label: `${h.week}주 차 수확`, detail: `${h.kg.toLocaleString()}kg × ${h.price.toLocaleString()}원`, amount: h.revenue });
-
-  const revenue = harvestByWeek.reduce((s, h) => s + h.revenue, 0);
+  const revenue = items.filter((i) => i.group === '매출').reduce((s, i) => s + i.amount, 0);
   const cost = items.filter((i) => i.group !== '매출').reduce((s, i) => s + i.amount, 0);
   const profit = revenue - cost;
   return {
@@ -225,9 +291,8 @@ export function budgetReport(
     cost,
     profit,
     profitRate: revenue > 0 ? Math.round((profit / revenue) * 100) : 0,
-    harvestKg: Math.round(harvestKg),
+    harvestKg: items.reduce((s, i) => s + (i.kg ?? 0), 0),
     items,
-    harvestByWeek,
   };
 }
 
@@ -244,9 +309,6 @@ const CARD_LABEL: Record<CardId, string> = {
   pestControl: '해충 방제',
   fungicide: '병 방제',
 };
-function cardLabel(id: CardId) {
-  return CARD_LABEL[id];
-}
 
 export function won(n: number) {
   const abs = Math.abs(n);

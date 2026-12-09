@@ -182,12 +182,15 @@ export function SensorTile({
 export function ActionTile({
   label,
   hint,
+  cost,
   selected,
   disabled,
   onPress,
 }: {
   label: string;
   hint: string;
+  /** 금액 글 (예: "처음 설치 130만 원") */
+  cost?: string;
   selected?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -203,6 +206,11 @@ export function ActionTile({
         {label}
       </AppText>
       <AppText variant="caption">{hint}</AppText>
+      {cost ? (
+        <AppText variant="caption" weight="bold" style={{ color: Colors.text }}>
+          {cost}
+        </AppText>
+      ) : null}
     </Pressable>
   );
 }

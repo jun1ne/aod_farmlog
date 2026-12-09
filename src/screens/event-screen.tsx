@@ -6,6 +6,8 @@ import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { getChoices, type EventKind } from '@/engine';
 
+import { choiceCost, weekMoney, won } from '@/engine/budget';
+
 import { useGame } from './game-store';
 import { EventIcon } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
@@ -44,7 +46,7 @@ const KIND_STYLE: Record<EventKind, { color: string; soft: string; thresholds: C
 /** ③ 이벤트 화면: 실제 기록에서 뽑은 위기 구간에 대응하기 */
 export default function EventScreen() {
   const router = useRouter();
-  const { currentWeek, state, chooseEvent } = useGame();
+  const { currentWeek, state, weekMoneyCtx, chooseEvent } = useGame();
   const [choiceId, setChoiceId] = useState<string>();
   // 고르기 → "이렇게 하기"를 눌러야 결과가 보임 (12-03: 카드를 누르자마자 결과가 나오면 답을 미리 보는 셈)
   const [confirmed, setConfirmed] = useState(false);
@@ -127,7 +129,10 @@ export default function EventScreen() {
       <View style={{ gap: Spacing.md }}>
         {choices.map((c) => {
           const on = c.id === choiceId;
-          const noMoney = c.cost > state.budget;
+          // 이 선택 값(설비는 설치 전이면 설치 몫, 난방은 이번 주 실측 온도로 계산) + 이번 주 기본 경영비가 남은 예산보다 크면 못 고름
+          const cost = choiceCost(c, currentWeek, state.installed);
+          const need = weekMoneyCtx ? weekMoney(state.installed ?? [], currentWeek, [], c, weekMoneyCtx).spent : cost;
+          const noMoney = cost > 0 && need > state.budget;
           const tooMuch = noMoney;
           return (
             <Pressable
@@ -143,11 +148,11 @@ export default function EventScreen() {
                 </AppText>
                 <AppText weight="bold" style={{ color: Colors.text }}>
                   노동력 {c.labor}
-                  {c.cost ? ` · ${c.cost >= 10_000 ? `${c.cost / 10_000}만원` : `${c.cost.toLocaleString()}원`}` : ''}
+                  {` · ${cost ? won(cost) : '0원'}`}
                 </AppText>
               </View>
               <AppText variant="body" style={{ color: noMoney ? Colors.dangerDark : Colors.textMuted }}>
-                {noMoney ? `예산이 모자라요 (남은 예산 ${state.budget.toLocaleString()}원)` : c.summary}
+                {noMoney ? `예산이 모자라요 (필요 ${won(need)} / 남은 예산 ${won(state.budget)})` : c.summary}
               </AppText>
             </Pressable>
           );
