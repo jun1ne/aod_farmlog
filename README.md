@@ -75,11 +75,11 @@ npx expo start
 
 자세한 타입은 `src/engine/types.ts`. 모양을 바꾸면 서로 바로 알리고 이 절도 고칩니다.
 
-- 주 단위 데이터 `WeekData`: `{ week, startDate, temp[], humidity[], co2[], light[], event? }`
-  - 배열은 30분 간격 값(한 주 336칸), 센서가 비어 있던 칸은 `null`. 광량 단위는 μmol/m²/s(파주 데이터 `schema.json` 기준, lux 아님 — 병해충은 흐린 날 판정에 상대값으로 씀)
+- 주 단위 데이터 `WeekData`: `{ week, startDate, temp[], humidity[], co2[], light[], filled?, event? }`
+  - 배열은 30분 간격 값(한 주 336칸). 원본 CSV는 그대로 두고, 센서가 멈춰 비어 있던 칸은 정제 때 채움(`data/make-temp-weeks.mjs`의 `fillGaps`, 노션 7.4): 다시 켜진 직후 다음 칸과 네 값이 똑같은 칸도 빈 칸으로 보고, 2시간 미만은 앞뒤 직선, 2시간 이상은 직선 + 이웃 날 같은 시각의 모양, 6시간 넘는 정지는 `null`로 둠. 채운 칸 번호(0~335)는 `filled`. 2025년 작기 안에서는 단동 네 곳(5/28 13:30~16:00, 6/5 12:30~13:00, 9/30 18:30~19:00, 12/10 10:00~11:00·17:30)만 채웠고 연동은 빈 칸 없음. 단동 습도 100%는 그대로(그 기간 기상청 강수와 겹쳐 실제 고습). 광량 단위는 μmol/m²/s(파주 데이터 `schema.json` 기준, lux 아님 — 병해충은 흐린 날 판정에 상대값으로 씀)
   - `event`: 실제 기록에서 뽑은 위기 구간. 실제로 일어난 일만 담음 `{ id, kind('heat'|'cold'|'humid'|'dark'), title, source, detail }`. 여러 주에 걸친 위기는 걸친 주마다 같은 `id`
   - 파일은 온실 × 연도 × 작형 조합마다 하나: `src/data/{온실}_{연도}_{작형}.json` (예: `multi_2025_spring.json`, `single_2025_autumn.json`)
-  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 3/16부터 14주·가을 9/9부터 16주, 박서우 작기 기준 날짜)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 정제 없이 자른 것. 위기 이벤트는 시험용으로 실측값에서 자동 추출(고온·저온·흐린 날 3일↑, 고습은 병해충이 맡아 뺌, 시작한 주에만 — 노션 7.4 나오면 교체). 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
+  - ⚠ 지금 있는 2025년 4개(연동·단동 × 봄 3/16부터 14주·가을 9/9부터 16주, 박서우 작기 기준 날짜)는 병해충 시험용 임시 파일: `npm run data:temp-weeks`(`data/make-temp-weeks.mjs`)가 파주 CSV를 잘라 센서 정지 칸만 채운 것(12/8). 위기 이벤트는 시험용으로 실측값에서 자동 추출(고온·저온·흐린 날 3일↑, 고습은 병해충이 맡아 뺌, 시작한 주에만 — 노션 7.4 나오면 교체). 정식 JSON이 나오면 바꿈. 없는 조합은 가짜 데이터(`sample-weeks.ts`)
 - 위기 선택지 `EventChoice`: `{ id, label, summary, labor, cost, mitigation(0~1), effects, result, dex? }`
   - `effects`: 이 선택이 내는 환경 효과(`EffectId[]`, 예: `['vent', 'shade']`). 카드와 같은 효과는 한 번만 적용되고, 겹치는 카드는 `cardsCoveredBy(choice)`로 화면에서 비활성화
   - 주 데이터에 넣지 않고 엔진의 `EVENT_CHOICES` 표(`src/engine/event-choices.ts`)에 위기 종류별로 한 번만 씀
