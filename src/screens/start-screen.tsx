@@ -10,11 +10,11 @@ import { computeCalendar, type CropSeason, type GreenhouseType } from '@/engine'
 import { useGame } from './game-store';
 import { ConfirmDialog } from './parts/confirm-dialog';
 import { GREENHOUSES, SEASONS, YEARS } from './game-options';
-import { GreenhouseArt } from './parts/farm-art';
+import { GreenhouseArt, GreenhouseTypeArt, SeasonArt } from './parts/farm-art';
 import { GameLayout } from './parts/game-layout';
 import { GameButton, SelectCard, sharedStyles } from './parts/widgets';
 
-/** ① 시작 화면: 작물·온실·실제 날씨 연도·작형 고르기 */
+/** ① 시작 화면: 작물·온실·작형 고르기 (날씨는 2025년 고정) */
 export default function StartScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -23,7 +23,8 @@ export default function StartScreen() {
   const inProgress = state.week > 1 && !finished;
   const [greenhouse, setGreenhouse] = useState<GreenhouseType>('multi');
   const [season, setSeason] = useState<CropSeason>('spring');
-  const [year, setYear] = useState(YEARS[YEARS.length - 1]);
+  // 11-30 회의: 2025년만 → 고르는 칸 없이 고정
+  const year = YEARS[YEARS.length - 1];
   const [confirmNew, setConfirmNew] = useState(false);
   // 작형 옆 주 수 = 고른 온실·작형의 생육 달력 길이 (예: "3월 16일 정식 (14주)"). 토마토 카드에 두면 작물 정보처럼 보여서 작형으로 옮김 (12-07 서우님 의견)
   const weeksOf = (s: CropSeason) => {
@@ -91,14 +92,16 @@ export default function StartScreen() {
         </View>
       </View>
 
+      {/* 12-09: 날씨는 2025년 고정이라 연도 칸을 빼고, 그 자리에 온실 그림 카드 → 아래 작형 그림 카드 */}
       <View style={styles.section}>
         <AppText weight="bold" style={sharedStyles.sectionLabel}>
-          어떤 온실에서?
+          어떤 온실에서, 언제 키울까요?
         </AppText>
         <View style={sharedStyles.row}>
           {GREENHOUSES.map((g) => (
             <SelectCard
               key={g.id}
+              art={<GreenhouseTypeArt type={g.id} width={110} />}
               title={g.label}
               sub={g.desc}
               selected={greenhouse === g.id}
@@ -106,21 +109,11 @@ export default function StartScreen() {
             />
           ))}
         </View>
-      </View>
-
-      <View style={styles.section}>
-        <AppText weight="bold" style={sharedStyles.sectionLabel}>
-          어느 해의 실제 날씨로?
-        </AppText>
-        <View style={sharedStyles.row}>
-          {YEARS.map((y) => (
-            <SelectCard key={y} title={`${y}년`} selected={year === y} filled onPress={() => setYear(y)} />
-          ))}
-        </View>
         <View style={sharedStyles.row}>
           {SEASONS.map((s) => (
             <SelectCard
               key={s.id}
+              art={<SeasonArt season={s.id} width={110} />}
               title={s.label}
               sub={`${s.desc} (${weeksOf(s.id)}주)`}
               selected={season === s.id}
@@ -128,7 +121,7 @@ export default function StartScreen() {
             />
           ))}
         </View>
-        <AppText variant="caption">파주시 스마트팜 환경센서 기록을 그대로 재생해요</AppText>
+        <AppText variant="caption">파주시 스마트팜 {year}년 환경센서 기록을 그대로 재생해요</AppText>
       </View>
     </GameLayout>
   );

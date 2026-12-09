@@ -332,7 +332,7 @@ export default function PlayScreen() {
             />
             <View style={styles.legend}>
               <View style={[styles.legendLine, { backgroundColor: tab === 'temp' ? FarmColors.temp : FarmColors.humid }]} />
-              <AppText variant="tiny">기본 온실(실측)</AppText>
+              <AppText variant="tiny">실측</AppText>
               <View style={[styles.legendLine, { backgroundColor: FarmColors.growth }]} />
               <AppText variant="tiny">내 온실{changed ? '' : ' (카드를 고르면 보여요)'}</AppText>
             </View>

@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
@@ -63,9 +64,12 @@ export function SelectCard({
   selected,
   locked,
   filled,
+  art,
   onPress,
 }: {
   title: string;
+  /** 제목 위 그림 (예: 온실 모양) */
+  art?: ReactNode;
   sub?: string;
   selected?: boolean;
   locked?: boolean;
@@ -86,6 +90,7 @@ export function SelectCard({
         filledOn && styles.selectFilled,
         locked && styles.selectLocked,
       ]}>
+      {art}
       <AppText
         weight="bold"
         style={[styles.selectTitle, locked && { color: Colors.textSecondary }, filledOn && { color: Colors.onPrimary }]}>

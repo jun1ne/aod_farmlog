@@ -1,4 +1,4 @@
-import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 
 import { FarmColors } from '@/constants/theme';
 import type { MentorMood } from '@/engine';
@@ -44,6 +44,141 @@ export function GreenhouseArt({ width = 300 }: { width?: number }) {
           <Circle key={`f${gi}${fi}`} cx={fx * 300 + 8} cy={fy * 126} r="6.5" fill={color} />
         )),
       )}
+    </Svg>
+  );
+}
+
+/**
+ * 시작 화면 온실 고르기 그림: 단동 = 아치 한 동이 따로, 연동 = 여러 동이 옆으로 붙은 넓은 온실
+ * 초보자가 이름만 보고는 구분이 어려워서 넣음 (12-09)
+ */
+export function GreenhouseTypeArt({ type, width = 120 }: { type: 'single' | 'multi'; width?: number }) {
+  const h = width * 0.5;
+  const ground = <Rect x="0" y="50" width="120" height="10" rx="2" fill={FarmColors.soil} />;
+  const plants = (xs: number[]) =>
+    xs.map((x) => (
+      <G key={x}>
+        <Line x1={x} y1="50" x2={x} y2="36" stroke={FarmColors.stem} strokeWidth="1.6" />
+        <Circle cx={x - 3} cy="40" r="3.2" fill={FarmColors.leaf} />
+        <Circle cx={x + 3} cy="44" r="3.2" fill={FarmColors.leaf} />
+        <Circle cx={x + 1} cy="38" r="2" fill={FarmColors.tomatoRed} />
+      </G>
+    ));
+  if (type === 'single') {
+    return (
+      <Svg width={width} height={h} viewBox="0 0 120 60">
+        {ground}
+        <Path d="M38 50 V26 Q60 4 82 26 V50 Z" fill={FarmColors.glass} stroke={FarmColors.frame} strokeWidth="2" />
+        {plants([52, 68])}
+      </Svg>
+    );
+  }
+  // 연동: 4동이 벽 없이 이어지고 지붕만 아치 여러 개
+  const spans = [8, 34, 60, 86];
+  return (
+    <Svg width={width} height={h} viewBox="0 0 120 60">
+      {ground}
+      <Path
+        d={`M8 50 V28 ${spans.map((x) => `Q${x + 13} 10 ${x + 26} 28`).join(' ')} V50 Z`}
+        fill={FarmColors.glass}
+        stroke={FarmColors.frame}
+        strokeWidth="2"
+      />
+      {spans.slice(1).map((x) => (
+        <Line key={x} x1={x} y1="28" x2={x} y2="50" stroke={FarmColors.frame} strokeWidth="1" strokeDasharray="2 2" />
+      ))}
+      {plants([21, 47, 73, 99])}
+    </Svg>
+  );
+}
+
+/**
+ * 시작 화면 작형 고르기 그림 (12-09)
+ * 봄재배 = 따뜻한 해 + 분홍 꽃 + 어린 모종 / 가을재배 = 단풍나무·떨어지는 잎 + 고추잠자리 + 어린 모종 (둘 다 심는 때)
+ */
+export function SeasonArt({ season, width = 120 }: { season: 'spring' | 'autumn'; width?: number }) {
+  const h = width * 0.5;
+  if (season === 'spring') {
+    const blossom = (cx: number, cy: number) => (
+      <G key={`${cx}-${cy}`}>
+        {[0, 72, 144, 216, 288].map((a) => (
+          <Circle
+            key={a}
+            cx={cx + 3.2 * Math.cos((a * Math.PI) / 180)}
+            cy={cy + 3.2 * Math.sin((a * Math.PI) / 180)}
+            r="2.6"
+            fill="#F4B6C8"
+          />
+        ))}
+        <Circle cx={cx} cy={cy} r="1.5" fill="#F2C94C" />
+      </G>
+    );
+    return (
+      <Svg width={width} height={h} viewBox="0 0 120 60">
+        <Rect x="0" y="50" width="120" height="10" rx="2" fill={FarmColors.soil} />
+        <Circle cx="96" cy="16" r="9" fill="#F2C94C" />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+          <Line
+            key={a}
+            x1={96 + 12 * Math.cos((a * Math.PI) / 180)}
+            y1={16 + 12 * Math.sin((a * Math.PI) / 180)}
+            x2={96 + 15 * Math.cos((a * Math.PI) / 180)}
+            y2={16 + 15 * Math.sin((a * Math.PI) / 180)}
+            stroke="#F2C94C"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        ))}
+        {blossom(22, 18)}
+        {blossom(36, 10)}
+        {blossom(48, 22)}
+        {[40, 60, 80].map((x) => (
+          <G key={x}>
+            <Line x1={x} y1="50" x2={x} y2="40" stroke={FarmColors.stem} strokeWidth="1.6" />
+            <Ellipse cx={x - 4} cy="41" rx="4" ry="2.4" fill={FarmColors.tomatoGreen} />
+            <Ellipse cx={x + 4} cy="39" rx="4" ry="2.4" fill={FarmColors.leaf} />
+          </G>
+        ))}
+      </Svg>
+    );
+  }
+  const maple = (cx: number, cy: number, color: string, rot: number, k = 1) => (
+    <Path
+      key={`${cx}-${cy}`}
+      d="M0 -7 L2 -2.5 L6.5 -4 L4.5 0 L7 2 L2 2.5 L1 7 L0 3.5 L-1 7 L-2 2.5 L-7 2 L-4.5 0 L-6.5 -4 L-2 -2.5 Z"
+      fill={color}
+      transform={`translate(${cx} ${cy}) rotate(${rot}) scale(${k})`}
+    />
+  );
+  return (
+    <Svg width={width} height={h} viewBox="0 0 120 60">
+      <Rect x="0" y="50" width="120" height="10" rx="2" fill={FarmColors.soil} />
+      {/* 단풍나무: 갈색 줄기 + 빨강·주황 둥근 잎 덩어리 */}
+      <Rect x="22" y="30" width="5" height="20" rx="1.5" fill="#7A4E2D" />
+      <Circle cx="24.5" cy="20" r="13" fill="#D9482B" />
+      <Circle cx="14" cy="26" r="8" fill={FarmColors.tomatoOrange} />
+      <Circle cx="35" cy="25" r="8.5" fill="#E8692E" />
+      <Circle cx="27" cy="11" r="7" fill={FarmColors.tomatoOrange} />
+      {/* 떨어지는 잎과 바닥에 쌓인 잎 */}
+      {maple(48, 18, '#D9482B', 25, 0.7)}
+      {maple(56, 34, FarmColors.tomatoOrange, -30, 0.6)}
+      {maple(42, 44, '#E8692E', 60, 0.55)}
+      <Ellipse cx="22" cy="50" rx="14" ry="2.5" fill={FarmColors.tomatoOrange} />
+      {/* 고추잠자리 */}
+      <G transform="translate(98 14)">
+        <Ellipse cx="-5" cy="-2.5" rx="5" ry="1.8" fill="#E9EEF2" stroke="#9AA7B0" strokeWidth="0.6" />
+        <Ellipse cx="5" cy="-2.5" rx="5" ry="1.8" fill="#E9EEF2" stroke="#9AA7B0" strokeWidth="0.6" />
+        <Line x1="0" y1="-3" x2="0" y2="9" stroke="#C2412A" strokeWidth="2" strokeLinecap="round" />
+        <Circle cx="0" cy="-3.5" r="1.8" fill="#C2412A" />
+      </G>
+      {/* 9월에 심는 어린 모종 */}
+      {[76, 94].map((x) => (
+        <G key={x}>
+          <Line x1={x} y1="50" x2={x} y2="40" stroke={FarmColors.stem} strokeWidth="1.6" />
+          <Ellipse cx={x - 4} cy="41" rx="4" ry="2.4" fill={FarmColors.tomatoGreen} />
+          <Ellipse cx={x + 4} cy="39" rx="4" ry="2.4" fill={FarmColors.leaf} />
+        </G>
+      ))}
     </Svg>
   );
 }
