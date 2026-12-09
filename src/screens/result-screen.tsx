@@ -14,7 +14,6 @@ import { EduSection } from './parts/edu-section';
 import { GameLayout } from './parts/game-layout';
 import { VerifyButton } from './parts/verify-button';
 import { GameButton, HomeButton } from './parts/widgets';
-import { compareWithFarmer, type FarmerCompare } from './result-compare';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 const CAUSE_COLOR = {
@@ -40,7 +39,6 @@ export default function ResultScreen() {
   const { state, settings, weeks, start, lastResult } = useGame();
   const [tab, setTab] = useState<Tab>('cause');
   const summary = summarize(state);
-  const compare = useMemo(() => compareWithFarmer(state, weeks), [state, weeks]);
   // 매출·비용 장부 (src/engine/budget.ts, 근거: docs/코드설명/08_예산_근거.txt)
   const budget = useMemo(
     () => budgetReport(state, weeks, settings, { harvestPct: summary.harvestPct, qualityPct: summary.qualityPct }),
@@ -117,7 +115,6 @@ export default function ResultScreen() {
       {/* ⚠ 개발용(웹): 이 판을 검증 도구로 보내 엑셀 열기 — 배포 빌드(__DEV__ false)·휴대폰에서는 안 보임 */}
       {__DEV__ && Platform.OS === 'web' ? <VerifyButton settings={settings} state={state} summary={summary} /> : null}
       <ProfitPanel budget={budget} />
-      <FarmerComparePanel compare={compare} />
 
       <View style={styles.tabs}>
         <TabButton label="원인 분석" on={tab === 'cause'} onPress={() => setTab('cause')} />
@@ -217,60 +214,20 @@ function WeekNo({ week, size, color }: { week: number; size: number; color: stri
   );
 }
 
-/** 내 농사 결과: 수확률·상품 비율·등급 + 위기 때 피해 (12-08 회의: "기본 온실" 비교는 뜻이 모호해서 뺌) */
-function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
-  const { mine, crises } = compare;
-  return (
-    <View style={styles.compare}>
-      <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
-        내 농사 결과
-      </AppText>
-      <ResultRow label="수확률" value={`${mine.harvestPct}%`} />
-      <ResultRow label="상품 비율" value={`${mine.qualityPct}%`} />
-      <ResultRow label="등급" value={mine.grade} />
-      {crises.length ? (
-        <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
-          <AppText weight="bold" style={{ fontSize: 14, color: Colors.textMuted }}>
-            위기 때 피해 (수확 감소)
-          </AppText>
-          {crises.map((c) => (
-            <View key={c.week} style={styles.crisis}>
-              <View style={styles.crisisWeek}>
-                <WeekNo week={c.week} size={18} color={CAUSE_COLOR[c.kind]} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <AppText weight="bold" style={{ fontSize: 14, color: Colors.text }} numberOfLines={1}>
-                  {c.title}
-                </AppText>
-                <AppText variant="caption" numberOfLines={1}>
-                  내 대응: {c.myChoice}
-                </AppText>
-              </View>
-              <AppText weight="bold" style={{ fontSize: 14, color: c.myLossPct > 0 ? Colors.dangerDark : FarmColors.goodText }}>
-                −{c.myLossPct}%
-              </AppText>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function ResultRow({ label, value }: { label: string; value: string }) {
+function ResultRow({ label, value, color, bold }: { label: string; value: string; color?: string; bold?: boolean }) {
   return (
     <View style={styles.compareRow}>
-      <AppText variant="body" style={{ flex: 1, color: Colors.text }}>
+      <AppText variant="body" weight={bold ? 'bold' : undefined} style={{ flex: 1, color: Colors.text }}>
         {label}
       </AppText>
-      <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.primary }]}>
+      <AppText weight="bold" style={{ fontSize: bold ? 18 : 16, color: color ?? Colors.text }}>
         {value}
       </AppText>
     </View>
   );
 }
 
-/** 맨 위 한 줄: 매출 − 비용 = 순이익, 소득률을 실제 농가와 비교 */
+/** 이번 농사 수입: 매출 · 비용 · 순이익 세 줄 + 소득률을 실제 농가와 비교 (수확률·상품 비율·등급은 맨 위 칸에 있음) */
 function ProfitPanel({ budget }: { budget: BudgetReport }) {
   const good = budget.profitRate >= REAL_PROFIT_RATE;
   return (
@@ -278,18 +235,18 @@ function ProfitPanel({ budget }: { budget: BudgetReport }) {
       <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
         이번 농사 수입
       </AppText>
-      <AppText variant="body" style={{ color: Colors.text }}>
-        매출 {wonSigned(budget.revenue)} − 비용 {wonSigned(budget.cost)} ={' '}
-        <AppText weight="bold" style={{ color: budget.profit >= 0 ? FarmColors.goodText : Colors.dangerDark }}>
-          순이익 {wonSigned(budget.profit)}
-        </AppText>
-      </AppText>
+      <ResultRow label={`매출 · 수확 ${budget.harvestKg.toLocaleString()}kg`} value={wonSigned(budget.revenue)} />
+      <ResultRow label="비용" value={`−${wonSigned(budget.cost)}`} />
+      <ResultRow
+        label="순이익"
+        value={wonSigned(budget.profit)}
+        color={budget.profit >= 0 ? FarmColors.goodText : Colors.dangerDark}
+        bold
+      />
       <AppText variant="caption" style={{ color: good ? FarmColors.goodText : Colors.textMuted }}>
         소득률 {budget.profitRate}% · 실제 토마토 농가 평균 {REAL_PROFIT_RATE}% (2024 농산물소득조사)
       </AppText>
-      <AppText variant="tiny">
-        10a(약 300평) 기준. 수확 {budget.harvestKg.toLocaleString()}kg(상품만)에 수확한 달의 토마토 가격을 곱했어요. 자세한 내용은 농사 장부에서 볼 수 있어요.
-      </AppText>
+      <AppText variant="tiny">10a(약 300평) 기준, 상품 토마토 × 수확한 달 가격. 어디에 얼마 썼는지는 농사 장부에서 볼 수 있어요.</AppText>
     </View>
   );
 }
@@ -443,16 +400,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#CFE1C3',
   },
-  compareCol: { width: 84, textAlign: 'center' },
-  crisis: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.sm,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-  },
-  crisisWeek: { width: 40, alignItems: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.sm },
   tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: '#1F2A1F' },

@@ -445,7 +445,7 @@ export default function PlayScreen() {
             이번 주 할 일 고르기
           </AppText>
           <AppText variant="caption">
-            카드 {laborLeft - remaining}/{laborLeft}장{currentWeek.event ? ' (위기 주 +1장)' : ''}
+            카드 {laborLeft - remaining}/{laborLeft}장{currentWeek.event ? ' + 위기 대응 1장' : ''}
           </AppText>
         </View>
         <View style={styles.grid}>

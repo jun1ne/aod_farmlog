@@ -151,7 +151,7 @@ for (const greenhouse of ['single', 'multi'] as const) {
     console.log('화방  ' + cal.trusses.map((t) => `${t.no}: ${t.flowerDate.slice(5)}→${t.harvestDate?.slice(5) ?? '못 익음'}`).join('  '));
 
     const eventWeeks = playWeeks.filter((w) => w.event).map((w) => `${w.week}주 ${w.event?.title}`);
-    console.log(`위기 주 (카드 3장): ${eventWeeks.join(', ') || '없음'}`);
+    console.log(`위기 주 (카드 2장 + 위기 대응): ${eventWeeks.join(', ') || '없음'}`);
     console.log('[관리 방식별 결과]');
     for (const p of PLANS) {
       const res = simulateGrowth(weeks, settings, p.plan);

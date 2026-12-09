@@ -1,6 +1,6 @@
 import type { ActionCard, CardId } from './types';
 
-/** 한 주에 고를 수 있는 카드 수의 최대값 (위기 주 3장, 평소 2장은 actions.ts의 cardSlots) */
+/** 한 주에 고르는 카드 수의 최대값 = 할 일 카드 2장(actions.ts cardSlots) + 위기 주 위기 대응 1장 */
 export const LABOR_PER_WEEK = 3;
 
 /**

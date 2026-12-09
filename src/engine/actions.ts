@@ -122,9 +122,12 @@ export function cardsCoveredBy(choice?: EventChoice): CardId[] {
   return (Object.keys(CARD_EFFECT) as CardId[]).filter((c) => covered.has(CARD_EFFECT[c] as EffectId));
 }
 
-/** 한 주에 고를 수 있는 카드 수: 위기(특별 이벤트)가 있는 주 3장, 아니면 2장 */
-export function cardSlots(week: Pick<WeekData, 'event'>) {
-  return week.event ? 3 : 2;
+/**
+ * 한 주에 고를 수 있는 할 일 카드 수: 항상 2장.
+ * 위기(특별 이벤트)가 있는 주는 위기 대응 선택이 1장 더해지는 것(합 3장) — 12-09 사용자 결정, 예전엔 위기 주 할 일 카드 3장 + 위기 선택
+ */
+export function cardSlots(_week: Pick<WeekData, 'event'>) {
+  return 2;
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;

@@ -99,7 +99,7 @@ npx expo start
   - `growWeek(growth, weekData, cards?, choice?) → { growth, report }`: 고른 카드(와 위기 선택)를 더한 환경과 물 주기·곁순 따기로 화방별 착과율·기형과·열과·빛 부족과 활력을 바꿈. `report`는 판정 시간·수분·생육 사건·원인별 잃은 열매
   - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 밤 온도 ↑·공기 습도 그대로(결로 위험↓는 병해충 쪽 판정), 난방은 데운 만큼 습도 ↓ 등). 병해충 로직도 합칠 때 이 값을 쓰기로 함(지금 `assessPests`는 실측 + 자체 카드 효과). 그래프용 `adjustTemps`는 이 함수의 온도
   - `basicCareCards(week)`: 기본 관리(물 주기·곁순 따기 번갈아) — "실제 농부의 관리" 비교 기준
-  - `cardSlots(week)`: 한 주에 고를 수 있는 카드 수 — 위기 주 3장, 평소 2장 (위기 선택은 칸을 쓰지 않음)
+  - `cardSlots(week)`: 한 주에 고를 수 있는 할 일 카드 수 — 항상 2장. 위기 주는 위기 대응 선택이 1장 더해짐(12-09, 예전엔 위기 주 할 일 카드 3장)
   - `suggestCards(week, choice?)`: 그 주 날씨를 보고 추천하는 카드 (모범 대응, 멘토 조언용)
   - `gradeGrowth(result, weeks, settings)`: 등급 — 같은 판의 기본 관리(B)~모범 대응(S) 사이 위치 (`src/engine/grade.ts`)
   - 작물 상태(활력·수분·착과)는 `GrowthState`가 기준. 12/9 합치기 때 `GameState`의 같은 값과 `applyWeek` 임시 계산을 생육 로직으로 바꿈
@@ -118,7 +118,7 @@ npx expo start
 
 `/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
 `/play` 플레이(12-07 B안): "온실 안 지금" = 센서 4칸(실측 + 고른 게 바뀌면 "내 온실 N" — `adjustEnvironment` 값, 광량은 하루 빛 양 DLI로 약함 1.5 미만·보통·강함 3.5 이상) + 탭 셋(온실 장면 `src/screens/parts/greenhouse-scene.tsx` — 고른 카드·위기 선택의 설비가 그림에 나타남 / 온도 그래프 / 습도 그래프, 점선 = 내 온실). 그 아래 내 토마토(활력·수분·병해 위험 가로 막대, 생육 단계 이름 `growthStageOfWeek`) → 박 농부 → 할 일 카드
-`/result` 결과: 기본 온실(파주 실측 그대로) vs 내 온실(내 선택 더함) 비교(`src/screens/result-compare.ts`, 임시 계산), 원인 분석·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
+`/result` 결과: 맨 위 등급·수확률·상품 비율·순이익, "이번 농사 수입"(매출·비용·순이익·소득률, `src/engine/budget.ts`), 원인 분석(위기 피해 포함)·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
 
 개발용: 플레이 화면의 "⏩ 개발용: 바로 결과" 버튼은 남은 주를 한 번에 넘김(`__DEV__`에서만 보임, 배포 전에 지움)
 

@@ -189,7 +189,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentWeek,
     finished: !currentWeek,
     eventChoice,
-    // 한 주에 고를 수 있는 카드 수: 위기 주 3장, 평소 2장 (위기 선택은 칸을 쓰지 않음)
+    // 한 주에 고를 수 있는 할 일 카드 수: 항상 2장 (위기 주는 위기 대응이 1장 더해짐)
     laborLeft: currentWeek ? cardSlots(currentWeek) : 0,
     weekMoneyCtx: currentWeek ? moneyCtx(state, currentWeek) : undefined,
     start: (next) => {
