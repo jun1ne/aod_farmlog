@@ -6,14 +6,15 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { findDexCard } from '@/data/dex-cards';
-import { START_BUDGET, summarize } from '@/engine';
+import { summarize } from '@/engine';
+import { budgetReport, REAL_PROFIT_RATE, won as wonSigned, type BudgetReport, type LedgerGroup } from '@/engine/budget';
 
 import { useGame } from './game-store';
 import { EduSection } from './parts/edu-section';
 import { GameLayout } from './parts/game-layout';
 import { VerifyButton } from './parts/verify-button';
 import { GameButton, HomeButton } from './parts/widgets';
-import { buildLedger, compareWithFarmer, type FarmerCompare } from './result-compare';
+import { compareWithFarmer, type FarmerCompare } from './result-compare';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 const CAUSE_COLOR = {
@@ -40,7 +41,11 @@ export default function ResultScreen() {
   const [tab, setTab] = useState<Tab>('cause');
   const summary = summarize(state);
   const compare = useMemo(() => compareWithFarmer(state, weeks), [state, weeks]);
-  const ledger = useMemo(() => buildLedger(state, weeks), [state, weeks]);
+  // 매출·비용 장부 (src/engine/budget.ts, 근거: docs/코드설명/08_예산_근거.txt)
+  const budget = useMemo(
+    () => budgetReport(state, weeks, settings, { harvestPct: summary.harvestPct, qualityPct: summary.qualityPct }),
+    [state, weeks, settings, summary.harvestPct, summary.qualityPct],
+  );
 
   const hero = (
     <View style={styles.hero}>
@@ -82,7 +87,7 @@ export default function ResultScreen() {
         </Pressable>
       ) : null}
       <View style={styles.tiles}>
-        <Tile label="남은 예산" value={won(summary.budgetLeft)} />
+        <Tile label="순이익" value={wonSigned(budget.profit)} />
         <Tile label="위기 대응" value={`${summary.crisisHandled} / ${summary.crisisTotal}`} />
         <Tile label="새 도감" value={`${summary.lessons.length}장`} />
       </View>
@@ -111,6 +116,7 @@ export default function ResultScreen() {
       }>
       {/* ⚠ 개발용(웹): 이 판을 검증 도구로 보내 엑셀 열기 — 배포 빌드(__DEV__ false)·휴대폰에서는 안 보임 */}
       {__DEV__ && Platform.OS === 'web' ? <VerifyButton settings={settings} state={state} summary={summary} /> : null}
+      <ProfitPanel budget={budget} />
       <FarmerComparePanel compare={compare} />
 
       <View style={styles.tabs}>
@@ -148,27 +154,7 @@ export default function ResultScreen() {
           )}
         </View>
       ) : tab === 'ledger' ? (
-        <View style={styles.ledger}>
-          <LedgerRow label="예상 매출" value="시세 연결 준비 중" note="KAMIS 토마토 시세 기준 추정 (인증키를 받으면 연결)" muted />
-          <View style={styles.divider} />
-          <LedgerRow label="시작 예산" value={won(START_BUDGET)} />
-          {ledger.length === 0 ? (
-            <AppText variant="caption">돈이 드는 일을 하지 않았어요.</AppText>
-          ) : (
-            ledger.map((line) => (
-              <LedgerRow
-                key={line.label}
-                label={line.kind === 'card' ? `${line.label} ×${line.count}` : line.label}
-                value={`−${won(line.total)}`}
-                minus
-              />
-            ))
-          )}
-          <View style={styles.divider} />
-          <LedgerRow label="쓴 돈 합계" value={`−${won(summary.budgetUsed)}`} minus bold />
-          <LedgerRow label="남은 예산" value={won(summary.budgetLeft)} bold />
-          <AppText variant="tiny">비용은 게임 설정값이에요. 실제 자재·연료 가격과 다를 수 있어요.</AppText>
-        </View>
+        <LedgerTab budget={budget} />
       ) : (
         <View style={{ gap: Spacing.md }}>
           {summary.lessons.length === 0 ? (
@@ -231,10 +217,6 @@ function WeekNo({ week, size, color }: { week: number; size: number; color: stri
   );
 }
 
-function won(n: number) {
-  return n >= 10_000 ? `${(n / 10_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}만원` : `${n.toLocaleString()}원`;
-}
-
 /** 내 농사 결과: 수확률·상품 비율·등급 + 위기 때 피해 (12-08 회의: "기본 온실" 비교는 뜻이 모호해서 뺌) */
 function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
   const { mine, crises } = compare;
@@ -283,6 +265,67 @@ function ResultRow({ label, value }: { label: string; value: string }) {
       </AppText>
       <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.primary }]}>
         {value}
+      </AppText>
+    </View>
+  );
+}
+
+/** 맨 위 한 줄: 매출 − 비용 = 순이익, 소득률을 실제 농가와 비교 */
+function ProfitPanel({ budget }: { budget: BudgetReport }) {
+  const good = budget.profitRate >= REAL_PROFIT_RATE;
+  return (
+    <View style={styles.compare}>
+      <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
+        이번 농사 수입
+      </AppText>
+      <AppText variant="body" style={{ color: Colors.text }}>
+        매출 {wonSigned(budget.revenue)} − 비용 {wonSigned(budget.cost)} ={' '}
+        <AppText weight="bold" style={{ color: budget.profit >= 0 ? FarmColors.goodText : Colors.dangerDark }}>
+          순이익 {wonSigned(budget.profit)}
+        </AppText>
+      </AppText>
+      <AppText variant="caption" style={{ color: good ? FarmColors.goodText : Colors.textMuted }}>
+        소득률 {budget.profitRate}% · 실제 토마토 농가 평균 {REAL_PROFIT_RATE}% (2024 농산물소득조사)
+      </AppText>
+      <AppText variant="tiny">
+        10a(약 300평) 기준. 수확 {budget.harvestKg.toLocaleString()}kg(상품만)에 수확한 달의 토마토 가격을 곱했어요. 자세한 내용은 농사 장부에서 볼 수 있어요.
+      </AppText>
+    </View>
+  );
+}
+
+const GROUP_ORDER: LedgerGroup[] = ['설비 설치', '설비 운영', '소모', '위기 대응', '기본 경영비', '일손'];
+
+/** 농사 장부: 매출(수확 주별) → 비용(종류별 소계) → 순이익 */
+function LedgerTab({ budget }: { budget: BudgetReport }) {
+  const sales = budget.items.filter((i) => i.group === '매출').sort((a, b) => parseInt(a.label) - parseInt(b.label));
+  return (
+    <View style={styles.ledger}>
+      <LedgerRow label="매출" value={wonSigned(budget.revenue)} bold />
+      {sales.length === 0 ? (
+        <AppText variant="caption">수확한 토마토가 없어요.</AppText>
+      ) : (
+        sales.map((i) => <LedgerRow key={i.label} label={`  ${i.label}`} value={wonSigned(i.amount)} note={`  ${i.detail}`} />)
+      )}
+      <View style={styles.divider} />
+      {GROUP_ORDER.map((g) => {
+        const list = budget.items.filter((i) => i.group === g);
+        if (!list.length) return null;
+        const total = list.reduce((s, i) => s + i.amount, 0);
+        return (
+          <View key={g} style={{ gap: Spacing.xs }}>
+            <LedgerRow label={g} value={total ? `−${wonSigned(total)}` : '0원'} minus={total > 0} bold />
+            {list.map((i) => (
+              <LedgerRow key={`${g}-${i.label}`} label={`  ${i.label}`} value={i.amount ? `−${wonSigned(i.amount)}` : '0원'} note={`  ${i.detail}`} />
+            ))}
+          </View>
+        );
+      })}
+      <View style={styles.divider} />
+      <LedgerRow label="비용 합계" value={`−${wonSigned(budget.cost)}`} minus bold />
+      <LedgerRow label="순이익" value={wonSigned(budget.profit)} bold />
+      <AppText variant="tiny">
+        설비는 처음 쓸 때 설치하고, 설치비는 여러 해에 나눈 이번 작기 몫만 넣었어요. 일손은 농가 본인 노동이라 0원이에요(농산물소득조사 경영비 기준). 근거: 농촌진흥청 농산물소득조사·농업기술길잡이, 지원사업 단가, 농사용 전기요금 등.
       </AppText>
     </View>
   );
