@@ -214,8 +214,9 @@ export function adjustTemps(temps: (number | null)[], cards: CardId[], choice?: 
 }
 
 /**
- * 기본 관리: 실제 농부가 날씨와 상관없이 늘 하는 일. 물 주기와 곁순 따기를 한 주씩 번갈아 함 (한 주에 카드 1장).
- * 결과 화면 "기본 온실"(실측 + 기본 관리)과 등급 계산의 비교 기준. 게임 설정값.
+ * 물 주기와 곁순 따기를 한 주씩 번갈아 함 (한 주에 카드 1장). 게임 설정값.
+ * 12-09부터 등급·결과 화면의 비교 기준으로는 쓰지 않음(등급은 내 상품 수확률만으로).
+ * 모범 대응(suggestCards)의 물·곁순 순서와 생육 점검(scripts/check-growth.mts)에만 씀.
  */
 export function basicCareCards(week: number): CardId[] {
   return week % 2 === 1 ? ['water'] : ['prune'];

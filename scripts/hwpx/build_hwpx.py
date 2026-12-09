@@ -1,8 +1,8 @@
 # 팀 문서 hwpx 만들기: 템플릿 hwpx의 표지·꼬리말·스타일(header.xml)을 그대로 쓰고 본문만 내용 파일로 새로 만듦
 # 실행 (저장소 맨 위 폴더에서):
 #   python scripts/hwpx/build_hwpx.py <템플릿.hwpx> <만들 파일.hwpx> <내용 모듈 이름>
-#   예) python scripts/hwpx/build_hwpx.py docs/합치기분석/팜로그_생육병해충_합치기분석_v0.2.hwpx docs/앱아키텍처/팜로그_앱아키텍처_v0.1.hwpx arch_content
-# 템플릿은 표지 4줄(제목·부제·설명·버전)이 있는 팀 문서(합치기분석 등)를 씀. 만든 뒤 npm run docs로 md 사본을 다시 만듦.
+#   예) python scripts/hwpx/build_hwpx.py docs/로직합치기분석/팜로그_생육병해충_합치기분석_v0.3.hwpx docs/앱아키텍처/팜로그_앱아키텍처_v0.1.hwpx arch_content
+# 템플릿은 표지 4줄(제목·부제·설명·버전)이 있는 팀 문서(로직합치기분석 등)를 씀. 만든 뒤 npm run docs로 md 사본을 다시 만듦.
 # 내용 모듈(*_content.py): TITLE, SUBTITLE, LINE, VERSION, FOOTER, DOC_TITLE, BLOCKS
 #   BLOCKS 종류: ('h1', 제목[, 새 쪽]) ('h2', 제목) ('p', 글) ('bullets', [글]) ('green'|'yellow', [글]) ('code', [줄])
 #                ('table', [열 너비 비율], [머리글], [[칸]], 굵게 할 줄 번호들)   글 안의 **굵게** 표기 가능

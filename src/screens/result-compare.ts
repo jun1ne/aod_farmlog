@@ -1,10 +1,10 @@
 import {
   ACTION_CARDS,
-  applyWeek,
-  createInitialState,
   getChoices,
+  nothingGame,
+  growthResult,
   summarize,
-  type EventChoice,
+  type GameSettings,
   type GameState,
   type GameSummary,
   type WeekData,
@@ -13,27 +13,14 @@ import {
 /**
  * 결과 화면 비교·장부 계산 (기획서 4.3 "실제 농부 관리만 vs 내 선택" → 화면에서는 "기본 온실 vs 내 온실", 7장 "사용 예산")
  *
- * ⚠ 화면 확인용 임시 계산. 엔진의 applyWeek·summarize를 그대로 다시 돌려서 만든다.
- *   엔진 계산이 바뀌면 숫자도 저절로 바뀐다. 실제 농가(스마트팜 데이터 마트) 비교는 데이터가 오면 더함.
+ * 12-09 결정: 비교 기준 = "아무것도 안 했을 때"(파주 실측 그대로, 카드·위기 대응 없음. 물·곁순도 안 함)를
+ * 생육 + 병해충까지 끝까지 돌린 판 (엔진 grade.ts nothingGame, 판마다 한 번만 계산). 예전 "기본 관리" 비교는 뺌.
+ * 실제 농가(스마트팜 데이터 마트) 비교는 데이터가 오면 더함.
  */
 
-/** "기본 온실" = 같은 주 데이터에 내 할 일 카드도, 위기 대응도 더하지 않은 경우 */
-const NO_RESPONSE: EventChoice = {
-  id: 'farmer-only',
-  label: '추가 대응 없음',
-  summary: '',
-  labor: 0,
-  cost: 0,
-  mitigation: 0,
-  effects: [],
-  result: '',
-};
-
-export function simulateFarmerOnly(weeks: WeekData[]): GameState {
-  return weeks.reduce(
-    (state, week) => applyWeek(state, week, [], week.event ? NO_RESPONSE : undefined),
-    createInitialState(),
-  );
+/** 아무것도 안 했을 때의 판 */
+export function simulateFarmerOnly(weeks: WeekData[], settings: GameSettings): GameState {
+  return nothingGame(weeks, settings);
 }
 
 export type CrisisCompare = {
@@ -52,9 +39,18 @@ export type FarmerCompare = {
   crises: CrisisCompare[];
 };
 
-export function compareWithFarmer(state: GameState, weeks: WeekData[]): FarmerCompare {
+export function compareWithFarmer(state: GameState, weeks: WeekData[], settings: GameSettings): FarmerCompare {
   const mine = summarize(state);
-  const farmer = summarize(simulateFarmerOnly(weeks));
+  const farmerState = simulateFarmerOnly(weeks, settings);
+  const farmer = summarize(farmerState);
+
+  // 위기 주에 생육으로 잃은 열매(수확 %). summary는 상위 5줄만 남기므로 로그에서 직접 셈 (summary.ts와 같은 식)
+  const crisisLossPct = (s: GameState, week: number) => {
+    const lost = s.log.find((x) => x.week === week)?.growth.losses;
+    if (!lost) return 0;
+    const potential = Math.max(1, growthResult(s.growth).potentialFruits);
+    return Math.round(((lost.heat + lost.warmNight + lost.cold + lost.crack) / potential) * 100);
+  };
 
   const crises: CrisisCompare[] = state.log
     .filter((l) => l.event)
@@ -62,14 +58,13 @@ export function compareWithFarmer(state: GameState, weeks: WeekData[]): FarmerCo
       const event = l.event!;
       const weekEvent = weeks[l.week - 1]?.event;
       const choice = weekEvent ? getChoices(weekEvent).find((c) => c.id === event.choiceId) : undefined;
-      const lossOf = (s: GameSummary) => s.losses.find((x) => x.week === l.week && x.kind === event.kind)?.lossPct ?? 0;
       return {
         week: l.week,
         title: event.title,
         kind: event.kind,
-        myChoice: choice?.label ?? '대응',
-        farmerLossPct: lossOf(farmer),
-        myLossPct: lossOf(mine),
+        myChoice: choice?.label ?? '대응 안 함',
+        farmerLossPct: crisisLossPct(farmerState, l.week),
+        myLossPct: crisisLossPct(state, l.week),
       };
     });
 

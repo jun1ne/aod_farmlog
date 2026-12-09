@@ -105,15 +105,10 @@ export type ActionCard = {
 export type WeekLog = {
   week: number;
   cards: CardId[];
-  event?: { id: string; kind: EventKind; title: string; choiceId: string; mitigation: number };
-  /** 그 주에 30°C를 넘은 시간 */
-  hotHours: number;
-  /** 그 주에 10°C 아래였던 시간 */
-  coldHours: number;
-  /** 그 주에 습도 90% 이상이었던 시간 */
-  humidHours: number;
-  /** 물을 너무 많이 준 주 */
-  overWatered: boolean;
+  /** 위기 주의 기록. 대응을 고르지 않았으면 choiceId = 'none' (12-09: 쓰지 않게 된 mitigation 뺌) */
+  event?: { id: string; kind: EventKind; title: string; choiceId: string };
+  /** 그 주 생육에 일어난 일: 고온·저온 시간, 원인별 잃은 열매, 화방 사건 (growth.ts growWeek) */
+  growth: GrowthWeekReport;
   /** 그 주 끝 병해충 피해 상태 (src/engine/pest.ts, 담당: 최준원) */
   pest?: PestWeekLog;
 };
@@ -123,18 +118,16 @@ export type GameState = {
   /** 다음에 진행할 주차 (1부터) */
   week: number;
   budget: number;
-  /** 작물 활력 0~100 */
+  /** 작물 활력 0~100 (growth.vitality를 화면용으로 옮겨 둔 값) */
   vitality: number;
-  /** 수분 0~100 (50 근처가 알맞음) */
+  /** 흙 수분 0~100 (growth.water를 화면용으로 옮겨 둔 값, 30 미만 마름·80 초과 과습) */
   water: number;
-  /** 성장 점수 (누적) */
-  growth: number;
-  /** 착과율 0~1 */
-  fruitSet: number;
+  /** 생육 상태: 작기 달력·화방별 착과·활력·수분·곁순 (growth.ts, 12-09 로직 합치기 때 넣음) */
+  growth: GrowthState;
   /** 병해 위험 0~100 (병해충 계산의 가장 높은 위험 점수) */
   diseaseRisk: number;
-  /** 병해충 계산 상태 (첫 주를 진행할 때 만들어짐) */
-  pest?: PestState;
+  /** 병해충 계산 상태 (판 시작 때 생육 달력을 넣어 만듦) */
+  pest: PestState;
   /** 이번 판에 새로 얻은 도감 항목 */
   dex: string[];
   log: WeekLog[];
@@ -147,6 +140,8 @@ export type GameSummary = {
   harvestPct: number;
   /** 상품 비율 % */
   qualityPct: number;
+  /** 상품 수확률 % = 상품으로 거둔 양 ÷ 피해 없이 다 거뒀을 때 양 — 등급 점수 (12-09) */
+  premiumHarvestPct: number;
   budgetLeft: number;
   budgetUsed: number;
   crisisHandled: number;
@@ -280,6 +275,13 @@ export type GrowthResult = {
    * 열매 수(착과·기형과·열과)와 크기(활력)를 함께 반영. 비율이라 열매 무게·화방당 열매 수 설정값과 상관없음
    */
   harvestPct: number;
+  /**
+   * 상품 수확률 % = 상품으로 거둔 무게 ÷ 피해 없고 활력 100일 때 무게 (소수 첫째 자리).
+   * 양(착과·크기)과 품질(빛 부족)을 한 숫자로 — 등급 점수의 생육 쪽 값 (12-09)
+   */
+  premiumHarvestPct: number;
+  /** 활력이 낮아(물 부족·곁순·고온·저온) 열매가 작아져 줄어든 수확 % (무게 기준) */
+  sizeLossPct: number;
   /** 상품 비율 % = 상품 ÷ 팔 수 있는 열매 */
   premiumPct: number;
   /** 포기당 예상 수확량(kg), 열매 크기에 활력 반영. potentialKg처럼 게임 안 값이라 화면에 보여 주지 않음 (점검 스크립트용) */

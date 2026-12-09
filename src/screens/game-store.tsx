@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { loadWeeks } from '@/data';
 import {
@@ -15,8 +15,6 @@ import {
   type GameState,
   type WeekData,
 } from '@/engine';
-// 병해충 상태 만들기 (최준원 파일). engine/index.ts(박서우 파일)에 내보내기를 더하기 전까지 직접 가져옴
-import { createPestState } from '@/engine/pest';
 
 import { pestUnlocks, unlocksForWeek } from './dex-unlocks';
 import { addRecord, type RecordBook, type RecordResult } from './records';
@@ -66,18 +64,25 @@ const KEY = { dex: 'farmlog.dex', records: 'farmlog.records', save: 'farmlog.sav
 /**
  * 하던 판 저장 형식 버전. GameState 모양이 바뀌면 올림 → 버전이 다른 저장본은 불러오지 않고 새 판으로 시작
  * 2 (12-07): 병해충 상태에 생육 달력(crop) 추가
+ * 3 (12-09): 로직 합치기 — GameState에 생육 상태(growth), WeekLog에 생육 report, 판 길이 = 작기 주 수
  */
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 /** 하던 판 저장 모양 */
 type SavedGame = { version: number; settings: GameSettings; state: GameState; eventChoiceId?: string };
 
-/** 새 판 상태: 시작 값 + 생육 달력을 넣은 병해충 상태 (열매·꽃 기간을 화방 날짜로 계산) */
+/**
+ * 한 판에서 진행하는 주: 정식 주부터 수확이 끝나는 주까지 (작기 주 수 = 생육 달력 totalWeeks, 시작 화면에 보이는 주 수와 같음)
+ * 주 데이터 파일은 작기보다 길 수 있음 (예: 연동 봄 파일 14주, 작기 13주)
+ */
+function playWeeks(settings: GameSettings): WeekData[] {
+  const all = loadWeeks(settings);
+  return all.slice(0, computeCalendar(all, settings).totalWeeks);
+}
+
+/** 새 판 상태: 생육 상태(작기 달력·화방) + 같은 달력을 넣은 병해충 상태 */
 function newGameState(settings: GameSettings): GameState {
-  const weeks = loadWeeks(settings);
-  const fresh = createInitialState();
-  if (!weeks.length) return fresh;
-  return { ...fresh, pest: createPestState(weeks[0].startDate, computeCalendar(weeks, settings)) };
+  return createInitialState(playWeeks(settings), settings);
 }
 
 function union(a: string[], b: string[]) {
@@ -117,7 +122,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   /** 저장된 판을 불러오기 전에 새 판을 시작했으면 불러온 판으로 덮어쓰지 않게 */
   const startedRef = useRef(false);
 
-  const weeks = loadWeeks(settings);
+  // 화면들이 같은 배열을 쓰도록 조합이 바뀔 때만 새로 만듦 (등급 기준 계산을 배열마다 한 번만 하려고)
+  const weeks = useMemo(() => playWeeks(settings), [settings]);
   const currentWeek = weeks[state.week - 1];
 
   // 앱을 켤 때 기기에 저장된 도감·기록·하던 판 불러오기
@@ -130,7 +136,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     load<SavedGame>(KEY.save).then((saved) => {
       if (!saved?.settings || !saved.state || startedRef.current) return;
-      if (saved.version !== SAVE_VERSION) {
+      if (saved.version !== SAVE_VERSION || !saved.state.growth) {
         // 예전 형식으로 저장된 판은 계산이 맞지 않으니 버리고 새 판으로
         AsyncStorage.removeItem(KEY.save).catch(() => {});
         return;

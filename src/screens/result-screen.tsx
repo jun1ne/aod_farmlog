@@ -38,8 +38,8 @@ export default function ResultScreen() {
   const router = useRouter();
   const { state, settings, weeks, start, lastResult } = useGame();
   const [tab, setTab] = useState<Tab>('cause');
-  const summary = summarize(state);
-  const compare = useMemo(() => compareWithFarmer(state, weeks), [state, weeks]);
+  const summary = useMemo(() => summarize(state), [state]);
+  const compare = useMemo(() => compareWithFarmer(state, weeks, settings), [state, weeks, settings]);
   const ledger = useMemo(() => buildLedger(state, weeks), [state, weeks]);
 
   const hero = (
@@ -54,7 +54,7 @@ export default function ResultScreen() {
             수확 완료!
           </AppText>
           <AppText style={{ color: Colors.onPrimary, fontSize: 17 }}>
-            목표의 <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 17 }}>{summary.harvestPct}%</AppText> 수확 · 상품 비율 {summary.qualityPct}%
+            상품 수확 <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 17 }}>{summary.premiumHarvestPct}%</AppText> · 수확 {summary.harvestPct}% · 상품 비율 {summary.qualityPct}%
           </AppText>
         </View>
         <View style={styles.grade}>
@@ -235,20 +235,20 @@ function won(n: number) {
   return n >= 10_000 ? `${(n / 10_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}만원` : `${n.toLocaleString()}원`;
 }
 
-/** 기본 온실(파주 실측 그대로) vs 내 온실(내 선택 더함) (기획서 4.3) */
+/** 아무것도 안 했을 때(파주 실측 그대로, 카드·위기 대응 없음) vs 내 온실(내 선택 더함) — 12-09 기본 관리 비교를 바꿈 */
 function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
   const { farmer, mine, crises } = compare;
-  const diff = mine.harvestPct - farmer.harvestPct;
+  const diff = mine.premiumHarvestPct - farmer.premiumHarvestPct;
   const headline =
     diff > 0
-      ? `내 온실이 기본 온실보다 수확을 ${diff}%p 더 지켰어요`
+      ? `내 관리로 상품 수확이 ${diff}%p 늘었어요`
       : diff < 0
-        ? `내 온실이 기본 온실보다 수확이 ${-diff}%p 적었어요`
-        : '내 온실과 기본 온실의 수확이 같았어요';
+        ? `아무것도 안 했을 때보다 상품 수확이 ${-diff}%p 적었어요`
+        : '아무것도 안 했을 때와 상품 수확이 같았어요';
   return (
     <View style={styles.compare}>
       <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
-        기본 온실 vs 내 온실
+        아무것도 안 했을 때 vs 내 온실
       </AppText>
       <AppText variant="body" style={{ color: diff >= 0 ? FarmColors.goodText : Colors.dangerDark }}>
         {headline}
@@ -256,19 +256,20 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
       <View style={styles.compareHead}>
         <View style={{ flex: 1 }} />
         <AppText variant="caption" style={styles.compareCol}>
-          기본 온실
+          안 했을 때
         </AppText>
         <AppText variant="caption" style={[styles.compareCol, { color: Colors.primary }]}>
           내 온실
         </AppText>
       </View>
+      <CompareRow label="상품 수확" a={`${farmer.premiumHarvestPct}%`} b={`${mine.premiumHarvestPct}%`} />
       <CompareRow label="수확률" a={`${farmer.harvestPct}%`} b={`${mine.harvestPct}%`} />
       <CompareRow label="상품 비율" a={`${farmer.qualityPct}%`} b={`${mine.qualityPct}%`} />
       <CompareRow label="등급" a={farmer.grade} b={mine.grade} />
       {crises.length ? (
         <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
           <AppText weight="bold" style={{ fontSize: 14, color: Colors.textMuted }}>
-            위기 때 피해 (기본 온실 → 내 온실)
+            위기 때 피해 (안 했을 때 → 내 온실)
           </AppText>
           {crises.map((c) => (
             <View key={c.week} style={styles.crisis}>
@@ -298,8 +299,8 @@ function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
       ) : null}
       {/* TODO: 스마트팜 데이터 마트 "비슷한 날 다른 토마토 농가" 비교 (기획서 v0.4 2.1·7장) */}
       <AppText variant="tiny">
-        기본 온실 = 파주 농가가 실제로 관리한 온실 기록에 내 카드·위기 대응을 더하지 않고 계산한 값이에요(임시 계산). 다른
-        토마토 농가와의 비교는 데이터 연결 후 추가돼요.
+        안 했을 때 = 파주 온실 실측 기록 그대로, 물 주기·곁순 따기를 포함해 카드와 위기 대응을 하나도 고르지 않고 계산한
+        값이에요. 다른 토마토 농가와의 비교는 데이터 연결 후 추가돼요.
       </AppText>
     </View>
   );
