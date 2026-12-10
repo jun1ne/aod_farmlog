@@ -1,23 +1,95 @@
 {
-  "source": "임시: 농촌진흥청 스마트팜 현장 농가 판매 기록(data.go.kr 15108734)의 완숙토마토 달별 kg당 판매가 중앙값. 1~7월은 2025년 출하, 8~12월은 2023년 출하(2025년 하반기 자료 없음). KAMIS 2025 도매가를 받으면(npm run data:price) 이 파일이 바뀜",
-  "region": "전국 현장 농가",
-  "item": "완숙토마토",
-  "market": "농가 판매가",
+  "source": "KAMIS 지역별 품목별 도·소매가격 (data.go.kr 15156062)",
+  "region": "서울",
+  "item": "토마토",
+  "market": "중도매 · 상품",
   "unit": "원/kg",
   "year": 2025,
-  "fetchedAt": "2026-12-09",
+  "fetchedAt": "2026-12-10",
   "months": [
-    { "month": 1, "avg": 2600, "days": 565 },
-    { "month": 2, "avg": 2952, "days": 516 },
-    { "month": 3, "avg": 2941, "days": 611 },
-    { "month": 4, "avg": 2400, "days": 665 },
-    { "month": 5, "avg": 1812, "days": 697 },
-    { "month": 6, "avg": 1500, "days": 557 },
-    { "month": 7, "avg": 2000, "days": 187 },
-    { "month": 8, "avg": 3000, "days": 1463 },
-    { "month": 9, "avg": 4000, "days": 1206 },
-    { "month": 10, "avg": 4200, "days": 1545 },
-    { "month": 11, "avg": 2459, "days": 827 },
-    { "month": 12, "avg": 2916, "days": 403 }
+    {
+      "month": 1,
+      "avg": 3020,
+      "min": 2600,
+      "max": 3440,
+      "days": 2
+    },
+    {
+      "month": 2,
+      "avg": 4040,
+      "min": 3320,
+      "max": 4840,
+      "days": 3
+    },
+    {
+      "month": 3,
+      "avg": 3653,
+      "min": 3200,
+      "max": 4040,
+      "days": 3
+    },
+    {
+      "month": 4,
+      "avg": 2800,
+      "min": 2280,
+      "max": 3080,
+      "days": 3
+    },
+    {
+      "month": 5,
+      "avg": 2120,
+      "min": 1960,
+      "max": 2280,
+      "days": 2
+    },
+    {
+      "month": 6,
+      "avg": 2000,
+      "min": 1600,
+      "max": 2320,
+      "days": 3
+    },
+    {
+      "month": 7,
+      "avg": 3027,
+      "min": 1960,
+      "max": 4560,
+      "days": 3
+    },
+    {
+      "month": 8,
+      "avg": 3300,
+      "min": 3120,
+      "max": 3480,
+      "days": 2
+    },
+    {
+      "month": 9,
+      "avg": 4413,
+      "min": 3480,
+      "max": 5040,
+      "days": 3
+    },
+    {
+      "month": 10,
+      "avg": 4100,
+      "min": 3840,
+      "max": 4360,
+      "days": 2
+    },
+    {
+      "month": 11,
+      "avg": 4560,
+      "min": 3680,
+      "max": 5760,
+      "days": 3
+    },
+    {
+      "month": 12,
+      "avg": 3600,
+      "min": 3600,
+      "max": 3600,
+      "days": 1
+    }
   ]
 }
