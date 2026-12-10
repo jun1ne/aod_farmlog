@@ -36,7 +36,9 @@ def runs_xml(runs, normal=C_NORMAL, bold=C_BOLD):
     if isinstance(runs, str):
         parts = re.split(r'\*\*(.+?)\*\*', runs)
         runs = [(t, i % 2 == 1) for i, t in enumerate(parts) if t]
-    return ''.join(f'<hp:run charPrIDRef="{bold if b else normal}"><hp:t>{escape(t)}</hp:t></hp:run>' for t, b in runs)
+    xml = ''.join(f'<hp:run charPrIDRef="{bold if b else normal}"><hp:t>{escape(t)}</hp:t></hp:run>' for t, b in runs)
+    # 빈 글(빈 표 칸 등)도 run 하나는 있어야 함 — run 없는 문단이 있으면 한글이 "손상된 파일"로 열지 못함
+    return xml or f'<hp:run charPrIDRef="{normal}"><hp:t/></hp:run>'
 
 
 def para(ppr, runs, style=0, normal=C_NORMAL, bold=C_BOLD, page_break=False):

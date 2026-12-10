@@ -178,6 +178,11 @@ def main():
     if failed:
         print(f'{failed}개 실패 → 파일을 만들지 않음')
         sys.exit(1)
+    if not docx:
+        # 한글이 저장해 둔 줄 배치(linesegarray)는 글자 위치로 줄을 기억함. 글이 짧아지면 줄 위치가 글 길이를 넘어
+        # 한글이 "손상된 파일"로 열지 못함(12-10 앱아키텍처 v0.4). 지우면 한글이 열 때 줄을 다시 계산함
+        for i in targets:
+            xmls[i] = re.sub(r'<hp:linesegarray>.*?</hp:linesegarray>', '', xmls[i], flags=re.S)
     out = [(info, xmls[i].encode('utf-8') if i in xmls else data) for i, (info, data) in enumerate(items)]
     write_hwpx(dst, out)
     print(f'ok {len(mod.EDITS)}개 바꿈 → {dst}')
