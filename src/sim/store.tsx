@@ -1,0 +1,131 @@
+/**
+ * 창업 시뮬레이터 진행 상태 (담당: 최준원)
+ * 설계 → (이번 주 설정 → 1주 재생)을 매주 반복 → 리포트. 기기에만 저장 (AsyncStorage farmlog.farm).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import type { EventChoice } from '@/engine';
+
+import { DEFAULT_PLAN, type FarmPlan } from './farm-plan';
+import { DEFAULT_SETPOINTS, type MyWeek, type Setpoints } from './greenhouse';
+import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
+
+const KEY = 'farmlog.farm';
+const VERSION = 1;
+
+type Saved = {
+  version: number;
+  plan: FarmPlan;
+  started: boolean;
+  weekIndex: number;
+  core: SeasonCore;
+  results: WeekResult[];
+  setpoints: Setpoints;
+  pestPlan: PestPlan;
+};
+
+type FarmContextValue = {
+  /** 저장된 판을 다 불러왔는지 */
+  ready: boolean;
+  plan: FarmPlan;
+  /** 설계를 마치고 운영을 시작했는지 */
+  started: boolean;
+  weekIndex: number;
+  totalWeeks: number;
+  finished: boolean;
+  core: SeasonCore;
+  results: WeekResult[];
+  setpoints: Setpoints;
+  pestPlan: PestPlan;
+  /** 설계 화면에서 고르는 중인 값 (운영 시작 전) */
+  setPlan: (plan: FarmPlan) => void;
+  startFarm: (plan: FarmPlan) => void;
+  setSetpoints: (sp: Setpoints) => void;
+  setPestPlan: (p: PestPlan) => void;
+  /** 재생이 끝난 주를 엔진에 넣어 진행 */
+  finishWeek: (my: MyWeek, choice?: { choice: EventChoice; title: string }) => WeekResult;
+  reset: () => void;
+};
+
+const FarmContext = createContext<FarmContextValue | null>(null);
+
+export function FarmProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [plan, setPlan] = useState<FarmPlan>(DEFAULT_PLAN);
+  const [started, setStarted] = useState(false);
+  const [weekIndex, setWeekIndex] = useState(0);
+  const [core, setCore] = useState<SeasonCore>(() => newSeason(DEFAULT_PLAN));
+  const [results, setResults] = useState<WeekResult[]>([]);
+  const [setpoints, setSetpoints] = useState<Setpoints>(DEFAULT_SETPOINTS);
+  const [pestPlan, setPestPlan] = useState<PestPlan>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const s = JSON.parse(raw) as Saved;
+        if (s.version !== VERSION) return;
+        setPlan(s.plan);
+        setStarted(s.started);
+        setWeekIndex(s.weekIndex);
+        setCore(s.core);
+        setResults(s.results);
+        setSetpoints(s.setpoints);
+        setPestPlan(s.pestPlan);
+      })
+      .catch(() => {})
+      .finally(() => setReady(true));
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const s: Saved = { version: VERSION, plan, started, weekIndex, core, results, setpoints, pestPlan };
+    AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
+  }, [ready, plan, started, weekIndex, core, results, setpoints, pestPlan]);
+
+  const totalWeeks = useMemo(() => seasonData(plan).weeks.length, [plan]);
+
+  const startFarm = useCallback((p: FarmPlan) => {
+    setPlan(p);
+    setStarted(true);
+    setWeekIndex(0);
+    setCore(newSeason(p));
+    setResults([]);
+    setSetpoints(DEFAULT_SETPOINTS);
+    setPestPlan(null);
+  }, []);
+
+  const finishWeek = useCallback(
+    (my: MyWeek, choice?: { choice: EventChoice; title: string }) => {
+      const out = runWeek(plan, core, weekIndex, my, setpoints, pestPlan, choice);
+      setCore(out.core);
+      setResults((r) => [...r, out.result]);
+      setWeekIndex((i) => i + 1);
+      setPestPlan(null);
+      return out.result;
+    },
+    [plan, core, weekIndex, setpoints, pestPlan],
+  );
+
+  const reset = useCallback(() => {
+    setStarted(false);
+    setWeekIndex(0);
+    setResults([]);
+    setCore(newSeason(plan));
+    setPestPlan(null);
+  }, [plan]);
+
+  const value: FarmContextValue = {
+    ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
+    core, results, setpoints, pestPlan,
+    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset,
+  };
+  return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;
+}
+
+export function useFarm() {
+  const v = useContext(FarmContext);
+  if (!v) throw new Error('FarmProvider 안에서만 쓸 수 있어요');
+  return v;
+}

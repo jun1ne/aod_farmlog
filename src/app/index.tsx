@@ -1,1 +1,1 @@
-export { default } from '@/screens/start-screen';
+export { default } from '@/screens/farm/home-screen';

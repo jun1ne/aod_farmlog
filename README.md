@@ -68,6 +68,8 @@ npx expo start
 | `src/data/` | 앱이 읽는 정제된 주 단위 JSON과 불러오기(`index.ts`). 지금은 가짜 데이터(`sample-weeks.ts`)만 있음 | 박서우 |
 | `src/engine/` | 게임 엔진: 생육 로직(`growth.ts`), 병해충 로직, 행동 카드 효과, 결과 계산. 화면 없는 TypeScript 함수만 | 생육 박서우 · 병해충 최준원 |
 | `src/screens/` | 시작·플레이·이벤트·결과 화면, 게임 진행 상태 관리(`game-store.tsx`) | 최준원 |
+| `src/sim/` | 창업 시뮬레이터: 설계별 투자비·지원금·회수 기간(`farm-plan.ts`), 지역 날씨(`regions.ts`), 설정값으로 움직이는 내 온실(`greenhouse.ts`), 엔진을 한 주씩 돌리는 연결(`season.ts`), 진행 저장(`store.tsx`), 지원사업·임대형·교육 목록(`support-info.ts`). 엔진 파일은 고치지 않고 불러다 씀 | 최준원 |
+| `src/screens/farm/` | 창업 시뮬레이터 화면(시작·설계·이번 주 설정·1주 재생·리포트·다음 단계·테스트)과 공통 부품(`ui.tsx`, 온실 그림 `greenhouse-art.tsx`, 내 토마토 `plant-card.tsx`) | 최준원 |
 | `src/app/` | 화면 연결(화면 이동). 각 파일은 `src/screens/`의 화면을 불러오기만 함 | 최준원 |
 | `src/components/`, `src/constants/` | 공통 부품·색상 | 최준원 (고칠 때 알리기) |
 | `docs/` | 기획서, 역할·일정 문서 | 함께 |
@@ -109,6 +111,11 @@ npx expo start
   - `growthStageOfWeek(calendar, week)`: 생육 단계 이름 (정식·뿌리 내리기 / 개화·착과기 / 열매 키우기 / 수확기)
   - 효과 크기는 게임 설정값 `GROWTH_RULES`·`ACTION_RULES`에 모아 둠. `npm run check:growth`(`scripts/check-growth.mts`)로 2025년 4조합의 달력이 기대 날짜와 같은지, 관리 방식별 결과·등급을 확인
 - 시작 조건 `GameSettings`: `{ greenhouse: 'multi'(연동) | 'single'(단동), season: 'spring'(봄재배, 반촉성 3/16 정식) | 'autumn'(가을재배, 억제 9/9 정식 — 12/2 'forcing'에서 바꿈), year }` (2025년 고정)
+- 지역 날씨 `src/data/weather/{지역}.json` (창업 시뮬레이터, 담당 최준원): `npm run data:weather`(`scripts/weather/make-weather.mjs`)가 기상청 지상(ASOS) 시간자료 CSV를 정리해 만듦
+  - `{ id, name, station, source, series: { '2025_spring' | '2025_autumn': { start, temp[], humidity[], solar[] } } }` — 작기 시작일부터 112일(2,688시간)의 1시간 값. 빈 시간은 앞뒤 값으로 채움. 일사 단위 MJ/㎡
+  - 지금은 파주(99)만 있음. 다른 지역은 기상청 API 활용신청 뒤 같은 모양으로 추가하고 `src/sim/regions.ts`의 `ready`를 켬
+  - 내 온실 온도: 위 주 단위 `WeekData`(지금은 파주 온실 기록, 스마트팜코리아 작물별 데이터로 바꿀 예정)를 기준으로 설정값을 적용(`simulateWeek`). 난방은 설정 온도 아래로 내려가면 켜지고 그 칸 온도를 설정 온도로 맞춤. 난방비 = 열손실(피복 열관류율 × 면적 × 1.4 × (설정 − 바깥)) × (커튼 0.4) ÷ 히트펌프 COP 3 × 65.9원/kWh. 낮에 환기 설정을 넘으면 넘은 만큼의 40%만 남김(게임 설정값)
+- 설계 `FarmPlan` (`src/sim/farm-plan.ts`): `{ region, crop, season, mode('build'|'rent'), area(1000|3300), structure('multi'|'single'), cover('vinyl'|'glass'), method('soil'|'hydro'), level(0|1|2) }`. `investmentOf(plan)`이 온실 시공·장비·지원·융자·내 돈·1년 소득(2024 농산물소득조사)·회수 기간(내 돈 ÷ 1년 소득)을 돌려줌. 금액 단위는 만 원
 - 교육·체험 연결 `src/data/education.json` (결과 화면 "진짜로 배워보기"): `npm run data:education`(`data/fetch-education.mjs`)이 만듦
   - `{ eventsUpdatedAt, events[], villages[], sources[] }`
   - `events[]`: 농촌진흥청 지방농촌진흥기관 행사일정 API(15160057), 전국 농업기술원·시군 농업기술센터 행사 중 아직 끝나지 않은 것. 파주 → 경기도 → 그 밖 순서 `{ id, center, region('paju'|'gyeonggi'|'other'), title, start, end, applyStart, applyEnd, place, capacity }` (날짜는 `YYYY-MM-DD`, 모르는 값은 `null`)
@@ -117,7 +124,11 @@ npx expo start
 
 ## 화면 흐름
 
-`/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
+창업 시뮬레이터(기본 화면, 12-11): `/` 시작 → `/farm-design` 새 스마트팜 설계(지역·작물·작형·방식·면적·온실·피복·재배·장비를 고르면 처음 투자비·지원·내 돈·회수 기간이 바로 바뀜) → `/setup` 이번 주 설정(난방 온도·환기 온도·관수·보온커튼. 움직이는 온실 그림, 예상 난방비) → `/replay` 1주 실측 재생(1시간씩, 온실과 "내 토마토"가 함께 자람, 내 온실·기준 기록·바깥 기온 그래프, 이슈가 생기면 멈추고 대응 선택, 주 끝에 생육·병해충 정리와 방제 선택) → 다음 주 `/setup` … → `/report` 창업 판단 리포트(돈 구성·운영 결과·다른 선택 비교) → `/next` 다음 단계(지원사업·임대형 스마트팜·교육). `/lab`은 한 작기를 자동으로 돌려 보는 테스트 화면. 진행은 AsyncStorage `farmlog.farm`에 저장.
+생육·병해충은 엔진(`growWeek`·`applyWeek`)을 그대로 부르고, 토마토만 운영할 수 있음(다른 작물은 비용만 계산).
+
+이전 게임 화면(`/classic`부터 시작):
+`/classic` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
 `/play` 플레이(12-07 B안): "온실 안 지금" = 센서 4칸(실측 + 고른 게 바뀌면 "내 온실 N" — `adjustEnvironment` 값, 광량은 하루 빛 양 DLI로 약함 1.5 미만·보통·강함 3.5 이상) + 탭 셋(온실 장면 `src/screens/parts/greenhouse-scene.tsx` — 고른 카드·위기 선택의 설비가 그림에 나타남 / 온도 그래프 / 습도 그래프, 점선 = 내 온실). 그 아래 내 토마토(활력·수분·병해 위험 가로 막대, 생육 단계 이름 `growthStageOfWeek`) → 박 농부 → 할 일 카드
 `/result` 결과: 맨 위 등급·수확률·상품 비율·순이익, "이번 농사 수입"(매출·비용·순이익·소득률, `src/engine/budget.ts`), 원인 분석(위기 피해 포함)·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
 

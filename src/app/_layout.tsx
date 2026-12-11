@@ -13,6 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Colors, FontFamily } from '@/constants/theme';
 import { GameProvider } from '@/screens/game-store';
+import { FarmProvider } from '@/sim/store';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -51,6 +52,7 @@ export default function RootLayout() {
     // 끌기 같은 손가락 동작(제스처)을 쓰려면 앱 전체를 감싸야 함
     <GestureHandlerRootView style={{ flex: 1 }}>
     <GameProvider>
+    <FarmProvider>
       <ThemeProvider value={navTheme}>
         <StatusBar style="dark" />
         <Stack
@@ -66,6 +68,13 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: Colors.background },
           }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="farm-design" options={{ headerShown: false }} />
+          <Stack.Screen name="setup" options={{ headerShown: false }} />
+          <Stack.Screen name="replay" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="report" options={{ headerShown: false }} />
+          <Stack.Screen name="next" options={{ headerShown: false }} />
+          <Stack.Screen name="lab" options={{ headerShown: false }} />
+          <Stack.Screen name="classic" options={{ headerShown: false }} />
           <Stack.Screen name="play" options={{ headerShown: false }} />
           <Stack.Screen name="event" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
           <Stack.Screen name="result" options={{ headerShown: false, gestureEnabled: false }} />
@@ -74,6 +83,7 @@ export default function RootLayout() {
           <Stack.Screen name="design" options={{ title: '디자인 부품' }} />
         </Stack>
       </ThemeProvider>
+    </FarmProvider>
     </GameProvider>
     </GestureHandlerRootView>
   );

@@ -108,7 +108,7 @@ export default function ResultScreen() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <GameButton label="다른 조건 도전" onPress={() => router.dismissTo('/')} />
+            <GameButton label="다른 조건 도전" onPress={() => router.dismissTo('/classic')} />
           </View>
         </View>
       }>

@@ -43,6 +43,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "docs": "node scripts/hwpx-to-md.mjs",
+    "data:weather": "node scripts/weather/make-weather.mjs",
     "data:education": "node data/fetch-education.mjs",
     "data:temp-weeks": "node data/make-temp-weeks.mjs",
     "data:price": "node data/fetch-price.mjs",
