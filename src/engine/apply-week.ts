@@ -1,4 +1,5 @@
 import { adjustEnvironment } from './actions';
+import { weekMoney, type WeekMoneyCtx } from './budget';
 import { ACTION_CARDS, START_BUDGET } from './cards';
 import { createGrowth, growWeek } from './growth';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
@@ -47,8 +48,14 @@ export function applyWeek(
   weekData: WeekData,
   chosenCards: CardId[],
   eventChoice?: EventChoice,
+  /** 예산 계산에 쓸 판 정보 (budget.ts, 담당: 최준원). 없으면 예전처럼 카드 cost만 뺌 */
+  money?: WeekMoneyCtx,
 ): GameState {
-  const cost = chosenCards.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0) + (eventChoice?.cost ?? 0);
+  // 예산 (budget.ts): 설비 설치 몫·운영비·소모·난방(실측 온도)·기본 경영비를 빼고, 수확하는 주엔 매출을 더함
+  const week$ = money ? weekMoney(state.installed ?? [], weekData, chosenCards, eventChoice, money) : null;
+  const cost = week$
+    ? week$.spent - week$.income
+    : chosenCards.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0) + (eventChoice?.cost ?? 0);
 
   // ① 내 온실 환경. 광량은 병해충 쪽 흐린 날 판정용이라 실측 그대로 넘김
   const env = adjustEnvironment(weekData, chosenCards, eventChoice);
@@ -70,6 +77,7 @@ export function applyWeek(
     ...state,
     week: state.week + 1,
     budget: state.budget - cost,
+    installed: week$ ? week$.installed : state.installed,
     growth,
     vitality: growth.vitality,
     water: growth.water,
@@ -91,6 +99,7 @@ export function applyWeek(
           : undefined,
         growth: report,
         pest: pestWeekLog(pestResult.state, pestResult.report),
+        money: week$?.items,
       },
     ],
   };

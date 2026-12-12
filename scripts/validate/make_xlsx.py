@@ -519,6 +519,13 @@ if MINE:
     if abs(gap) >= 5:
         concl.append(f"결과 화면 수확률({MINE['screen']['harvestPct']}%)과 검증 계산({MINE['finalPct']:.0f}%)이 {abs(gap):.0f}%p 다릅니다. "
                      '게임 화면 계산이 아직 생육·병해충을 합친 계산과 같지 않기 때문 → 12/9 로직 합치기에서 맞출 부분.')
+    # 잎 피해·병든 포기가 다 0에 가까우면 "반영 안 됨"으로 오해하기 쉬워서 이유를 적음 (12-09)
+    leaf_max = max((x['leafPct'] for x in MINE['weeks']), default=0)
+    plant_max = max((x['plantPct'] for x in MINE['weeks']), default=0)
+    basic_leaf = max((w['leafPct'] for p in R['pest'] if p['combo'] == MINE['combo'] for w in p['weekly']), default=0)
+    if leaf_max < 1 and plant_max < 1:
+        concl.append(f"잎 피해(최대 {leaf_max:.1f}%)·병든 포기(최대 {plant_max:.1f}%)가 거의 0인 것은 계산이 빠진 게 아니라, 이 판에서 병해충이 거의 안 생겼기 때문입니다 "
+                     f"(같은 판 기본 관리도 잎 피해 최대 {basic_leaf:.1f}%). 병든 포기는 시들음병·궤양병처럼 포기째 상하는 병이 퍼질 때만 올라갑니다.")
     s5.intro(f"게임에서 플레이한 판(플레이 {MINE['playedAt']})의 선택을 그대로 다시 계산해, 기본·최선 관리와 실제 수확량에 비교.", '\n'.join(concl))
     s5.section('결과')
     rows = [
@@ -535,7 +542,7 @@ if MINE:
     s5.section('주마다 고른 것과 결과')
     rows = [[f"{x['week']}주", x['date'][5:].replace('-', '/'), x['cards'], x['choice'] or '-', x['leafPct'] / 100, x['plantPct'] / 100, x['outbreaks'] or '-']
             for x in MINE['weeks']]
-    s5.table(['주', '시작일', '고른 카드', '위기 선택', '잎 피해', '병든 포기', '새로 생긴 병해충'], rows, align='cclccc' + 'l', fmt={5: '0%', 6: '0%'})
+    s5.table(['주', '시작일', '고른 카드', '위기 선택', '잎 피해', '병든 포기', '새로 생긴 병해충'], rows, align='cclccc' + 'l', fmt={5: '0.0%', 6: '0.0%'})
     s5.finish()
 
 # ═════════════ 기록 (실행마다 한 줄) ═════════════

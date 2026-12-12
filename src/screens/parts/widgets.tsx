@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
@@ -64,9 +65,12 @@ export function SelectCard({
   locked,
   filled,
   footer,
+  art,
   onPress,
 }: {
   title: string;
+  /** 제목 위 그림 (예: 온실 모양) */
+  art?: ReactNode;
   sub?: string;
   /** sub 아래 한 줄 더 (시작 화면 난이도 별 등) */
   footer?: React.ReactNode;
@@ -89,6 +93,7 @@ export function SelectCard({
         filledOn && styles.selectFilled,
         locked && styles.selectLocked,
       ]}>
+      {art}
       <AppText
         weight="bold"
         style={[styles.selectTitle, locked && { color: Colors.textSecondary }, filledOn && { color: Colors.onPrimary }]}>
@@ -181,12 +186,15 @@ export function SensorTile({
 export function ActionTile({
   label,
   hint,
+  cost,
   selected,
   disabled,
   onPress,
 }: {
   label: string;
   hint: string;
+  /** 금액 글 (예: "처음 설치 130만 원") */
+  cost?: string;
   selected?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -202,6 +210,11 @@ export function ActionTile({
         {label}
       </AppText>
       <AppText variant="caption">{hint}</AppText>
+      {cost ? (
+        <AppText variant="caption" weight="bold" style={{ color: Colors.text }}>
+          {cost}
+        </AppText>
+      ) : null}
     </Pressable>
   );
 }

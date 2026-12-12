@@ -6,14 +6,14 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { findDexCard } from '@/data/dex-cards';
-import { START_BUDGET, summarize } from '@/engine';
+import { summarize } from '@/engine';
+import { budgetReport, REAL_PROFIT_RATE, won as wonSigned, type BudgetReport, type LedgerGroup } from '@/engine/budget';
 
 import { useGame } from './game-store';
 import { EduSection } from './parts/edu-section';
 import { GameLayout } from './parts/game-layout';
 import { VerifyButton } from './parts/verify-button';
 import { GameButton, HomeButton } from './parts/widgets';
-import { buildLedger, compareWithFarmer, type FarmerCompare } from './result-compare';
 
 const GREENHOUSE_LABEL = { multi: '연동온실', single: '단동온실' } as const;
 const CAUSE_COLOR = {
@@ -33,14 +33,17 @@ const EDU_LINKS = [
 
 type Tab = 'cause' | 'ledger' | 'lesson';
 
-/** ④ 결과 화면: 등급·수확률·기본 온실과 비교·원인 분석·농사 장부·얻은 지식·교육 연결 */
+/** ④ 결과 화면: 등급·수확률·내 농사 결과(위기 때 피해)·원인 분석·농사 장부·얻은 지식·교육 연결 */
 export default function ResultScreen() {
   const router = useRouter();
   const { state, settings, weeks, start, lastResult } = useGame();
   const [tab, setTab] = useState<Tab>('cause');
-  const summary = useMemo(() => summarize(state), [state]);
-  const compare = useMemo(() => compareWithFarmer(state, weeks, settings), [state, weeks, settings]);
-  const ledger = useMemo(() => buildLedger(state, weeks), [state, weeks]);
+  const summary = summarize(state);
+  // 매출·비용 장부 (src/engine/budget.ts, 근거: docs/코드설명/08_예산_근거.txt)
+  const budget = useMemo(
+    () => budgetReport(state, weeks, settings, { harvestPct: summary.harvestPct, qualityPct: summary.qualityPct }),
+    [state, weeks, settings, summary.harvestPct, summary.qualityPct],
+  );
 
   const hero = (
     <View style={styles.hero}>
@@ -82,7 +85,7 @@ export default function ResultScreen() {
         </Pressable>
       ) : null}
       <View style={styles.tiles}>
-        <Tile label="남은 예산" value={won(summary.budgetLeft)} />
+        <Tile label="순이익" value={wonSigned(budget.profit)} />
         <Tile label="위기 대응" value={`${summary.crisisHandled} / ${summary.crisisTotal}`} />
         <Tile label="새 도감" value={`${summary.lessons.length}장`} />
       </View>
@@ -96,7 +99,7 @@ export default function ResultScreen() {
         <View style={styles.buttons}>
           <View style={{ flex: 1 }}>
             <GameButton
-              label="같은 해로 재도전"
+              label="같은 조건으로 재도전"
               outline
               onPress={() => {
                 start(settings);
@@ -105,13 +108,13 @@ export default function ResultScreen() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <GameButton label="다른 해 도전" onPress={() => router.dismissTo('/')} />
+            <GameButton label="다른 조건 도전" onPress={() => router.dismissTo('/')} />
           </View>
         </View>
       }>
       {/* ⚠ 개발용(웹): 이 판을 검증 도구로 보내 엑셀 열기 — 배포 빌드(__DEV__ false)·휴대폰에서는 안 보임 */}
       {__DEV__ && Platform.OS === 'web' ? <VerifyButton settings={settings} state={state} summary={summary} /> : null}
-      <FarmerComparePanel compare={compare} />
+      <ProfitPanel budget={budget} />
 
       <View style={styles.tabs}>
         <TabButton label="원인 분석" on={tab === 'cause'} onPress={() => setTab('cause')} />
@@ -148,27 +151,7 @@ export default function ResultScreen() {
           )}
         </View>
       ) : tab === 'ledger' ? (
-        <View style={styles.ledger}>
-          <LedgerRow label="예상 매출" value="시세 연결 준비 중" note="KAMIS 토마토 시세 기준 추정 (인증키를 받으면 연결)" muted />
-          <View style={styles.divider} />
-          <LedgerRow label="시작 예산" value={won(START_BUDGET)} />
-          {ledger.length === 0 ? (
-            <AppText variant="caption">돈이 드는 일을 하지 않았어요.</AppText>
-          ) : (
-            ledger.map((line) => (
-              <LedgerRow
-                key={line.label}
-                label={line.kind === 'card' ? `${line.label} ×${line.count}` : line.label}
-                value={`−${won(line.total)}`}
-                minus
-              />
-            ))
-          )}
-          <View style={styles.divider} />
-          <LedgerRow label="쓴 돈 합계" value={`−${won(summary.budgetUsed)}`} minus bold />
-          <LedgerRow label="남은 예산" value={won(summary.budgetLeft)} bold />
-          <AppText variant="tiny">비용은 게임 설정값이에요. 실제 자재·연료 가격과 다를 수 있어요.</AppText>
-        </View>
+        <LedgerTab budget={budget} />
       ) : (
         <View style={{ gap: Spacing.md }}>
           {summary.lessons.length === 0 ? (
@@ -231,92 +214,75 @@ function WeekNo({ week, size, color }: { week: number; size: number; color: stri
   );
 }
 
-function won(n: number) {
-  return n >= 10_000 ? `${(n / 10_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}만원` : `${n.toLocaleString()}원`;
-}
-
-/** 아무것도 안 했을 때(파주 실측 그대로, 카드·위기 대응 없음) vs 내 온실(내 선택 더함) — 12-09 기본 관리 비교를 바꿈 */
-function FarmerComparePanel({ compare }: { compare: FarmerCompare }) {
-  const { farmer, mine, crises } = compare;
-  const diff = mine.premiumHarvestPct - farmer.premiumHarvestPct;
-  const headline =
-    diff > 0
-      ? `내 관리로 상품 수확이 ${diff}%p 늘었어요`
-      : diff < 0
-        ? `아무것도 안 했을 때보다 상품 수확이 ${-diff}%p 적었어요`
-        : '아무것도 안 했을 때와 상품 수확이 같았어요';
+function ResultRow({ label, value, color, bold }: { label: string; value: string; color?: string; bold?: boolean }) {
   return (
-    <View style={styles.compare}>
-      <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
-        아무것도 안 했을 때 vs 내 온실
+    <View style={styles.compareRow}>
+      <AppText variant="body" weight={bold ? 'bold' : undefined} style={{ flex: 1, color: Colors.text }}>
+        {label}
       </AppText>
-      <AppText variant="body" style={{ color: diff >= 0 ? FarmColors.goodText : Colors.dangerDark }}>
-        {headline}
-      </AppText>
-      <View style={styles.compareHead}>
-        <View style={{ flex: 1 }} />
-        <AppText variant="caption" style={styles.compareCol}>
-          안 했을 때
-        </AppText>
-        <AppText variant="caption" style={[styles.compareCol, { color: Colors.primary }]}>
-          내 온실
-        </AppText>
-      </View>
-      <CompareRow label="상품 수확" a={`${farmer.premiumHarvestPct}%`} b={`${mine.premiumHarvestPct}%`} />
-      <CompareRow label="수확률" a={`${farmer.harvestPct}%`} b={`${mine.harvestPct}%`} />
-      <CompareRow label="상품 비율" a={`${farmer.qualityPct}%`} b={`${mine.qualityPct}%`} />
-      <CompareRow label="등급" a={farmer.grade} b={mine.grade} />
-      {crises.length ? (
-        <View style={{ gap: Spacing.sm, marginTop: Spacing.xs }}>
-          <AppText weight="bold" style={{ fontSize: 14, color: Colors.textMuted }}>
-            위기 때 피해 (안 했을 때 → 내 온실)
-          </AppText>
-          {crises.map((c) => (
-            <View key={c.week} style={styles.crisis}>
-              <View style={styles.crisisWeek}>
-                <WeekNo week={c.week} size={18} color={CAUSE_COLOR[c.kind]} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <AppText weight="bold" style={{ fontSize: 14, color: Colors.text }} numberOfLines={1}>
-                  {c.title}
-                </AppText>
-                <AppText variant="caption" numberOfLines={1}>
-                  내 대응: {c.myChoice}
-                </AppText>
-              </View>
-              <AppText weight="bold" style={{ fontSize: 14, color: Colors.textSecondary }}>
-                −{c.farmerLossPct}%
-              </AppText>
-              <AppText style={{ color: Colors.textSecondary }}>→</AppText>
-              <AppText
-                weight="bold"
-                style={{ fontSize: 14, color: c.myLossPct < c.farmerLossPct ? FarmColors.goodText : Colors.dangerDark }}>
-                −{c.myLossPct}%
-              </AppText>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {/* TODO: 스마트팜 데이터 마트 "비슷한 날 다른 토마토 농가" 비교 (기획서 v0.4 2.1·7장) */}
-      <AppText variant="tiny">
-        안 했을 때 = 파주 온실 실측 기록 그대로, 물 주기·곁순 따기를 포함해 카드와 위기 대응을 하나도 고르지 않고 계산한
-        값이에요. 다른 토마토 농가와의 비교는 데이터 연결 후 추가돼요.
+      <AppText weight="bold" style={{ fontSize: bold ? 18 : 16, color: color ?? Colors.text }}>
+        {value}
       </AppText>
     </View>
   );
 }
 
-function CompareRow({ label, a, b }: { label: string; a: string; b: string }) {
+/** 이번 농사 수입: 매출 · 비용 · 순이익 세 줄 + 소득률을 실제 농가와 비교 (수확률·상품 비율·등급은 맨 위 칸에 있음) */
+function ProfitPanel({ budget }: { budget: BudgetReport }) {
+  const good = budget.profitRate >= REAL_PROFIT_RATE;
   return (
-    <View style={styles.compareRow}>
-      <AppText variant="body" style={{ flex: 1, color: Colors.text }}>
-        {label}
+    <View style={styles.compare}>
+      <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
+        이번 농사 수입
       </AppText>
-      <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.textSecondary }]}>
-        {a}
+      <ResultRow label={`매출 · 수확 ${budget.harvestKg.toLocaleString()}kg`} value={wonSigned(budget.revenue)} />
+      <ResultRow label="비용" value={`−${wonSigned(budget.cost)}`} />
+      <ResultRow
+        label="순이익"
+        value={wonSigned(budget.profit)}
+        color={budget.profit >= 0 ? FarmColors.goodText : Colors.dangerDark}
+        bold
+      />
+      <AppText variant="caption" style={{ color: good ? FarmColors.goodText : Colors.textMuted }}>
+        소득률 {budget.profitRate}% · 실제 토마토 농가 평균 {REAL_PROFIT_RATE}% (2024 농산물소득조사)
       </AppText>
-      <AppText weight="bold" style={[styles.compareCol, { fontSize: 16, color: Colors.primary }]}>
-        {b}
+      <AppText variant="tiny">10a(약 300평) 기준, 상품 토마토 × 수확한 달 가격. 어디에 얼마 썼는지는 농사 장부에서 볼 수 있어요.</AppText>
+    </View>
+  );
+}
+
+const GROUP_ORDER: LedgerGroup[] = ['설비 설치', '설비 운영', '소모', '위기 대응', '기본 경영비', '일손'];
+
+/** 농사 장부: 매출(수확 주별) → 비용(종류별 소계) → 순이익 */
+function LedgerTab({ budget }: { budget: BudgetReport }) {
+  const sales = budget.items.filter((i) => i.group === '매출').sort((a, b) => parseInt(a.label) - parseInt(b.label));
+  return (
+    <View style={styles.ledger}>
+      <LedgerRow label="매출" value={wonSigned(budget.revenue)} bold />
+      {sales.length === 0 ? (
+        <AppText variant="caption">수확한 토마토가 없어요.</AppText>
+      ) : (
+        sales.map((i) => <LedgerRow key={i.label} label={`  ${i.label}`} value={wonSigned(i.amount)} note={`  ${i.detail}`} />)
+      )}
+      <View style={styles.divider} />
+      {GROUP_ORDER.map((g) => {
+        const list = budget.items.filter((i) => i.group === g);
+        if (!list.length) return null;
+        const total = list.reduce((s, i) => s + i.amount, 0);
+        return (
+          <View key={g} style={{ gap: Spacing.xs }}>
+            <LedgerRow label={g} value={total ? `−${wonSigned(total)}` : '0원'} minus={total > 0} bold />
+            {list.map((i) => (
+              <LedgerRow key={`${g}-${i.label}`} label={`  ${i.label}`} value={i.amount ? `−${wonSigned(i.amount)}` : '0원'} note={`  ${i.detail}`} />
+            ))}
+          </View>
+        );
+      })}
+      <View style={styles.divider} />
+      <LedgerRow label="비용 합계" value={`−${wonSigned(budget.cost)}`} minus bold />
+      <LedgerRow label="순이익" value={wonSigned(budget.profit)} bold />
+      <AppText variant="tiny">
+        설비는 처음 쓸 때 설치하고, 설치비는 여러 해에 나눈 이번 작기 몫만 넣었어요. 일손은 농가 본인 노동이라 0원이에요(농산물소득조사 경영비 기준). 근거: 농촌진흥청 농산물소득조사·농업기술길잡이, 지원사업 단가, 농사용 전기요금 등.
       </AppText>
     </View>
   );
@@ -427,7 +393,6 @@ const styles = StyleSheet.create({
     backgroundColor: FarmColors.goodSoft,
     gap: Spacing.sm,
   },
-  compareHead: { flexDirection: 'row', alignItems: 'center', marginTop: Spacing.xs },
   compareRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -435,16 +400,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#CFE1C3',
   },
-  compareCol: { width: 84, textAlign: 'center' },
-  crisis: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.sm,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-  },
-  crisisWeek: { width: 40, alignItems: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.sm },
   tab: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: '#1F2A1F' },

@@ -15,6 +15,8 @@ import {
   type GameState,
   type WeekData,
 } from '@/engine';
+// 예산 (최준원 파일): 그 주 장부 계산에 필요한 판 정보
+import { choiceCost, harvestShareByWeek, type WeekMoneyCtx } from '@/engine/budget';
 
 import { pestUnlocks, unlocksForWeek } from './dex-unlocks';
 import { addRecord, type RecordBook, type RecordResult } from './records';
@@ -42,6 +44,8 @@ type GameContextValue = {
   eventChoice?: EventChoice;
   /** 이번 주 남은 노동력 (위기 선택에 쓴 칸을 뺀 값) */
   laborLeft: number;
+  /** 이번 주 장부 계산용 판 정보 (화면에서 weekMoney로 이번 주에 쓸 돈·수확 매출을 미리 봄) */
+  weekMoneyCtx?: WeekMoneyCtx;
   start: (settings: GameSettings) => void;
   chooseEvent: (choice: EventChoice) => void;
   /** 고른 카드로 이번 주 진행 */
@@ -65,8 +69,9 @@ const KEY = { dex: 'farmlog.dex', records: 'farmlog.records', save: 'farmlog.sav
  * 하던 판 저장 형식 버전. GameState 모양이 바뀌면 올림 → 버전이 다른 저장본은 불러오지 않고 새 판으로 시작
  * 2 (12-07): 병해충 상태에 생육 달력(crop) 추가
  * 3 (12-09): 로직 합치기 — GameState에 생육 상태(growth), WeekLog에 생육 report, 판 길이 = 작기 주 수
+ * 4 (12-12): 예산 연결(시작 500만 원, 설치한 설비 installed, 주마다 장부 WeekLog.money) — 생육 합치기와 main 예산을 합침
  */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 /** 하던 판 저장 모양 */
 type SavedGame = { version: number; settings: GameSettings; state: GameState; eventChoiceId?: string };
@@ -126,6 +131,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const weeks = useMemo(() => playWeeks(settings), [settings]);
   const currentWeek = weeks[state.week - 1];
 
+  // 예산: 주마다 거두는 몫 (생육 달력에서 화방이 익는 주). 기본 경영비는 진행하는 주 수(weeks.length)로 나눔
+  const harvestShare = weeks.length ? harvestShareByWeek(weeks, settings) : new Map<number, number>();
+  /** 그 주 장부용 판 정보. 매출은 그 시점까지의 수확률·상품 비율로 계산 */
+  const moneyCtx = (st: GameState, week: WeekData): WeekMoneyCtx => {
+    const sum = summarize(st);
+    return { totalWeeks: weeks.length, harvestShare: harvestShare.get(week.week) ?? 0, harvestPct: sum.harvestPct, qualityPct: sum.qualityPct };
+  };
+
   // 앱을 켤 때 기기에 저장된 도감·기록·하던 판 불러오기
   useEffect(() => {
     load<unknown>(KEY.dex).then((saved) => {
@@ -182,8 +195,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentWeek,
     finished: !currentWeek,
     eventChoice,
-    // 한 주에 고를 수 있는 카드 수: 위기 주 3장, 평소 2장 (위기 선택은 칸을 쓰지 않음)
+    // 한 주에 고를 수 있는 할 일 카드 수: 항상 2장 (위기 주는 위기 대응이 1장 더해짐)
     laborLeft: currentWeek ? cardSlots(currentWeek) : 0,
+    weekMoneyCtx: currentWeek ? moneyCtx(state, currentWeek) : undefined,
     start: (next) => {
       startedRef.current = true;
       const fresh = newGameState(next);
@@ -200,7 +214,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     },
     playWeek: (cards) => {
       if (!currentWeek) return;
-      const next = applyWeek(state, currentWeek, cards, eventChoice);
+      const next = applyWeek(state, currentWeek, cards, eventChoice, moneyCtx(state, currentWeek));
       commit(withUnlocks(next, [...unlocksForWeek(currentWeek.week, cards), ...pestUnlocks(next)]));
     },
     devFinish: () => {
@@ -208,9 +222,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       for (let i = state.week - 1; i < weeks.length; i++) {
         const week = weeks[i];
         // 예산 안에서 고를 수 있는 대응 중 무작위 (게임 화면과 같은 규칙)
-        const choices = week.event ? getChoices(week.event).filter((c) => c.cost <= next.budget) : [];
+        const cur = next;
+        const choices = week.event ? getChoices(week.event).filter((c) => choiceCost(c, week, cur.installed) <= cur.budget) : [];
         const choice = i === state.week - 1 && eventChoice ? eventChoice : choices[Math.floor(Math.random() * choices.length)];
-        next = applyWeek(next, week, [], choice);
+        next = applyWeek(next, week, [], choice, moneyCtx(next, week));
         next = withUnlocks(next, [...unlocksForWeek(week.week, []), ...pestUnlocks(next)]);
       }
       commit(next);

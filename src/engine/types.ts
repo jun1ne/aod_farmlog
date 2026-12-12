@@ -111,6 +111,23 @@ export type WeekLog = {
   growth: GrowthWeekReport;
   /** 그 주 끝 병해충 피해 상태 (src/engine/pest.ts, 담당: 최준원) */
   pest?: PestWeekLog;
+  /** 그 주에 쓴 돈·번 돈 장부 줄 (src/engine/budget.ts weekMoney, 담당: 최준원) */
+  money?: MoneyItem[];
+};
+
+/** 한 번 설치하면 끝까지 남는 설비 (budget.ts EQUIPMENT) */
+export type EquipmentId = 'curtain' | 'shade' | 'fog' | 'lighting';
+
+/** 장부 한 줄. amount는 원(쓴 돈·번 돈 모두 양수, group이 '매출'이면 번 돈) */
+export type MoneyItem = {
+  group: '매출' | '설비 설치' | '설비 운영' | '소모' | '위기 대응' | '기본 경영비' | '일손';
+  label: string;
+  detail: string;
+  amount: number;
+  /** 매출 줄: 수확 kg */
+  kg?: number;
+  /** 난방 줄: 등유 L */
+  liters?: number;
 };
 
 /** 게임 진행 상태 */
@@ -131,6 +148,8 @@ export type GameState = {
   /** 이번 판에 새로 얻은 도감 항목 */
   dex: string[];
   log: WeekLog[];
+  /** 설치한 설비 (한 번 설치하면 끝까지 남음, budget.ts) */
+  installed?: EquipmentId[];
 };
 
 /** 결과 화면 요약 */

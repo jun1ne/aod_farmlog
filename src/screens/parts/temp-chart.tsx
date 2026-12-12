@@ -41,7 +41,7 @@ function downsample(values: (number | null)[], n: number) {
 /** 온도 꺾은선 그래프 (위험·주의선 포함) */
 export function TempChart({ lines, thresholds = [], height = 90, xLabels, maxPoints = 56 }: Props) {
   const [width, setWidth] = useState(0);
-  const pad = { top: 8, bottom: xLabels ? 18 : 6, left: 4, right: 4 };
+  const pad = { top: 14, bottom: xLabels ? 18 : 6, left: 4, right: 4 };
 
   const sampled = lines.map((l) => ({ ...l, values: downsample(l.values, maxPoints) }));
   const all = [
@@ -75,7 +75,8 @@ export function TempChart({ lines, thresholds = [], height = 90, xLabels, maxPoi
               <SvgText
                 key={`${t.value}-label`}
                 x={width - pad.right - 2}
-                y={y(t.value) - 4}
+                // 선이 맨 위에 붙으면 글자가 위로 잘리니 그때는 선 아래에 씀
+                y={y(t.value) - 4 < 12 ? y(t.value) + 13 : y(t.value) - 4}
                 fill={t.color}
                 fontSize={11}
                 fontFamily={FontFamily.medium}
