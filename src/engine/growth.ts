@@ -500,6 +500,10 @@ export function growthResult(growth: GrowthState): GrowthResult {
   let marketable = 0;
   let premium = 0;
   let grams = 0;
+  /** 상품으로 거둔 무게(g) */
+  let premiumGrams = 0;
+  /** 팔 수 있는 열매가 모두 활력 100 크기였다면의 무게(g) — 활력 부족으로 작아진 양 계산용 */
+  let fullSizeGrams = 0;
 
   for (const t of growth.trusses) {
     lostBy.heat += t.heatLoss * F;
@@ -514,8 +518,12 @@ export function growthResult(growth: GrowthState): GrowthResult {
     lostBy.cold += set * t.malformed;
     lostBy.crack += set * t.cracked;
     marketable += good;
-    premium += good * (1 - Math.min(r.maxLowLightPremiumLoss, t.lowLightDays * r.lowLightPremiumLossPerDay));
-    grams += good * r.fruitWeightG * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
+    const premiumShare = 1 - Math.min(r.maxLowLightPremiumLoss, t.lowLightDays * r.lowLightPremiumLossPerDay);
+    const fruitG = r.fruitWeightG * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
+    premium += good * premiumShare;
+    grams += good * fruitG;
+    premiumGrams += good * premiumShare * fruitG;
+    fullSizeGrams += good * r.fruitWeightG;
   }
 
   // 마지막 화방까지 못 피었으면(작기 상한) 피지 못한 화방도 못 거둔 열매로 셈
@@ -533,6 +541,8 @@ export function growthResult(growth: GrowthState): GrowthResult {
     marketableFruits: round1(marketable),
     premiumFruits: round1(premium),
     harvestPct: Math.round((grams / potentialGrams) * 100),
+    premiumHarvestPct: Math.round((premiumGrams / potentialGrams) * 1000) / 10,
+    sizeLossPct: Math.round(((fullSizeGrams - grams) / potentialGrams) * 1000) / 10,
     premiumPct: marketable ? Math.round((premium / marketable) * 100) : 0,
     yieldKg: Math.round(grams / 100) / 10,
     lostBy: {

@@ -304,8 +304,12 @@ const CONTROL_POINTS = 50;
 const FUNGICIDE_TARGETS: DiseaseId[] = ['grayMold', 'whiteMold', 'lateBlight', 'leafMold', 'earlyBlight', 'powderyMildew'];
 /** 병 방제 1번에 줄어드는 병 위험 점수 (GAME, 해충 방제와 같은 크기) */
 const FUNGICIDE_POINTS = 50;
-/** 방제한 주에는 새 감염 점수가 이만큼만 쌓임 = 약이 잎을 덮어 막는 효과 (GAME) */
-const FUNGICIDE_PROTECT = 0.5;
+/**
+ * 방제한 주에는 새 감염 점수·잎 피해가 이만큼만 쌓임 = 약이 잎을 덮어 막는 효과 (GAME)
+ * 12-09 0.5 → 0.25 (박서우, 합치기분석 v0.4 문제 C): 약을 안 쳤을 때 피해는 그대로 두고, 잘 관리했을 때 효과를 키움.
+ * 단동 최선 관리의 병해충 손실 12~14% → 7~9%, 상품 수확 75~77% → 78~80%. 연동은 변화 없음
+ */
+const FUNGICIDE_PROTECT = 0.25;
 /** 이 주 수 이상 연달아 쓰면 효과가 절반 = 같은 약을 계속 쓰면 잘 안 듣게 됨(약제 저항성, 교호 살포 권장) (GAME) */
 const FUNGICIDE_RESIST_STREAK = 3;
 

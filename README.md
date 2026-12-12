@@ -6,7 +6,7 @@
 - 핵심 데이터: 경기도 파주시_스마트팜시설별환경센서데이터 (연동·단동 온실, 30분 간격 실측)
 - 기획서: `docs/팜로그기획서/`, 역할·일정: `docs/역할분담일정/`, 토마토 작형(작기) 기준과 근거: `docs/팜로그 작형 기준 및 근거/`
 - 생육 로직 설명서(계산 규칙·예시·게임 설정값·데이터 확인 결과): `docs/생육로직/`, 핵심만 모은 요약본(9쪽: 쓴 데이터·날씨와 선택의 영향·근거·남은 결정): `docs/생육로직요약/`
-- 생육·병해충 로직 합치기 전 분석(현재 화면의 문제점, 합치면 생기는 문제 7가지와 추천 해결, 서로 영향 주는 방법): `docs/합치기분석/`, 비교 시험 `scripts/pest/merge-sim.ts`
+- 생육·병해충 로직 합치기 분석(v0.3, 12/9: 12/3 문제 7가지 점검, 새로 찾은 문제, 환경 → 생육·병해충 → 생육 설계, 오늘 할 일): `docs/로직합치기분석/`, 비교 시험 `scripts/pest/merge-sim.ts`(지금 applyWeek와 같은 방식)
 - 예산·매출 계산 정리(카드·위기 선택 비용, 매출 식, 근거·쓴 데이터, 계산 예시, 약한 점 — hwpx·md): `docs/예산매출/`, 내용 파일 `scripts/hwpx/budget_content.py`, 자세한 근거 `docs/코드설명/08_예산_근거.txt`
 - 앱 아키텍처와 데이터 흐름(수집 → 정제 → 적재 → 활용, 시스템 구조, 한 주 계산 흐름, 데이터 구조·키, 데이터가 실제로 있는 곳 — 발표자료 그림 재료): `docs/앱아키텍처/`
 - 팀 문서 hwpx를 내용 파일로 만드는 도구: `scripts/hwpx/` (`build_hwpx.py` + 문서별 `*_content.py`, Python 필요. 사용법은 `build_hwpx.py` 맨 위)
@@ -85,25 +85,31 @@ npx expo start
   - `effects`: 이 선택이 내는 환경 효과(`EffectId[]`, 예: `['vent', 'shade']`). 카드와 같은 효과는 한 번만 적용되고, 겹치는 카드는 `cardsCoveredBy(choice)`로 화면에서 비활성화
   - 주 데이터에 넣지 않고 엔진의 `EVENT_CHOICES` 표(`src/engine/event-choices.ts`)에 위기 종류별로 한 번만 씀
 - 데이터 불러오기: `loadWeeks(settings) → WeekData[]` (`src/data/index.ts`)
-- 엔진 함수 (지금은 모두 화면 확인용 임시 계산, 박서우가 기획서 6.2·6.3·7장 기준으로 채움)
-  - `createInitialState() → GameState`: 새 판 시작 상태
+- 엔진 함수 (12/9 로직 합치기 1단계: 생육 + 병해충 연결, 설계 `docs/로직합치기분석/`)
+  - `createInitialState(weeks, settings) → GameState`: 새 판 시작 상태. 생육 상태(`growth`, 작기 달력·화방)와 같은 달력을 넣은 병해충 상태(`pest`)를 만듦
+  - `GameState`: `{ week, budget, vitality, water, growth: GrowthState, diseaseRisk, pest: PestState, installed?, dex, log }` — `vitality`·`water`는 `growth`의 값을 화면용으로 옮긴 것. 예전 임시 값 `fruitSet`·성장 점수는 지움
+  - `WeekLog`: `{ week, cards, event?: { id, kind, title, choiceId('none' = 대응 안 함) }, growth: GrowthWeekReport, pest?, money? }`
   - `getChoices(event) → EventChoice[]`: 그 주 위기의 선택지
-  - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`: 위기 대응도 여기서 카드와 함께 계산
+  - `applyWeek(state, weekData, chosenCards, eventChoice?) → newState`: ① `adjustEnvironment`(실측 + 카드 + 위기 선택) → ② `assessPests`(같은 환경) → ③ `growWeek` (+ 예산 `weekMoney`). 병해충 피해는 결과 계산에서 생육 수확률에 곱함(화방 단위 연결은 2단계)
   - 예산(`src/engine/budget.ts`, 담당 최준원, 근거 `docs/코드설명/08_예산_근거.txt`): `applyWeek`의 5번째 인자 `WeekMoneyCtx`(`{ totalWeeks, harvestShare, harvestPct, qualityPct }`, `game-store.tsx`가 채움)가 있으면 `weekMoney`로 그 주 비용(설비 설치 몫·운영비·소모·난방(실측 온도)·기본 경영비)을 빼고 수확하는 주엔 매출을 더함. 설치한 설비는 `GameState.installed`(`'curtain'|'shade'|'fog'|'lighting'`), 그 주 장부 줄은 `WeekLog.money`(`{ group, label, detail, amount, kg?, liters? }[]`). 화면 금액은 `cardCost(id, installed)`·`choiceCost(choice, week, installed)`, 결과 장부는 `budgetReport`. 시작 운영자금 500만 원(`START_BUDGET`). 가격은 `src/data/price.json`(`npm run data:price`, KAMIS)
   - `adjustTemps(temps, cards, choice?)`: 그래프의 "내 선택" 선 (`actions.ts`, 기획서 6.3 기준)
   - `getAdvice(weekData)`: 멘토 박 농부 조언, `growthStage(week)`: 생육 단계 이름
-  - `summarize(state) → GameSummary`: 등급·수확률·상품 비율·위기 대응·주차별 원인·얻은 지식
-  - 병해충(`src/engine/pest.ts`, 담당 최준원): `applyWeek` 안에서 `assessPests`(생육과 같은 내 온실 온도·습도(`adjustEnvironment`, `envAdjusted`) + 실측 광량 + 카드)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 할 일 카드 "해충 방제(살충제)"(`pestControl`)·"병 방제(살균제)"(`fungicide`)는 병해충 계산에만 쓰이고, "곁순·아랫잎 따기"(`prune`)는 병든 잎을 걷어 내는 효과도 있음(12-08). 새 판을 시작할 때 `createPestState(startDate, computeCalendar(...))`로 생육 달력을 넣어 열매 썩음·균핵병 기간을 화방 날짜로 정함(`game-store.tsx`). 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
+  - `summarize(state) → GameSummary`: 수확률 = 생육 수확률 × (1 − 병해충 수확 감소), 상품 비율 = 생육 상품 비율 − 병해충 흠, **상품 수확률**(`premiumHarvestPct`) = 상품으로 거둔 양 ÷ 피해 없이 다 거뒀을 때 양 (`gameOutcome`, 생육 쪽은 `GrowthResult.premiumHarvestPct`). 원인 = 주마다 생육이 잃은 열매(고온·밤 고온·저온 기형과·열과, 위기 주는 위기 한 줄) + 활력이 낮아 작아진 열매(`sizeLossPct`, 물 부족 등) + 병해충별 피해 + 다 익지 못한 열매. 위기 대응 수 = 효과 있는 대응을 고른 위기 주. 예전 위기 고정 손실·`mitigation` 계산은 지움
+  - 등급 `gradeGame(state)` (`grade.ts`, 12/9 결정): **내 상품 수확률만으로**, 모든 조합 같은 기준 `GAME_GRADE_CUTS` — S 75%↑ · A+ 68 · A 60 · B+ 52 · B 40 · C 그 아래 (게임 설정값, 화면에 보이는 정수 %로 판정, 2025년 4조합 시험: 단동 최선 78~80%). 예전 "기본 관리(물·곁순 번갈아) ~ 모범 대응 사이 위치" 방식은 뺌(생육 점검 `gradeGrowth`에만 남음). 점수 가중치(수확 0.7·상품 0.3)도 없앰. KAMIS 시세를 받으면 중품 가격을 더해 예상 매출로 넓힐 예정(보류)
+  - 난이도 `difficultyStars(weeks, settings)` → ★1~3: 모범 대응(`GOOD_GAME_PLAN` = 날씨 추천 카드 + 추천 위기 선택 + 병·해충 위험이면 방제)의 상품 수확률 85%↑ ★, 70%↑ ★★, 그 아래 ★★★ (게임 설정값). 2025년: 연동 봄 ★, 연동 가을 ★★, 단동 봄·가을 ★★★. 시작 화면 작형 칸에 표시
+  - "아무것도 안 했을 때"(`nothingGame`: 실측 그대로, 물·곁순 포함 카드·위기 대응 없음)는 난이도·비교 계산용으로 남아 있음. 결과 화면의 비교 칸은 12/9에 빼고 "이번 농사 수입"으로 바꿈(`result-compare.ts`는 지금 화면에서 안 씀)
+  - 판 길이 = 작기 주 수(`calendar.totalWeeks`, 시작 화면과 같음). 주 데이터 파일이 더 길어도(연동 봄 14주 → 13주, 단동 가을 16주 → 15주) 수확이 끝난 주까지만 진행 (`game-store.tsx` `playWeeks`)
+  - 병해충(`src/engine/pest.ts`, 담당 최준원, 12/9 박서우: 단동 피해 조정으로 병 방제 보호 `FUNGICIDE_PROTECT` 0.5 → 0.25 — 방제한 주 감염·잎 피해가 4분의 1만 쌓임): `applyWeek` 안에서 `assessPests`(생육과 같은 내 온실 온도·습도(`adjustEnvironment`, `envAdjusted`) + 실측 광량 + 카드)를 불러 `GameState.pest`(병해충 상태)·`diseaseRisk`(가장 높은 위험 점수)를 갱신하고, 주 끝 피해 상태를 `WeekLog.pest`(`{ leafPct, plantPct, outbreaks }`)에 남김. 피해는 잎 피해율·병든 포기·열매 썩음이 쌓여 덜 자라는 방식이고, `summarize`가 `pestDamageSummary`·`pestLossCauses`로 수확률·상품 비율에서 빼고 원인 목록에 `kind: 'pest'`로 병해충마다 한 줄씩 넣음. 할 일 카드 "해충 방제(살충제)"(`pestControl`)·"병 방제(살균제)"(`fungicide`)는 병해충 계산에만 쓰이고, "곁순·아랫잎 따기"(`prune`)는 병든 잎을 걷어 내는 효과도 있음(12-08). 새 판을 시작할 때 `createPestState(startDate, computeCalendar(...))`로 생육 달력을 넣어 열매 썩음·균핵병 기간을 화방 날짜로 정함(`game-store.tsx`). 설계(현재 규칙): `docs/코드설명/06_병해충_로직_설계.txt`, 조사 기록: `05_병해충_로직_근거.txt`, 시험: `npm run test:pest`·`scripts/pest/`
 - 생육 로직 `src/engine/growth.ts` + 카드 효과 `src/engine/actions.ts` (설명서 `docs/생육로직/`, 12/9 로직 합치기 때 `applyWeek`·`summarize`에 연결)
   - `createGrowth(weeks, settings) → GrowthState`: 실측 온도로 작기 달력(화방 개화·적심·수확 날짜, 작기 주 수 `calendar.totalWeeks`)을 계산하고 화방 4개(`TRUSS_COUNT`, 4화방 적심)·활력·수분·곁순 상태를 만듦. 날짜는 실측 고정이라 내 선택으로 바뀌지 않음
     - 화방 속도 `trussRate`는 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2024)로 맞춘 식 `0.1105 + 0.0067 × (기온 − 20)`(20°C 초과는 20°C). 익는 일수는 Adams 등(2001) 그대로(같은 데이터로 확인). 2025년 수확 종료: 연동 봄 6/13·가을 12/28, 단동 봄 6/19·가을 12/20
   - `growWeek(growth, weekData, cards?, choice?) → { growth, report }`: 고른 카드(와 위기 선택)를 더한 환경과 물 주기·곁순 따기로 화방별 착과율·기형과·열과·빛 부족과 활력을 바꿈. `report`는 판정 시간·수분·생육 사건·원인별 잃은 열매
-  - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 밤 온도 ↑·공기 습도 그대로(결로 위험↓는 병해충 쪽 판정), 난방은 데운 만큼 습도 ↓ 등). 병해충 로직도 합칠 때 이 값을 쓰기로 함(지금 `assessPests`는 실측 + 자체 카드 효과). 그래프용 `adjustTemps`는 이 함수의 온도
-  - `basicCareCards(week)`: 기본 관리(물 주기·곁순 따기 번갈아) — "실제 농부의 관리" 비교 기준
+  - `adjustEnvironment({ temp, humidity, light }, cards, choice?)`: 실측 + 카드 효과 = 내 온실 환경. 카드마다 득실이 있음(차광은 빛 절반, 보온 커튼은 밤 온도 ↑·공기 습도 그대로(결로 위험↓는 병해충 쪽 판정), 난방은 데운 만큼 습도 ↓ 등). 생육과 병해충이 같은 이 값을 씀(`assessPests`는 `envAdjusted`, 위기 선택의 보온 커튼도 결로 판정에 넣음). 그래프용 `adjustTemps`는 이 함수의 온도
+  - `basicCareCards(week)`: 물 주기·곁순 따기 번갈아 — 모범 대응의 물·곁순 순서와 생육 점검에만 씀 (12/9부터 비교 기준 아님)
   - `cardSlots(week)`: 한 주에 고를 수 있는 할 일 카드 수 — 항상 2장. 위기 주는 위기 대응 선택이 1장 더해짐(12-09, 예전엔 위기 주 할 일 카드 3장)
   - `suggestCards(week, choice?)`: 그 주 날씨를 보고 추천하는 카드 (모범 대응, 멘토 조언용)
-  - `gradeGrowth(result, weeks, settings)`: 등급 — 같은 판의 기본 관리(B)~모범 대응(S) 사이 위치 (`src/engine/grade.ts`)
-  - 작물 상태(활력·수분·착과)는 `GrowthState`가 기준. 12/9 합치기 때 `GameState`의 같은 값과 `applyWeek` 임시 계산을 생육 로직으로 바꿈
+  - `gradeGrowth(result, weeks, settings)`: 생육만 보는 점검용 등급(기본 관리~모범 대응 사이 위치, `npm run check:growth`). 게임 등급은 `gradeGame`
+  - 작물 상태(활력·수분·착과)는 `GrowthState`(`GameState.growth`)가 기준 (12/9 합치기 때 `applyWeek` 임시 계산을 생육 로직으로 바꿈)
   - 화면 표시: 근거 있는 값만 숫자로, 게임 설정값은 ↑/↓·많이/조금으로 (설명서 5.6)
   - `growthResult(growth) → GrowthResult`: 수확률(kg 기준)·상품 비율·포기당 수확량(kg)·원인별 잃은 열매
   - `growthStageOfWeek(calendar, week)`: 생육 단계 이름 (정식·뿌리 내리기 / 개화·착과기 / 열매 키우기 / 수확기)
@@ -119,12 +125,12 @@ npx expo start
 
 `/` 시작(작물·온실·연도·작형) → `/play` 플레이 → (위기 주) `/event`에서 대응 선택 → `/play`에서 남은 노동력으로 할 일 카드 → … → `/result` 수확 결과
 `/play` 플레이(12-07 B안): "온실 안 지금" = 센서 4칸(실측 + 고른 게 바뀌면 "내 온실 N" — `adjustEnvironment` 값, 광량은 하루 빛 양 DLI로 약함 1.5 미만·보통·강함 3.5 이상) + 탭 셋(온실 장면 `src/screens/parts/greenhouse-scene.tsx` — 고른 카드·위기 선택의 설비가 그림에 나타남 / 온도 그래프 / 습도 그래프, 점선 = 내 온실). 그 아래 내 토마토(활력·수분·병해 위험 가로 막대, 생육 단계 이름 `growthStageOfWeek`) → 박 농부 → 할 일 카드
-`/result` 결과: 맨 위 등급·수확률·상품 비율·순이익, "이번 농사 수입"(매출·비용·순이익·소득률, `src/engine/budget.ts`), 원인 분석(위기 피해 포함)·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
+`/result` 결과: 맨 위 등급·상품 수확률·수확률·상품 비율·순이익, "이번 농사 수입"(매출·비용·순이익·소득률, `src/engine/budget.ts`), 원인 분석(위기 피해 포함)·농사 장부·얻은 지식 탭, "진짜로 배워보기"(education.json 행사 3개·체험마을 3개 `src/screens/parts/edu-section.tsx` + 전국 교육 안내 링크)
 
 개발용: 플레이 화면의 "⏩ 개발용: 바로 결과" 버튼은 남은 주를 한 번에 넘김(`__DEV__`에서만 보임, 배포 전에 지움)
 
 `/dex` 농사 도감(카드 37장 `src/data/dex-cards.ts`, 얻는 길: 위기 대응·할 일 카드 첫 사용·생육 단계·병해충 첫 발생(`WeekLog.pest.outbreaks`) `src/screens/dex-unlocks.ts`, 목록 정리 `docs/코드설명/04_도감카드_목록.txt`), `/records` 내 기록(조합별 최고 기록, 칸을 누르면 그 조합으로 새 판)
 
-기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움. `version`이 `SAVE_VERSION`과 다르면 버리고 새 판 — 게임 상태 모양이 바뀌면 올림). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
+기기 저장(AsyncStorage, 서버 없음): `farmlog.dex` 모은 도감 카드, `farmlog.records` 연도 × 작형 × 온실 조합별 최고 기록(등급 먼저, 같으면 상품 수확률 — 12/9 전 기록은 수확률), `farmlog.save` 하던 판(주가 끝날 때마다 저장해 앱을 껐다 켜도 이어 하기, 판이 끝나면 지움. `version`이 `SAVE_VERSION`(지금 4, 12/12 생육 상태 + 예산(설비·장부)을 합침)과 다르면 버리고 새 판 — 게임 상태 모양이 바뀌면 올림). 시작 화면·내 기록이 같이 쓰는 선택지는 `src/screens/game-options.ts`.
 
 디자인 부품 미리보기는 `/design` 화면에 있습니다.

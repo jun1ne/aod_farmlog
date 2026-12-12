@@ -34,15 +34,25 @@ export {
 } from './growth';
 export {
   BASIC_PLAN,
+  gameOutcome,
+  gameScore,
+  GOOD_GAME_PLAN,
   GOOD_PLAN,
   GRADE_RULES,
+  gradeGame,
   gradeGrowth,
+  difficultyStars,
+  DIFFICULTY_CUTS,
+  GAME_GRADE_CUTS,
+  nothingGame,
+  NOTHING_PLAN,
   growthScore,
   RECOMMENDED_CHOICE,
   recommendedChoice,
+  simulateGame,
   simulateGrowth,
 } from './grade';
-export type { WeekPlan } from './grade';
+export type { GamePlan, WeekPlan } from './grade';
 export { summarize } from './summary';
 export {
   createPestState,

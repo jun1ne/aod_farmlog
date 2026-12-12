@@ -9,6 +9,8 @@ export type GameRecord = {
     grade: GameSummary['grade'];
     harvestPct: number;
     qualityPct: number;
+    /** 상품 수확률 % (12-09부터, 그 전 기록에는 없음) */
+    premiumHarvestPct?: number;
     budgetLeft: number;
     crisisHandled: number;
     crisisTotal: number;
@@ -31,10 +33,12 @@ export type RecordResult = {
 
 const GRADE_RANK: Record<GameSummary['grade'], number> = { S: 6, 'A+': 5, A: 4, 'B+': 3, B: 2, C: 1 };
 
-/** a가 b보다 좋은 기록인가: 등급 먼저, 같으면 수확률 */
-function isBetter(a: Pick<GameRecord['best'], 'grade' | 'harvestPct'>, b: Pick<GameRecord['best'], 'grade' | 'harvestPct'>) {
+type Rankable = Pick<GameRecord['best'], 'grade' | 'harvestPct' | 'premiumHarvestPct'>;
+
+/** a가 b보다 좋은 기록인가: 등급 먼저, 같으면 상품 수확률(예전 기록은 수확률) */
+function isBetter(a: Rankable, b: Rankable) {
   const diff = GRADE_RANK[a.grade] - GRADE_RANK[b.grade];
-  return diff !== 0 ? diff > 0 : a.harvestPct > b.harvestPct;
+  return diff !== 0 ? diff > 0 : (a.premiumHarvestPct ?? a.harvestPct) > (b.premiumHarvestPct ?? b.harvestPct);
 }
 
 function today() {
@@ -51,6 +55,7 @@ export function addRecord(book: RecordBook, settings: GameSettings, summary: Gam
     grade: summary.grade,
     harvestPct: summary.harvestPct,
     qualityPct: summary.qualityPct,
+    premiumHarvestPct: summary.premiumHarvestPct,
     budgetLeft: summary.budgetLeft,
     crisisHandled: summary.crisisHandled,
     crisisTotal: summary.crisisTotal,

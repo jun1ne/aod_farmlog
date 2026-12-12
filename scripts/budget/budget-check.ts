@@ -5,7 +5,6 @@ import { basicCareCards } from '../../src/engine/actions';
 import { applyWeek, createInitialState } from '../../src/engine/apply-week';
 import { budgetReport, cardCost, harvestShareByWeek, heatingCost, won, REAL_PROFIT_RATE, BASE_PER_CROP, LIGHTING_WEEKLY, installShare } from '../../src/engine/budget';
 import { getChoices } from '../../src/engine/event-choices';
-import { createPestState } from '../../src/engine/pest';
 import { summarize } from '../../src/engine/summary';
 import { computeCalendar, createGrowth, growWeek, growthResult } from '../../src/engine/growth';
 import type { CardId, GameSettings, GameState, WeekData } from '../../src/engine/types';
@@ -43,7 +42,8 @@ for (const [name, file, settings] of COMBOS) {
   // 게임 진행과 같은 방식(applyWeek + 예산 연결)으로 돌려 주마다 남은 돈을 봄
   const share = harvestShareByWeek(weeks, settings);
   for (const plan of ['기본', '커튼+방제'] as const) {
-    let st = { ...createInitialState(), pest: createPestState(weeks[0].startDate, computeCalendar(weeks, settings)) };
+    // 12/12 로직 합치기 후: createInitialState가 생육·병해충 상태를 함께 만듦
+    let st = createInitialState(W, settings);
     const trail: string[] = [];
     for (const w of W) {
       const cards: CardId[] = plan === '기본' ? basicCareCards(w.week) : [basicCareCards(w.week)[0], 'curtain', 'fungicide'];

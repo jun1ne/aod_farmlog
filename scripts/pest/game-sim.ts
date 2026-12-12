@@ -16,8 +16,11 @@ for (const f of ['multi_2025_spring', 'multi_2025_autumn', 'single_2025_spring',
   const weeks = JSON.parse(readFileSync(new URL(f + '.json', D), 'utf8'));
   console.log('\n### ' + f);
   for (const [name, p] of plans) {
-    let st = createInitialState();
-    weeks.forEach((w: any, i: number) => (st = applyWeek(st, w, p(i) as never)));
+    const [greenhouse, year, season] = f.split('_');
+    const settings = { greenhouse, year: Number(year), season } as never;
+    let st = createInitialState(weeks, settings);
+    const played = weeks.slice(0, st.growth.calendar.totalWeeks);
+    played.forEach((w: any, i: number) => (st = applyWeek(st, w, p(i) as never)));
     const s = summarize(st);
     const d = pestDamageSummary(st.pest);
     const leafPeak = Math.max(...st.log.map((l: any) => l.pest?.leafPct ?? 0));

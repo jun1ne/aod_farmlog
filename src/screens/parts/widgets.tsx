@@ -64,6 +64,7 @@ export function SelectCard({
   selected,
   locked,
   filled,
+  footer,
   art,
   onPress,
 }: {
@@ -71,6 +72,8 @@ export function SelectCard({
   /** 제목 위 그림 (예: 온실 모양) */
   art?: ReactNode;
   sub?: string;
+  /** sub 아래 한 줄 더 (시작 화면 난이도 별 등) */
+  footer?: React.ReactNode;
   selected?: boolean;
   locked?: boolean;
   /** 선택 시 진한 초록으로 꽉 채우기 (연도 버튼) */
@@ -101,6 +104,7 @@ export function SelectCard({
           {sub}
         </AppText>
       ) : null}
+      {footer}
     </Pressable>
   );
 }

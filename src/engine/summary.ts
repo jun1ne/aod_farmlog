@@ -1,7 +1,8 @@
 import { START_BUDGET } from './cards';
 import { EVENT_CHOICES } from './event-choices';
-import { FRUIT_ROT, pestDamageSummary, pestLesson, pestLossCauses, RISK_NAME, type RiskId } from './pest';
-import type { EventKind, GameState, GameSummary } from './types';
+import { gameOutcome, gradeGame } from './grade';
+import { FRUIT_ROT, pestLesson, pestLossCauses, RISK_NAME, type RiskId } from './pest';
+import type { EventKind, GameState, GameSummary, GrowthWeekReport } from './types';
 
 /** 포기 피해 원인 설명 */
 const PLANT_WORD: Partial<Record<RiskId, string>> = {
@@ -15,7 +16,6 @@ const PLANT_WORD: Partial<Record<RiskId, string>> = {
 
 /**
  * 위기 이벤트 원인 설명 (12-03 최준원, 사용자 "원인분석 멘트가 이상하다, 교육적으로")
- * 왜 피해가 나는지(원리) + 내가 고른 대응이 얼마나 막았는지 + 더 나은 대응이 있었다면 그 이름
  * 원리: 기획서 6.1 토마토 재배 기준(제주특별자치도농업기술원 과채류 자료, 농촌진흥청 기상재해 대응 가이드북)
  */
 const EVENT_WHY: Record<EventKind, string> = {
@@ -25,60 +25,94 @@ const EVENT_WHY: Record<EventKind, string> = {
   dark: '빛이 모자라면 광합성이 줄어 열매가 덜 자라고 색과 맛이 늦게 들어요.',
 };
 
-function eventLesson(kind: EventKind, choiceId: string, mitigation: number) {
-  const options = EVENT_CHOICES[kind];
-  const mine = options.find((c) => c.id === choiceId);
-  const best = options.reduce((a, b) => (b.mitigation > a.mitigation ? b : a));
-  const how = mine ? `내 대응 ‘${mine.label}’ → 피해의 ${Math.round(mitigation * 100)}%를 막았어요.` : '';
-  const tip = mine && best.id !== mine.id ? ` 이런 때는 ‘${best.label}’ 쪽이 가장 효과가 컸어요.` : '';
-  return `${EVENT_WHY[kind]} ${how}${tip}`.trim();
+/** 생육 원인 (growth.ts growWeek report.losses) → 원인 분석 한 줄 */
+type GrowthCause = keyof GrowthWeekReport['losses'];
+const GROWTH_CAUSE: Record<GrowthCause, { kind: EventKind; title: string; detail: string }> = {
+  heat: { kind: 'heat', title: '한낮 고온', detail: '꽃 필 때 30°C를 넘는 시간이 길어 꽃가루가 약해지고 열매가 덜 맺혔어요.' },
+  warmNight: { kind: 'heat', title: '밤 고온', detail: '꽃 필 때 밤에도 20°C를 넘어 열매가 덜 맺혔어요. 따뜻한 밤엔 보온 커튼을 걷어요.' },
+  cold: { kind: 'cold', title: '저온 기형과', detail: '꽃 필 때 10°C 아래로 내려가 모양이 나쁜 열매가 늘었어요.' },
+  crack: { kind: 'humid', title: '열과', detail: '익을 무렵 낮 습도가 높아 열매가 터졌어요. 흙이 너무 젖어 있으면 더 잘 터져요.' },
+};
+
+function eventLesson(kind: EventKind, choiceId: string, lossPct: number) {
+  const mine = EVENT_CHOICES[kind].find((c) => c.id === choiceId);
+  const how = mine ? `내 대응 ‘${mine.label}’.` : '이 주엔 따로 대응하지 않았어요.';
+  const result = lossPct >= 1 ? ` 이 주에 수확의 ${lossPct}%만큼 열매를 잃었어요.` : ' 이 주의 열매 피해는 거의 없었어요.';
+  return `${EVENT_WHY[kind]} ${how}${result}`;
 }
 
+const round = (v: number) => Math.round(v);
+
 /**
- * 결과 화면 요약 (등급·수확률·원인 분석)
- * ⚠ 임시 계산. 기획서 7장 방식(착과율·상품 비율·위기 대응 합산, KAMIS 시세 매출)으로 박서우가 바꿈
+ * 결과 화면 요약 (12-09 로직 합치기: 생육 + 병해충)
+ * - 수확률 = 생육 수확률(무게 기준) × (1 − 병해충 수확 감소), 상품 비율 = 생육 상품 비율 − 병해충 흠 (grade.ts gameOutcome)
+ * - 원인 = 생육이 주마다 계산한 잃은 열매(고온·밤 고온·저온 기형과·열과) + 병해충별 피해 + 덜 익은 열매
+ *   생육 원인의 % = 잃은 열매 수 ÷ 피해 없을 때 열매 수 (열매 수 기준이라 무게 기준 수확률과 조금 다를 수 있음)
+ * - 등급 = 상품 수확률(상품으로 거둔 양 ÷ 피해 없이 다 거뒀을 때 양)만으로, 모든 조합 같은 기준 (grade.ts gradeGame)
  */
 export function summarize(state: GameState): GameSummary {
+  const outcome = gameOutcome(state);
+  const potential = Math.max(1, outcome.growth.potentialFruits);
+  const toPct = (fruits: number) => (fruits / potential) * 100;
   const losses: GameSummary['losses'] = [];
+
   for (const l of state.log) {
+    const lost = l.growth.losses;
     if (l.event) {
-      const base = l.event.kind === 'heat' ? 9 : l.event.kind === 'cold' ? 7 : l.event.kind === 'humid' ? 6 : 4;
-      const lossPct = Math.max(1, Math.round(base * (1 - l.event.mitigation)));
+      // 위기 주: 그 주 생육 피해를 모두 위기 한 줄로 (피해가 없어도 "겪은 위기"로 보여 줌)
+      const lossPct = round(toPct(lost.heat + lost.warmNight + lost.cold + lost.crack));
       losses.push({
         week: l.week,
         kind: l.event.kind,
         title: l.event.title,
-        detail: eventLesson(l.event.kind, l.event.choiceId, l.event.mitigation),
+        detail: eventLesson(l.event.kind, l.event.choiceId, lossPct),
         lossPct,
       });
-    } else if (l.hotHours >= 15) {
-      losses.push({
-        week: l.week,
-        kind: 'heat',
-        title: '한낮 고온',
-        detail: '30°C를 넘는 시간이 길어 꽃가루가 약해졌어요.',
-        lossPct: Math.min(5, Math.round(l.hotHours / 8)),
-      });
+      continue;
     }
-    if (l.overWatered) {
-      losses.push({
-        week: l.week,
-        kind: 'water',
-        title: '물 과다',
-        detail: '익을 무렵 물을 많이 줘서 열매가 터졌어요(열과).',
-        lossPct: 3,
-      });
+    for (const cause of Object.keys(GROWTH_CAUSE) as GrowthCause[]) {
+      const lossPct = round(toPct(lost[cause]));
+      if (lossPct < 1) continue;
+      const c = GROWTH_CAUSE[cause];
+      losses.push({ week: l.week, kind: c.kind, title: c.title, detail: c.detail, lossPct });
     }
   }
+
+  // 활력이 낮아 열매가 작아진 만큼 (물 부족으로 시듦, 곁순 방치, 고온·저온). 처음 마른 주 또는 활력이 가장 낮았던 주에 표시
+  const small = round(outcome.growth.sizeLossPct);
+  if (small >= 1) {
+    const dryWeek = state.log.find((l) => l.growth.dryDays > 0);
+    const lowest = state.log.reduce((a, b) => (b.growth.vitalityChange < a.growth.vitalityChange ? b : a), state.log[0]);
+    losses.push({
+      week: (dryWeek ?? lowest)?.week ?? 1,
+      kind: 'water',
+      title: dryWeek ? '물 부족으로 열매가 작아짐' : '활력이 떨어져 열매가 작아짐',
+      detail: dryWeek
+        ? '흙이 마른 날이 이어져 포기가 시들고 활력이 떨어져, 열매가 덜 컸어요. 물 주기는 매주 챙겨야 해요.'
+        : '곁순을 오래 두거나 덥고 추운 날이 이어져 활력이 떨어져, 열매가 덜 컸어요.',
+      lossPct: small,
+    });
+  }
+
+  // 작기 상한까지 못 익은 열매
+  const unripe = round(toPct(outcome.growth.lostBy.unripe));
+  if (unripe >= 1) {
+    losses.push({
+      week: state.growth.calendar.totalWeeks,
+      kind: 'cold',
+      title: '다 익지 못한 열매',
+      detail: '작기가 끝날 때까지 온도가 낮아 위쪽 화방 열매가 다 익지 못했어요.',
+      lossPct: unripe,
+    });
+  }
+
   // 병해충 피해 (담당: 최준원, src/engine/pest.ts): 잎 피해·감염 포기·열매 썩음으로 덜 자란 만큼. 병해충마다 한 줄
-  const pestSum = state.pest ? pestDamageSummary(state.pest) : undefined;
-  for (const c of state.pest ? pestLossCauses(state.pest) : []) {
+  for (const c of pestLossCauses(state.pest)) {
     if (c.lossPct < 1) continue;
     const name = RISK_NAME[c.id];
-    const week = Math.ceil(c.firstDay / 7);
-    const outbreak = state.pest?.outbreaks.includes(c.id);
+    const outbreak = state.pest.outbreaks.includes(c.id);
     losses.push({
-      week,
+      week: Math.ceil(c.firstDay / 7),
       kind: 'pest',
       title: outbreak ? `${name} 발생` : name,
       // 무엇이 상했는지 + 원리·막는 법 (플레이 중 박 농부는 힌트만, 해설은 여기서)
@@ -93,27 +127,22 @@ export function summarize(state: GameState): GameSummary {
   }
   losses.sort((a, b) => b.lossPct - a.lossPct);
 
-  // 병해충은 반올림 전 전체 값으로 합산 (목록에 안 나온 작은 피해도 포함)
-  const pestHarvest = pestSum?.harvestLossPct ?? 0;
-  const pestQuality = pestSum?.qualityLossPct ?? 0;
-  const totalLoss = losses.filter((l) => l.kind !== 'pest').reduce((s, l) => s + l.lossPct, 0) + pestHarvest;
-  const harvestPct = Math.max(30, Math.min(100, Math.round(100 - totalLoss - (100 - state.vitality) / 5)));
-  const qualityPct = Math.max(30, Math.min(100, Math.round(state.fruitSet * 100 - pestQuality)));
-  const crisisTotal = state.log.filter((l) => l.event).length;
-  const crisisHandled = state.log.filter((l) => l.event && l.event.mitigation >= 0.5).length;
-
-  const score = harvestPct * 0.5 + qualityPct * 0.3 + (crisisTotal ? (crisisHandled / crisisTotal) * 20 : 20);
-  const grade: GameSummary['grade'] =
-    score >= 92 ? 'S' : score >= 86 ? 'A+' : score >= 80 ? 'A' : score >= 72 ? 'B+' : score >= 62 ? 'B' : 'C';
+  const crisisWeeks = state.log.filter((l) => l.event);
+  // 위기 대응: 그 주에 효과가 있는 대응(그냥 두기·대응 안 함이 아닌 것)을 고른 수
+  const crisisHandled = crisisWeeks.filter((l) => {
+    const choice = EVENT_CHOICES[l.event!.kind].find((c) => c.id === l.event!.choiceId);
+    return !!choice && choice.effects.length > 0;
+  }).length;
 
   return {
-    grade,
-    harvestPct,
-    qualityPct,
+    grade: gradeGame(state).grade,
+    harvestPct: round(outcome.harvestPct),
+    qualityPct: round(outcome.premiumPct),
+    premiumHarvestPct: round(outcome.premiumHarvestPct),
     budgetLeft: state.budget,
     budgetUsed: START_BUDGET - state.budget,
     crisisHandled,
-    crisisTotal,
+    crisisTotal: crisisWeeks.length,
     losses: losses.slice(0, 5),
     lessons: state.dex,
   };
