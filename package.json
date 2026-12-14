@@ -47,6 +47,7 @@
     "data:education": "node data/fetch-education.mjs",
     "data:temp-weeks": "node data/make-temp-weeks.mjs",
     "data:price": "node data/fetch-price.mjs",
+    "data:farms": "node --max-old-space-size=4096 data/make-rda-farms.mjs",
     "test:pest": "node --import ./scripts/pest/reg.mjs scripts/pest/pest-check.ts",
     "validate": "node --import ./scripts/pest/reg.mjs scripts/validate/validate.ts",
     "check:budget": "node --import ./scripts/pest/reg.mjs scripts/budget/budget-check.ts",
