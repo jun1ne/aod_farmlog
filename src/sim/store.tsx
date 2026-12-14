@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { EventChoice } from '@/engine';
 
 import { DEFAULT_PLAN, investmentOf, type FarmPlan } from './farm-plan';
-import { DEFAULT_SETPOINTS, SETPOINT_OPTIONS, type MyWeek, type Setpoints } from './greenhouse';
+import { DEFAULT_SETPOINTS, SETPOINT_OPTIONS, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
@@ -53,6 +53,8 @@ type FarmContextValue = {
   reset: () => void;
   /** 다음 단계 화면 "결과 저장": 지금 설계를 지난 리포트에 남김 (같은 날 같은 설계는 한 번만) */
   saveReport: () => void;
+  /** 개발용: 남은 주를 지금 설정값 그대로(이슈 대응·방제 없이) 한 번에 돌림 */
+  skipToEnd: () => void;
 };
 
 const FarmContext = createContext<FarmContextValue | null>(null);
@@ -128,6 +130,25 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     [plan, core, weekIndex, setpoints, pestPlan, totalWeeks],
   );
 
+  const skipToEnd = useCallback(() => {
+    const data = seasonData(plan);
+    let c = core, pp = pestPlan;
+    const out: WeekResult[] = [];
+    for (let i = weekIndex; i < totalWeeks; i++) {
+      const my = simulateWeek(data.weeks[i], i, plan, setpoints, data.weather);
+      const r = runWeek(plan, c, i, my, setpoints, pp);
+      c = r.core;
+      out.push(r.result);
+      pp = null;
+    }
+    if (!out.length) return;
+    setCore(c);
+    setResults((r) => [...r, ...out]);
+    setWeekIndex(totalWeeks);
+    setPestPlan(null);
+    setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
+  }, [plan, core, weekIndex, setpoints, pestPlan, totalWeeks]);
+
   const saveReport = useCallback(() => {
     const at = new Date().toISOString().slice(0, 10);
     setReports((r) => (r.some((x) => x.at === at && JSON.stringify(x.plan) === JSON.stringify(plan)) ? r : [...r, { at, plan, own: investmentOf(plan).own }]));
@@ -144,7 +165,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const value: FarmContextValue = {
     ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
     core, results, setpoints, pestPlan, reports,
-    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport,
+    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport, skipToEnd,
   };
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;
 }

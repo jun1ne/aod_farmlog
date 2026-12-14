@@ -128,7 +128,23 @@ export default function SetupScreen() {
   const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
 
   return (
-    <Screen footer={<Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ minHeight: 52 }} />}>
+    <Screen
+      footer={
+        <>
+          {__DEV__ ? (
+            <Button
+              kind="ghost"
+              label="개발용: 결과 바로 보기"
+              onPress={() => {
+                f.skipToEnd();
+                router.replace('/report');
+              }}
+              style={{ minHeight: 52 }}
+            />
+          ) : null}
+          <Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ minHeight: 52, flex: 1.6 }} />
+        </>
+      }>
       <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
           <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 2 / 4 · ${sub}`}</T>
