@@ -13,6 +13,8 @@ import { P, useThemeMode } from './ui';
 export type ArtState = {
   hour: number;
   heatOn: boolean;
+  /** 난방기가 있는 온실 (없으면 난방기 상자를 안 그림, 기본 있음) */
+  heater?: boolean;
   /** 천창 열림 0~1 */
   vent: number;
   watering: boolean;
@@ -188,7 +190,7 @@ function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0
       <Path d={g.wall} fill={P.glassWall} stroke={P.glassWallEdge} strokeWidth={1} />
       <Path d={g.front} fill={P.glassFront} stroke={P.glassFrontEdge} strokeWidth={1.1} />
       <Circle cx={g.sensor[0]} cy={g.sensor[1]} r={8 * (0.4 + 1.4 * ringP)} fill="none" stroke={P.accent} strokeWidth={1.5} opacity={0.9 * (1 - ringP)} />
-      <G>
+      <G opacity={state.heater === false ? 0 : 1}>
         <Path d={g.hp.top} fill="#DCE4E8" />
         <Path d={g.hp.front} fill="#AEBBC2" />
         <Path d={g.hp.side} fill="#808E96" />

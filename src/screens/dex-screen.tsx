@@ -1,29 +1,23 @@
+/**
+ * 농사 도감 (담당: 최준원). 위기를 겪으며 알게 된 지식 카드. 모은 카드는 기기에 남아요.
+ * 12-14: 화면 틀·색은 지금 앱 디자인(설계·운영·리포트 화면, src/screens/farm/ui.tsx)에 맞춤.
+ * 카드 그림(parts/dex-art.tsx)은 예전 도감 그림 그대로 씀.
+ */
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppText, Screen } from '@/components/ui';
-import { Colors, FarmColors, Spacing } from '@/constants/theme';
-import {
-  DEX_CARDS,
-  DEX_CATEGORY_LABEL,
-  DEX_CATEGORY_ORDER,
-  type DexCard,
-  type DexTone,
-} from '@/data/dex-cards';
+import { DEX_CARDS, DEX_CATEGORY_LABEL, DEX_CATEGORY_ORDER, type DexCard, type DexTone } from '@/data/dex-cards';
 
+import { P, Screen, T, ThemeToggle, useThemeMode } from './farm/ui';
 import { useGame } from './game-store';
 import { CardArt } from './parts/dex-art';
-import { Bar, HomeButton } from './parts/widgets';
 
-const TONE: Record<DexTone, { color: string; soft: string }> = {
-  heat: { color: FarmColors.temp, soft: FarmColors.tempSoft },
-  cold: { color: FarmColors.causeCold, soft: '#E6E9F6' },
-  humid: { color: FarmColors.humid, soft: FarmColors.humidSoft },
-  water: { color: FarmColors.water, soft: '#E0EEF8' },
-  money: { color: Colors.parentDark, soft: Colors.parentSoft },
-  growth: { color: FarmColors.growth, soft: FarmColors.goodSoft },
-  light: { color: FarmColors.light, soft: FarmColors.lightSoft },
+/** 카드 색: 지금 디자인의 상태 색에서 고름. 그림 칸은 그 색을 옅게 깐 바탕 */
+const toneOf = (t: DexTone) => {
+  const c = { heat: P.heat, cold: P.cool, humid: '#5FA8B8', water: '#4FA3D9', money: P.warn, growth: P.accent, light: P.warn }[t];
+  return { c, soft: `${c}22` };
 };
 
 /**
@@ -35,8 +29,9 @@ const PREVIEW_CARDS = __DEV__ ? ['여름 환기의 한계'] : [];
 /** 카드 번호: 도감 목록 순서대로 No.01 ~ */
 const cardNo = (card: DexCard) => String(DEX_CARDS.indexOf(card) + 1).padStart(2, '0');
 
-/** 농사 도감: 위기를 겪으며 알게 된 지식 카드. 모은 카드는 기기에 남아요 */
 export default function DexScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const { collected, state } = useGame();
   const [openCard, setOpenCard] = useState<DexCard>();
   // 개발 모드: 잠긴 카드를 누르면 뒤집어 보고, 다시 누르면 잠금으로 (배포 판에서는 꺼짐, 모은 카드 수에는 안 셈)
@@ -47,46 +42,51 @@ export default function DexScreen() {
   const got = DEX_CARDS.filter((c) => unlocked(c.name)).length;
 
   return (
-    <Screen withTabs={false}>
-      <HomeButton />
-      <AppText variant="title" accessibilityRole="header" style={{ fontSize: 26, lineHeight: 34 }}>
-        농사 도감
-      </AppText>
-      <View style={styles.summary}>
-        <View style={styles.summaryHead}>
-          <AppText weight="bold" style={{ fontSize: 17, color: Colors.text }}>
-            모은 카드
-          </AppText>
-          <AppText weight="bold" style={{ fontSize: 17, color: Colors.primary }}>
-            {got} / {total}
-          </AppText>
+    <Screen>
+      <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>위기에서 고른 선택에 따라 다른 카드</T>
+          <T size={21} w="bold">농사 도감</T>
         </View>
-        <Bar ratio={got / total} color={FarmColors.growth} />
-        <AppText variant="caption">위기에서 고른 선택에 따라 다른 카드를 얻어요. 다른 선택으로 다시 해 보세요.</AppText>
+        <ThemeToggle />
+        <Pressable onPress={() => router.replace('/')} style={{ paddingVertical: 6 }} accessibilityRole="button">
+          <T size={12} color={P.mute}>처음으로</T>
+        </Pressable>
+      </View>
+
+      <View style={{ marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <T size={13} w="bold">모은 카드</T>
+          <T size={22} w="bold" color={P.accent}>
+            {got}
+            <T size={13} w="medium" color={P.mute}>{` / ${total}`}</T>
+          </T>
+        </View>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: P.track, marginTop: 8, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.round((100 * got) / total)}%`, height: '100%', borderRadius: 3, backgroundColor: P.accent }} />
+        </View>
+        <T size={11} color={P.mute} style={{ marginTop: 8, lineHeight: 16 }}>다른 선택으로 다시 해 보면 다른 카드를 얻어요.</T>
         {PREVIEW_CARDS.length ? (
-          <AppText variant="tiny" style={{ color: Colors.parentDark }}>
-            개발 중 테스트: ‘{PREVIEW_CARDS.join(', ')}’ 카드를 미리 열어 뒀어요. 잠긴 카드는 누르면 뒤집혀 보이고, 다시 누르면 잠겨요
-          </AppText>
+          <T size={10.5} color={P.warn} style={{ marginTop: 4, lineHeight: 15 }}>
+            {`개발 중 테스트: ‘${PREVIEW_CARDS.join(', ')}’ 카드를 미리 열어 뒀어요. 잠긴 카드는 누르면 뒤집혀 보이고, 다시 누르면 잠겨요`}
+          </T>
         ) : null}
       </View>
 
       {DEX_CATEGORY_ORDER.map((category) => {
         const cards = DEX_CARDS.filter((c) => c.category === category);
         if (!cards.length) return null;
+        const n = cards.filter((c) => unlocked(c.name)).length;
         return (
-          <View key={category} style={styles.section}>
-            <AppText weight="bold" style={styles.sectionLabel}>
-              {DEX_CATEGORY_LABEL[category]}
-            </AppText>
-            <View style={styles.grid}>
+          <View key={category} style={{ paddingHorizontal: 16, marginTop: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8, paddingHorizontal: 4 }}>
+              <T size={13.5} w="bold">{DEX_CATEGORY_LABEL[category]}</T>
+              <T size={11} color={P.mute}>{`${n} / ${cards.length}`}</T>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {cards.map((card) =>
                 unlocked(card.name) ? (
-                  <CardFront
-                    key={card.name}
-                    card={card}
-                    isNew={state.dex.includes(card.name)}
-                    onPress={() => setOpenCard(card)}
-                  />
+                  <CardFront key={card.name} card={card} isNew={state.dex.includes(card.name)} onPress={() => setOpenCard(card)} />
                 ) : __DEV__ && peek.includes(card.name) ? (
                   <CardFront key={card.name} card={card} isNew={false} onPress={() => togglePeek(card.name)} />
                 ) : (
@@ -103,71 +103,58 @@ export default function DexScreen() {
   );
 }
 
+const cardBox = { flexBasis: '47%', flexGrow: 1, maxWidth: '50%', borderRadius: 14, borderWidth: 1, overflow: 'hidden' } as const;
+
 /** 얻은 카드: 위에 그림, 아래에 이름·한 줄 요약 */
 function CardFront({ card, isNew, onPress }: { card: DexCard; isNew: boolean; onPress: () => void }) {
-  const tone = TONE[card.tone];
+  'use no memo';
+  const tone = toneOf(card.tone);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${card.name}. ${card.short}. 눌러서 자세히 보기`}
-      style={({ pressed }) => [styles.card, { borderColor: tone.color }, pressed && { transform: [{ scale: 0.97 }] }]}>
-      <View style={[styles.cardArt, { backgroundColor: tone.soft }]}>
-        <View style={styles.cardTop}>
-          <AppText weight="bold" style={[styles.cardNo, { color: tone.color }]}>
-            No.{cardNo(card)}
-          </AppText>
+      style={({ pressed }) => [cardBox, { backgroundColor: P.surface, borderColor: P.border }, pressed && { transform: [{ scale: 0.97 }] }]}>
+      <View style={{ height: 112, backgroundColor: tone.soft, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 2 }}>
+        <View style={{ position: 'absolute', top: 8, left: 10, right: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 1 }}>
+          <T size={10.5} w="bold" color={tone.c} style={{ letterSpacing: 0.5 }}>{`No.${cardNo(card)}`}</T>
           {isNew ? (
-            <View style={styles.newBadge}>
-              <AppText weight="bold" style={styles.newText}>
-                NEW
-              </AppText>
+            <View style={{ backgroundColor: P.warnFill, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1 }}>
+              <T size={9.5} w="bold" color={P.ink}>NEW</T>
             </View>
           ) : null}
         </View>
-        <CardArt card={card} color={tone.color} width={112} />
+        <CardArt card={card} color={tone.c} width={104} />
       </View>
-      <View style={styles.cardBody}>
-        <AppText weight="bold" style={styles.cardName} numberOfLines={2}>
-          {card.name}
-        </AppText>
-        <AppText variant="caption" numberOfLines={3}>
-          {card.short}
-        </AppText>
+      <View style={{ height: 3, backgroundColor: tone.c }} />
+      <View style={{ paddingVertical: 9, paddingHorizontal: 10, gap: 3, minHeight: 92 }}>
+        <T size={13.5} w="bold" numberOfLines={2} style={{ lineHeight: 18 }}>{card.name}</T>
+        <T size={11} color={P.sub} numberOfLines={3} style={{ lineHeight: 15 }}>{card.short}</T>
       </View>
-      <View style={[styles.cardFoot, { backgroundColor: tone.color }]} />
     </Pressable>
   );
 }
 
 /** 아직 못 얻은 카드: 뒷면 + 힌트 */
 function CardBack({ card, onPress }: { card: DexCard; onPress?: () => void }) {
+  'use no memo';
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
-      style={[styles.card, styles.back]}
+      style={[cardBox, { backgroundColor: P.surface2, borderColor: P.border2, borderStyle: 'dashed' }]}
       accessibilityLabel={`잠긴 카드 ${cardNo(card)}번. ${card.hint}`}>
-      <View style={styles.backArt}>
-        <AppText weight="bold" style={styles.backNo}>
-          No.{cardNo(card)}
-        </AppText>
-        <View style={styles.backRing}>
-          <AppText weight="bold" style={styles.backMark}>
-            ?
-          </AppText>
+      <View style={{ height: 112, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+        <T size={10.5} w="bold" color={P.dim} style={{ position: 'absolute', top: 8, left: 10 }}>{`No.${cardNo(card)}`}</T>
+        <View style={{ width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: P.border2, alignItems: 'center', justifyContent: 'center' }}>
+          <T size={22} w="bold" color={P.dim}>?</T>
         </View>
-        <AppText weight="bold" style={styles.backLogo}>
-          팜로그
-        </AppText>
+        <T size={10.5} w="bold" color={P.dim} style={{ letterSpacing: 2 }}>팜로그</T>
       </View>
-      <View style={styles.cardBody}>
-        <AppText weight="bold" style={[styles.cardName, { color: Colors.textSecondary }]}>
-          아직 모르는 카드
-        </AppText>
-        <AppText variant="caption" numberOfLines={3}>
-          {card.hint}
-        </AppText>
+      <View style={{ height: 3, backgroundColor: P.border }} />
+      <View style={{ paddingVertical: 9, paddingHorizontal: 10, gap: 3, minHeight: 92 }}>
+        <T size={13.5} w="bold" color={P.mute}>아직 모르는 카드</T>
+        <T size={11} color={P.faint} numberOfLines={3} style={{ lineHeight: 15 }}>{card.hint}</T>
       </View>
     </Pressable>
   );
@@ -175,49 +162,38 @@ function CardBack({ card, onPress }: { card: DexCard; onPress?: () => void }) {
 
 /** 카드를 누르면 아래에서 올라오는 상세 보기 */
 function CardDetail({ card, onClose }: { card?: DexCard; onClose: () => void }) {
-  const tone = card ? TONE[card.tone] : TONE.heat;
+  'use no memo';
+  const tone = toneOf(card?.tone ?? 'growth');
   return (
     <Modal visible={!!card} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.dim} onPress={onClose} accessibilityLabel="닫기" />
-      <SafeAreaView edges={['bottom']} style={styles.sheet}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(5,10,7,0.55)' }} onPress={onClose} accessibilityLabel="닫기" />
+      <SafeAreaView edges={['bottom']} style={{ maxHeight: '86%', backgroundColor: P.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, borderColor: P.border }}>
         {card ? (
-          <ScrollView contentContainerStyle={styles.sheetContent}>
-            <View style={[styles.sheetArt, { backgroundColor: tone.soft }]}>
-              <AppText weight="bold" style={[styles.cardNo, styles.sheetNo, { color: tone.color }]}>
-                No.{cardNo(card)} · {DEX_CATEGORY_LABEL[card.category]}
-              </AppText>
-              <CardArt card={card} color={tone.color} width={200} />
+          <ScrollView contentContainerStyle={{ padding: 18, gap: 10 }}>
+            <View style={{ borderRadius: 14, alignItems: 'center', paddingTop: 30, paddingBottom: 6, backgroundColor: tone.soft, borderWidth: 1, borderColor: P.border }}>
+              <T size={11} w="bold" color={tone.c} style={{ position: 'absolute', top: 10, left: 12, letterSpacing: 0.5 }}>
+                {`No.${cardNo(card)} · ${DEX_CATEGORY_LABEL[card.category]}`}
+              </T>
+              <CardArt card={card} color={tone.c} width={190} />
             </View>
-            <AppText weight="bold" style={styles.sheetTitle}>
-              {card.name}
-            </AppText>
-            <AppText weight="bold" style={{ fontSize: 16, color: tone.color }}>
-              {card.short}
-            </AppText>
+            <T size={21} w="bold" style={{ lineHeight: 28 }}>{card.name}</T>
+            <T size={13.5} w="bold" color={tone.c} style={{ lineHeight: 19 }}>{card.short}</T>
             {card.photo ? (
-              <View style={styles.photo}>
+              <View style={{ height: 130, borderRadius: 12, backgroundColor: P.surface2, alignItems: 'center', justifyContent: 'center' }}>
                 {/* TODO: AI허브 시설 작물 질병 진단 이미지에서 고른 실제 잎 사진 */}
-                <AppText variant="caption">실제 잎 사진 자리 (AI허브 이미지 연결 예정)</AppText>
+                <T size={11} color={P.mute}>실제 잎 사진 자리 (AI허브 이미지 연결 예정)</T>
               </View>
             ) : null}
-            <AppText variant="body" style={{ fontSize: 15, lineHeight: 24 }}>
-              {card.body}
-            </AppText>
-            <View style={[styles.facts, { backgroundColor: tone.soft }]}>
-              <AppText weight="bold" style={{ fontSize: 13, color: tone.color }}>
-                꼭 기억할 숫자
-              </AppText>
+            <T size={13} color={P.sub} style={{ lineHeight: 21 }}>{card.body}</T>
+            <View style={{ borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, gap: 3, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border }}>
+              <T size={11.5} w="bold" color={tone.c}>꼭 기억할 숫자</T>
               {card.facts.map((f) => (
-                <AppText key={f} variant="body" style={{ color: Colors.text }}>
-                  · {f}
-                </AppText>
+                <T key={f} size={12.5} style={{ lineHeight: 19 }}>{`· ${f}`}</T>
               ))}
             </View>
-            <AppText variant="tiny">출처: {card.source}</AppText>
-            <Pressable onPress={onClose} accessibilityRole="button" style={[styles.close, { backgroundColor: tone.color }]}>
-              <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 16 }}>
-                닫기
-              </AppText>
+            <T size={10.5} color={P.faint} style={{ lineHeight: 15 }}>{`출처: ${card.source}`}</T>
+            <Pressable onPress={onClose} accessibilityRole="button" style={{ minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 4, backgroundColor: P.accent }}>
+              <T size={15} w="bold" color={P.onAccent}>닫기</T>
             </Pressable>
           </ScrollView>
         ) : null}
@@ -225,88 +201,3 @@ function CardDetail({ card, onClose }: { card?: DexCard; onClose: () => void }) 
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  summary: {
-    padding: Spacing.lg,
-    borderRadius: 20,
-    backgroundColor: FarmColors.headerGreen,
-    gap: Spacing.sm,
-  },
-  summaryHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  section: { gap: Spacing.sm, marginTop: Spacing.sm },
-  sectionLabel: { fontSize: 15, color: Colors.primaryDark },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
-
-  // 카드 공통 (두 칸 격자, 세로로 긴 카드)
-  card: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    maxWidth: '50%',
-    borderRadius: 18,
-    borderWidth: 2,
-    backgroundColor: Colors.surface,
-    overflow: 'hidden',
-  },
-  cardArt: { height: 124, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: Spacing.xs },
-  cardTop: {
-    position: 'absolute',
-    top: Spacing.sm,
-    left: Spacing.sm,
-    right: Spacing.sm,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    zIndex: 1,
-  },
-  cardNo: { fontSize: 12, letterSpacing: 0.5 },
-  newBadge: { backgroundColor: Colors.parent, borderRadius: 999, paddingHorizontal: Spacing.sm, paddingVertical: 1 },
-  newText: { fontSize: 11, color: Colors.onPrimary, letterSpacing: 0.5 },
-  cardBody: { padding: Spacing.md, gap: Spacing.xs, minHeight: 104 },
-  cardName: { fontSize: 16, lineHeight: 22, color: Colors.text },
-  cardFoot: { height: 6 },
-
-  // 뒷면
-  back: { borderColor: Colors.borderStrong, borderStyle: 'dashed', backgroundColor: '#F8F5EC' },
-  backArt: {
-    height: 124,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-  },
-  backNo: { position: 'absolute', top: Spacing.sm, left: Spacing.sm, fontSize: 12, color: '#B9D4AE' },
-  backRing: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 3,
-    borderColor: '#B9D4AE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backMark: { fontSize: 26, lineHeight: 32, color: '#E4EFDB' },
-  backLogo: { fontSize: 12, color: '#B9D4AE', letterSpacing: 2 },
-
-  // 상세 보기
-  dim: { flex: 1, backgroundColor: 'rgba(20, 28, 18, 0.45)' },
-  sheet: {
-    maxHeight: '86%',
-    backgroundColor: Colors.background,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-  },
-  sheetContent: { padding: Spacing.xl, gap: Spacing.md },
-  sheetArt: { borderRadius: 20, alignItems: 'center', paddingTop: Spacing.xxl, paddingBottom: Spacing.sm },
-  sheetNo: { position: 'absolute', top: Spacing.md, left: Spacing.md },
-  sheetTitle: { fontSize: 24, lineHeight: 32, color: Colors.text },
-  photo: {
-    height: 140,
-    borderRadius: 14,
-    backgroundColor: Colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  facts: { borderRadius: 14, padding: Spacing.md, gap: 2 },
-  close: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.sm },
-});

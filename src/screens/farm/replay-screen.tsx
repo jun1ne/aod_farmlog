@@ -2,6 +2,8 @@
  * 3 1주 진행 · 실측 재생 (담당: 최준원) — 화면 시안 "3 1주 진행 · 실측 재생" 그대로
  * 한 주를 1시간씩 재생. 온실과 "내 토마토"가 함께 움직이고, 이슈가 생기면 멈춰서 대응을 고름.
  * 주가 끝나면 엔진으로 생육·병해충을 계산해 이번 주 정리를 보여 주고, 병해충이 발생했으면 방제를 고름.
+ * 12-14: 고른 선택지에 필요한 장비가 없으면 그 선택지에 "설치 포함" 줄과 설치비가 붙고, 고르면 장비를 함께 들임
+ * (시안 "위기 선택지에서 장비 들이기", src/sim/event-equipment.ts). 선택지 이름·설명·결과 글은 그대로.
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,8 +12,9 @@ import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg
 
 import { FontFamily } from '@/constants/theme';
 import { getChoices, type EventChoice, type WeekEvent } from '@/engine';
-import { won } from '@/sim/farm-plan';
-import { addDays, controlsOf, CURTAIN_OUT_BELOW, findIssue, isNightSlot, md, simulateWeek, sumHeat } from '@/sim/greenhouse';
+import { won, type BuyKey } from '@/sim/farm-plan';
+import { buyLabel, buyResult, missingFor } from '@/sim/event-equipment';
+import { addDays, controlsOf, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, md, simulateWeek, sumHeat } from '@/sim/greenhouse';
 import { regionOf } from '@/sim/regions';
 import { seasonData, trussViews, type PestPlan, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
@@ -39,7 +42,9 @@ export default function ReplayScreen() {
   const f = useFarm();
   const { width } = useWindowDimensions();
   const artW = Math.min(width, 480);
-  const data = useMemo(() => seasonData(f.plan), [f.plan]);
+  // 주를 마치면 들인 장비가 plan에 더해지므로, 이 화면은 처음 연 때의 plan을 계속 씀
+  const [plan] = useState(f.plan);
+  const data = useMemo(() => seasonData(plan), [plan]);
   // 주를 마치면 store의 weekIndex가 다음 주로 넘어가므로, 이 화면은 처음 연 주를 계속 씀
   const [idx] = useState(f.weekIndex);
   const week = data.weeks[idx];
@@ -47,15 +52,16 @@ export default function ReplayScreen() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [choice, setChoice] = useState<EventChoice>();
+  const [buy, setBuy] = useState<BuyKey[]>([]);
   const [result, setResult] = useState<WeekResult>();
   const [pestPick, setPestPick] = useState<PestPlan | 'watch' | undefined>();
   const doneRef = useRef(false);
 
-  const base = useMemo(() => (week ? simulateWeek(week, idx, f.plan, f.setpoints, data.weather) : null), [week, idx, f.plan, f.setpoints, data.weather]);
+  const base = useMemo(() => (week ? simulateWeek(week, idx, plan, f.setpoints, data.weather) : null), [week, idx, plan, f.setpoints, data.weather]);
   const issue = useMemo(() => (base ? findIssue(base) : null), [base]);
   const my = useMemo(
-    () => (week && base ? (choice && issue ? simulateWeek(week, idx, f.plan, f.setpoints, data.weather, { choice, fromSlot: issue.slot }) : base) : null),
-    [week, base, choice, issue, idx, f.plan, f.setpoints, data.weather],
+    () => (week && base ? (choice && issue ? simulateWeek(week, idx, plan, f.setpoints, data.weather, { choice, fromSlot: issue.slot }) : base) : null),
+    [week, base, choice, issue, idx, plan, f.setpoints, data.weather],
   );
   const paused = !!issue && !choice && h * 2 >= issue.slot;
 
@@ -68,9 +74,9 @@ export default function ReplayScreen() {
   useEffect(() => {
     if (h < 167 || doneRef.current || !my) return;
     doneRef.current = true;
-    const r = f.finishWeek(my, choice && issue ? { choice, title: issue.title } : undefined);
+    const r = f.finishWeek(my, choice && issue ? { choice, title: issue.title } : undefined, buy);
     setResult(r);
-  }, [h, my, choice, issue, f]);
+  }, [h, my, choice, issue, f, buy]);
 
   if (!week || !my || !base) {
     return (
@@ -80,7 +86,6 @@ export default function ReplayScreen() {
     );
   }
 
-  const plan = f.plan;
   const slot = h * 2;
   const day = Math.floor(h / 24), hr = h % 24;
   const night = isNightSlot(slot);
@@ -92,7 +97,8 @@ export default function ReplayScreen() {
   const humNow = Math.round(my.humidity[slot] ?? 0);
   const raw = week.temp[slot] ?? 0;
   const heatOn = ctl.heater && sp.heatNight !== null && raw < sp.heatNight;
-  const vent = !night && raw > sp.ventDay ? Math.min(1, 0.3 + (raw - sp.ventDay) / 6) : 0;
+  const vent = my.vent[slot] ?? 0;
+  const hName = heaterName(plan);
   const curtainOn = night && ctl.curtain && sp.curtainAuto && outNow < CURTAIN_OUT_BELOW;
   const cost = sumHeat(my, slot);
   const trussesNow = trussViews(f.core.growth, date);
@@ -104,7 +110,7 @@ export default function ReplayScreen() {
   const badges: { text: string; bg: string }[] = [];
   if (vent) badges.push({ text: `천창 ${Math.round(vent * 100)}% 열림`, bg: P.warnFill });
   if (curtainOn) badges.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
-  if (heatOn) badges.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
+  if (heatOn) badges.push({ text: `${hName} 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
 
   // 온실 기록 (시안: 천창 열림·커튼 닫힘·히트펌프 가동·꽃 핌·10℃ 아래·이슈)
   const stamp = (i: number) => { const d = addDays(week.startDate, Math.floor(i / 24)); return `${md(d)}(${dow(d)}) ${String(i % 24).padStart(2, '0')}시`; };
@@ -112,9 +118,9 @@ export default function ReplayScreen() {
   for (let i = 0; i <= h; i++) {
     const s = i * 2, out = my.outside[i] ?? 99;
     const r0 = week.temp[s] ?? 0, r1 = i > 0 ? (week.temp[s - 2] ?? 0) : 0;
-    if (!isNightSlot(s) && r0 > sp.ventDay && !(i > 0 && !isNightSlot(s - 2) && r1 > sp.ventDay)) log.push({ t: stamp(i), text: `천창 자동 열림 · 실내 ${r0.toFixed(1)}℃`, c: P.warn });
+    if (my.vent[s] > 0 && !(i > 0 && my.vent[s - 2] > 0)) log.push({ t: stamp(i), text: my.early[s] ? `햇빛이 강해 미리 환기 · 실내 ${r0.toFixed(1)}℃` : `천창 자동 열림 · 실내 ${r0.toFixed(1)}℃`, c: P.warn });
     if (ctl.curtain && sp.curtainAuto && isNightSlot(s) && out < CURTAIN_OUT_BELOW && !(i > 0 && isNightSlot(s - 2) && (my.outside[i - 1] ?? 99) < CURTAIN_OUT_BELOW)) log.push({ t: stamp(i), text: '보온커튼 자동으로 닫힘', c: '#ECDCB4' });
-    if (ctl.heater && sp.heatNight !== null && r0 < sp.heatNight && !(i > 0 && r1 < sp.heatNight)) log.push({ t: stamp(i), text: `히트펌프 가동 · 목표 ${sp.heatNight}℃ (실측 ${r0.toFixed(1)}℃)`, c: P.heat });
+    if (ctl.heater && sp.heatNight !== null && r0 < sp.heatNight && !(i > 0 && r1 < sp.heatNight)) log.push({ t: stamp(i), text: `${hName} 가동 · 목표 ${sp.heatNight}℃ (실측 ${r0.toFixed(1)}℃)`, c: P.heat });
     if (i % 24 === 9) trussesNow.forEach((t) => { if (t.flowerDate === addDays(week.startDate, Math.floor(i / 24))) log.push({ t: stamp(i), text: `${t.no}화방 꽃이 피기 시작했어요`, c: P.warn }); });
     const m0 = my.temp[s], m1 = i > 0 ? my.temp[s - 2] : null;
     if (m0 !== null && m0 < 10 && (m1 === null || m1 >= 10)) log.push({ t: stamp(i), text: '실내 10℃ 아래 · 토마토 생육 멈춤', c: P.bad });
@@ -190,7 +196,7 @@ export default function ReplayScreen() {
           height={180}
           k={40}
           shift={-62}
-          state={{ hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
+          state={{ heater: ctl.heater, hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
         />
         <View style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
           {badges.map((b) => (
@@ -275,18 +281,30 @@ export default function ReplayScreen() {
             </View>
             <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
             <View style={{ gap: 5, marginTop: 8 }}>
-              {weekChoices.map((c) => (
-                <Pressable
-                  key={c.id}
-                  onPress={() => { setChoice(c); setPlaying(true); }}
-                  style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.badBtnBd, backgroundColor: P.badBtn }}>
-                  <View style={{ flex: 1 }}>
-                    <T size={13} w="bold">{c.label}</T>
-                    <T size={10.5} color={P.sub}>{c.summary}</T>
-                  </View>
-                  <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '+0원'}</T>
-                </Pressable>
-              ))}
+              {weekChoices.map((c) => {
+                const need = missingFor(plan, issue.kind, c.id);
+                const lb = need.length ? buyLabel(plan, need) : null;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => { setBuy(need); setChoice(c); setPlaying(true); }}
+                    style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.badBtnBd, backgroundColor: P.badBtn }}>
+                    <View style={{ flex: 1 }}>
+                      <T size={13} w="bold">{c.label}</T>
+                      <T size={10.5} color={P.sub}>{c.summary}</T>
+                      {lb ? (
+                        <View style={{ alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, backgroundColor: P.warnChip }}>
+                          <T size={10.5} color={P.warn}>{lb.text}</T>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '+0원'}</T>
+                      {lb ? <T size={10.5} w="bold" color={P.warn}>{lb.cost}</T> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         ) : null}
@@ -302,6 +320,8 @@ export default function ReplayScreen() {
             next={data.weeks[idx + 1]}
             nextTrusses={data.weeks[idx + 1] ? trussViews(f.core.growth, data.weeks[idx + 1].startDate) : []}
             heatNight={sp.heatNight}
+            heatLabel={controlsOf(plan).heaterKind === 'oil' ? '등유 난방비' : '전기 난방비'}
+            buyText={buy.length ? buyResult(plan, buy) : ''}
           />
         ) : null}
       </View>
@@ -319,10 +339,11 @@ function Legend({ color, label, dashed }: { color: string; label: string; dashed
   );
 }
 
-function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick, next, nextTrusses, heatNight }: {
+function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick, next, nextTrusses, heatNight, heatLabel, buyText }: {
   result: WeekResult; choice?: EventChoice; outbreak: string | null; pestLine: { text: string; c: string };
   pestPick: PestPlan | 'watch' | undefined; setPestPick: (p: PestPlan | 'watch') => void;
   next?: { startDate: string; temp: (number | null)[] }; nextTrusses: TrussView[]; heatNight: number | null;
+  heatLabel: string; buyText: string;
 }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const isPest = result.risks.find((r) => r.name === outbreak)?.pest ?? true;
@@ -348,7 +369,7 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
       <T size={14} w="bold">이번 주 정리</T>
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
         {[
-          { name: '전기 난방비', v: won(result.heatWon), c: P.text },
+          { name: heatLabel, v: won(result.heatWon), c: P.text },
           { name: '내 온실 최저', v: `${result.minTemp.toFixed(1)}℃`, c: result.minTemp < 10 ? P.bad : P.accent },
           { name: '생육 멈춘 시간', v: `${result.coldHours}시간`, c: result.coldHours ? P.bad : P.accent },
         ].map((s) => (
@@ -359,6 +380,11 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
         ))}
       </View>
       <T size={12} color={P.sub} style={{ marginTop: 8, lineHeight: 18 }}>{`${choice ? `${choice.result} ` : ''}${verdict}${hot}`}</T>
+      {buyText ? (
+        <View style={{ marginTop: 8, paddingVertical: 7, paddingHorizontal: 9, borderRadius: 9, backgroundColor: P.noteBg }}>
+          <T size={11.5} color={P.noteText} style={{ lineHeight: 17 }}>{buyText}</T>
+        </View>
+      ) : null}
       <View style={{ gap: 4, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: P.border }}>
         <T size={11.5}><T size={11.5} color={P.mute}>작물 </T><T size={11.5} color={bad ? P.bad : P.accent}>{growLine}</T></T>
         <T size={11.5}><T size={11.5} color={P.mute}>병해충 </T><T size={11.5} color={pestLine.c}>{`${pestLine.text}${!outbreak && result.risks[0] && result.risks[0].value < 40 ? ' (주의 40부터)' : ''}`}</T></T>

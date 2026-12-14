@@ -7,8 +7,14 @@
  * - 온실 시공비: 2026 온실신축 지침 기준단가 (파이프 비닐 7.5만 원/㎡, 철골 유리 30만 원/㎡). 단동도 비닐 기준단가를 씀
  * - 유리온실 시공비·온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 사업단가 (유리 30만 원/㎡, 파이프비닐 7.5만 원/㎡,
  *   국비 20·지방비 30·융자 30·자부담 20%, 연동 0.3ha 이상)
- * - 장비 지원: 2024 시행지침 ICT융복합 (국비 25·지방비 30·융자 25·자부담 20%), 냉난방기(히트펌프)는 지원 제외
- * - 대수(1,000㎡당 1대, 개폐기 4대)는 게임 설정값
+ * - 장비는 지원사업별로 고름 (12-14 시안 '새 설계 A'). 제어기만 ICT 공식 구분(단순=간편제어관리 / 복합 환경관리)
+ * - 지원 비율 (2024 농식품사업 시행지침): ICT 시설보급·시설원예 현대화·에너지 절감시설 보조 55%(국비 25+지방비 30)·융자 25%,
+ *   공기열 냉난방(에너지 이용효율화) 보조 60%·융자 30% — 온실 1,000㎡ 이상, 2중 보온(커튼) 필요, 보조 난방 필수·보조 난방은 지원 없음
+ * - 온풍기(등유): 장비 지원 제외. 가격은 정부융자지원 농업기계 목록집(2024. 7.) 25만 kcal/h 융자한도 568만 + 부가세 = 625만
+ *   (판매가 자료가 없어 융자한도를 씀 · 실제 값은 더 들 수 있음). 농기계 구입 융자로 568만까지
+ * - 무인 방제기·운반차·관수관비기·양액공급기: 2025 단가집 중앙값. 유동팬 대당 17만(단가집 중앙값)
+ * - 대수(1,000㎡당 난방기·CO2 1대, 개폐기 4대, 유동팬 8대)는 게임 설정값 (유동팬 대수 근거 확인 중)
+ * - 운영 중 위기 선택지에서 들인 장비(bought)는 지원 없이 내 돈
  */
 
 import { rentAreaOf, rentYearOf } from './rental';
@@ -18,8 +24,14 @@ export type BuildMode = 'build' | 'rent';
 export type Structure = 'multi' | 'single';
 export type Cover = 'vinyl' | 'glass';
 export type Method = 'soil' | 'hydro';
-/** 장비 수준 0 기본 · 1 표준 · 2 고급 */
-export type EquipLevel = 0 | 1 | 2;
+/** 제어기: 단순(간편제어관리) · 복합 환경관리 */
+export type Controller = 'simple' | 'complex';
+/** 난방기: 없음 · 온풍기(등유) · 히트펌프(+보조 온풍기) */
+export type HeaterKind = 'none' | 'oil' | 'hp';
+/** 넣고 뺄 수 있는 장비 (현대화 장비 · 보온·차광) */
+export type EquipKey = 'vent' | 'fan' | 'irr' | 'co2' | 'spray' | 'cart' | 'curtain' | 'screen';
+/** 운영 중에 들일 수 있는 것: 장비 또는 온풍기 */
+export type BuyKey = EquipKey | 'oil';
 
 export type CropInfo = {
   name: string;
@@ -75,7 +87,12 @@ export type FarmPlan = {
   structure: Structure;
   cover: Cover;
   method: Method;
-  level: EquipLevel;
+  ctl: Controller;
+  equip: Record<EquipKey, boolean>;
+  /** null = 아직 안 고름 (고르기 전엔 운영 시작 못 함) */
+  heat: HeaterKind | null;
+  /** 운영 중 위기 선택지에서 들인 장비 (지원 없이 내 돈) */
+  bought?: BuyKey[];
   /** 임대형: 고른 곳 id (src/data/rental-map.ts)와 구획 번호 */
   rentFarm?: string;
   rentUnit?: number;
@@ -83,39 +100,122 @@ export type FarmPlan = {
 
 export const DEFAULT_PLAN: FarmPlan = {
   region: 'paju', crop: 'tomato', season: 'spring', mode: 'build', area: 1000,
-  structure: 'multi', cover: 'vinyl', method: 'soil', level: 1,
+  structure: 'multi', cover: 'vinyl', method: 'soil', ctl: 'simple',
+  equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false, curtain: false, screen: false },
+  heat: null,
+};
+
+/** 예전 저장본(장비 수준 level 0·1·2)을 새 고르기로 옮김 */
+export function migratePlan(p: FarmPlan & { level?: number }): FarmPlan {
+  if (p.equip && p.ctl) return p;
+  const lv = p.level ?? 1, hydro = p.method === 'hydro';
+  const { level: _drop, ...rest } = p;
+  return {
+    ...rest,
+    ctl: lv >= 2 ? 'complex' : 'simple',
+    equip: { vent: true, fan: false, irr: hydro || lv >= 1, co2: lv >= 2, spray: false, cart: false, curtain: lv >= 1, screen: lv >= 2 },
+    heat: lv >= 1 ? 'hp' : 'none',
+  };
+}
+
+/** 지원사업 (태그) */
+export type Program = 'ict' | 'mod' | 'eng' | 'eff' | 'loan' | 'none' | 'mid';
+
+export const PROGRAMS: Record<Program, { tag: string; sub: number; loan: number }> = {
+  ict: { tag: 'ICT 시설보급', sub: 0.55, loan: 0.25 },
+  mod: { tag: '시설원예 현대화', sub: 0.55, loan: 0.25 },
+  eng: { tag: '에너지 절감', sub: 0.55, loan: 0.25 },
+  eff: { tag: '에너지 이용효율화', sub: 0.6, loan: 0.3 },
+  loan: { tag: '농기계 융자만', sub: 0, loan: 0 },
+  none: { tag: '지원 없음', sub: 0, loan: 0 },
+  mid: { tag: '운영 중 설치', sub: 0, loan: 0 },
 };
 
 export type EquipItem = {
+  key: EquipKey | 'ctl' | 'oil' | 'hp' | 'aux' | 'media';
   name: string;
+  /** 가격 근거 한 줄 */
+  src: string;
   /** 만 원. null = 근거 확인 중 */
   price: number | null;
-  /** 지원 대상인지 (냉난방기는 제외) */
-  eligible: boolean;
-  min: EquipLevel;
-  max: EquipLevel;
+  program: Program;
+  /** 농기계 구입 융자 한도 (만 원) */
+  loanCap?: number;
+  /** 지원이 안 되는 까닭 등 */
+  note?: string;
 };
 
-/** 장비 수준과 면적에 따라 들어가는 장비 */
-export function equipmentOf(plan: FarmPlan): EquipItem[] {
-  return allEquipment(plan).filter((it) => plan.level >= it.min && plan.level <= it.max);
+export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart', 'curtain', 'screen'];
+
+const units = (plan: FarmPlan) => {
+  const s = plan.area / 1000;
+  return { u: Math.ceil(s), vents: Math.round(4 * s), fans: Math.round(8 * s) };
+};
+
+/** 장비 하나의 이름·가격·지원사업 */
+export function equipInfo(plan: FarmPlan, key: EquipKey): EquipItem {
+  const { u, vents, fans } = units(plan);
+  switch (key) {
+    case 'vent': return { key, name: `천창 개폐기 ${vents}대`, src: '대당 68만', price: 68 * vents, program: 'mod' };
+    case 'fan': return { key, name: `유동팬 ${fans}대`, src: '대당 17만 · 대수 근거 확인 중', price: 17 * fans, program: 'mod' };
+    case 'irr':
+      return plan.method === 'hydro'
+        ? { key, name: '양액공급기', src: '단가집 중앙값', price: 1100, program: 'mod' }
+        : { key, name: '관수관비기', src: '단가집 중앙값', price: 464, program: 'mod' };
+    case 'co2': return { key, name: u > 1 ? `CO2 발생기 ${u}대` : 'CO2 발생기', src: '단가집 중앙값', price: 243 * u, program: 'mod' };
+    case 'spray': return { key, name: '무인 방제기', src: '단가집 중앙값', price: 1000, program: 'mod' };
+    case 'cart': return { key, name: '운반차', src: '단가집 중앙값', price: 490, program: 'mod' };
+    case 'curtain': return { key, name: '보온커튼', src: '㎡당 1.3만', price: Math.round(1.3 * plan.area), program: 'eng' };
+    case 'screen': return { key, name: 'AL 스크린', src: '㎡당 1.1만', price: Math.round(1.1 * plan.area), program: 'eng' };
+  }
 }
 
-/** 고를 수 있는 장비 전체 (설계 화면 장비 칩: 들어가는 것은 켜고, 아닌 것은 흐리게) */
-export function allEquipment(plan: FarmPlan): EquipItem[] {
-  const s = plan.area / 1000, u = Math.ceil(s), vents = Math.round(4 * s);
+/** 온풍기 (등유, 25만 kcal/h · 1,000㎡당 1대) */
+export function oilHeaterInfo(plan: FarmPlan, name = '온풍기'): EquipItem {
+  const { u } = units(plan);
+  return { key: 'oil', name: u > 1 ? `${name} ${u}대` : name, src: '등유 25만 kcal/h · 농기계 융자 목록집', price: 625 * u, program: 'loan', loanCap: 568 * u };
+}
+
+/** 히트펌프 지원 조건: 온실 1,000㎡ 이상 + 2중 보온(보온커튼) */
+export const hpSupported = (plan: FarmPlan) => plan.area >= 1000 && plan.equip.curtain;
+
+/** 운영 중 들인 것의 가격 (지원 없이 내 돈) */
+export function buyInfo(plan: FarmPlan, key: BuyKey): EquipItem {
+  return key === 'oil' ? oilHeaterInfo(plan) : equipInfo(plan, key);
+}
+
+/** 설계에서 고른 장비 + 운영 중 들인 장비 (임대형은 없음) */
+export function equipmentOf(plan: FarmPlan): EquipItem[] {
+  if (plan.mode === 'rent') return [];
+  const { u } = units(plan);
   const list: EquipItem[] = [
-    { name: '단순 제어기', price: 316, eligible: true, min: 0, max: 1 },
-    { name: '복합 제어기', price: 2000, eligible: true, min: 2, max: 2 },
-    { name: `천창 개폐기 ${vents}대`, price: 68 * vents, eligible: true, min: 0, max: 2 },
-    { name: '보온커튼', price: Math.round(1.3 * plan.area), eligible: true, min: 1, max: 2 },
-    { name: u > 1 ? `히트펌프 ${u}대` : '히트펌프', price: 2200 * u, eligible: false, min: 1, max: 2 },
-    { name: u > 1 ? `CO2 발생기 ${u}대` : 'CO2 발생기', price: 243 * u, eligible: true, min: 2, max: 2 },
-    { name: 'AL 스크린', price: Math.round(1.1 * plan.area), eligible: true, min: 2, max: 2 },
+    plan.ctl === 'complex'
+      ? { key: 'ctl', name: '복합 제어기', src: '복합 환경관리 · 단가집 중앙값', price: 2000, program: 'ict' }
+      : { key: 'ctl', name: '단순 제어기', src: '간편제어관리 · 단가집 중앙값', price: 316, program: 'ict' },
   ];
-  if (plan.method === 'soil') list.push({ name: '관수관비기', price: 464, eligible: true, min: 1, max: 2 });
-  else list.push({ name: '양액공급기', price: 1100, eligible: true, min: 0, max: 2 }, { name: '배지·베드', price: null, eligible: true, min: 0, max: 2 });
+  for (const k of EQUIP_ORDER) {
+    if (!plan.equip[k]) continue;
+    list.push(equipInfo(plan, k));
+    if (k === 'irr' && plan.method === 'hydro') list.push({ key: 'media', name: '배지·베드', src: '근거 확인 중', price: null, program: 'mod' });
+  }
+  if (plan.heat === 'oil') list.push(oilHeaterInfo(plan));
+  if (plan.heat === 'hp') {
+    const ok = hpSupported(plan);
+    list.push({ key: 'hp', name: u > 1 ? `히트펌프 ${u}대` : '히트펌프', src: '공기열 · 단가집 중앙값', price: 2200 * u, program: ok ? 'eff' : 'none', note: ok ? undefined : '보온커튼이 없어 지원 조건이 안 맞아요' });
+    list.push({ ...oilHeaterInfo(plan, '보조 온풍기'), key: 'aux', src: '정전 대비 · 등유' });
+  }
+  for (const b of plan.bought ?? []) {
+    const it = buyInfo(plan, b);
+    // 온풍기는 운영 중에 사도 농기계 융자 대상
+    list.push({ ...it, name: `${it.name} (운영 중 설치)`, program: 'mid', loanCap: b === 'oil' ? it.loanCap : undefined });
+  }
   return list;
+}
+
+/** 항목 하나의 보조·융자 (만 원) */
+export function supportOf(it: EquipItem) {
+  const p = it.price ?? 0, pr = PROGRAMS[it.program];
+  return { sub: p * pr.sub, loan: p * pr.loan + Math.min(p, it.loanCap ?? 0) };
 }
 
 export type Investment = {
@@ -129,7 +229,7 @@ export type Investment = {
   /** 보조금 (국비+지방비) */
   subsidy: number;
   loan: number;
-  /** 처음 내 돈 = 자부담 + 지원 제외 장비 + 사업단가 초과분 */
+  /** 처음 내 돈 = 전부 − 보조 − 융자 */
   own: number;
   /** 1년 경영비 */
   opex: number;
@@ -161,13 +261,12 @@ export function investmentOf(plan: FarmPlan): Investment {
   const house = (glass ? 30 : 7.5) * plan.area;
   const items = equipmentOf(plan);
   const equip = items.reduce((s, it) => s + (it.price ?? 0), 0);
-  const elig = items.filter((it) => it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);
-  const notEligible = equip - elig;
+  const eqSub = items.reduce((s, it) => s + supportOf(it).sub, 0);
+  const eqLoan = items.reduce((s, it) => s + supportOf(it).loan, 0);
   const houseEligible = plan.structure === 'multi' && plan.area >= 3000;
   const base = houseEligible ? Math.min(house, (glass ? 30 : 7.5) * plan.area) : 0;
   const houseOwn = base * 0.2 + (house - base), houseLoan = base * 0.3, houseSub = base * 0.5;
-  const eqSub = elig * 0.55, eqLoan = elig * 0.25, eqOwn = elig * 0.2;
-  const own = houseOwn + eqOwn + notEligible;
+  const own = houseOwn + (equip - eqSub - eqLoan);
   const income = (cm.income * plan.area) / 1000;
   return {
     rent: false, house, equip, total: house + equip, houseEligible,

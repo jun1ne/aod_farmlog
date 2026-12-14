@@ -2,16 +2,19 @@
  * 1 새 스마트팜 설계 (담당: 최준원) — 화면 시안 "1 새 스마트팜 설계" 그대로
  * 고르는 대로 온실이 다시 솟아오르고 장비가 내려앉으며, 아래 패널의 처음 투자비·내 돈이 바로 바뀜.
  * 시안에 없던 "지역" 줄은 지역별 기상 데이터 결정(12-11)으로 맨 위에 더함 (지금은 파주만 고를 수 있음).
+ * 12-14: '장비' 줄(기본·표준·고급) 대신 지원사업별 카드 넷(equip-cards.tsx)과 합계 패널 — 시안 "새 설계 A · 사업별 카드".
  */
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
-import { allEquipment, CROP_ORDER, CROPS, DEFAULT_PLAN, investmentOf, man, type FarmPlan } from '@/sim/farm-plan';
+import { CROP_ORDER, CROPS, DEFAULT_PLAN, equipInfo, investmentOf, man, type EquipKey, type FarmPlan } from '@/sim/farm-plan';
 import { REGIONS, regionOf } from '@/sim/regions';
 import { useFarm } from '@/sim/store';
+import { useGame } from '@/screens/game-store';
 
 import { DesignArt } from './design-art';
+import { EquipCards } from './equip-cards';
 import { Button, P, Screen, T, useThemeMode } from './ui';
 
 /** 시간(초). key가 바뀌면 0부터 */
@@ -54,17 +57,13 @@ function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
   );
 }
 
-const DOT: Record<string, string> = {
-  '단순 제어기': '#9FD27E', '복합 제어기': '#9FD27E', '천창 개폐기': '#F2C94C', '보온커튼': '#ECDCB4', '히트펌프': '#AEBBC2',
-  'CO2 발생기': '#C4CEC8', 'AL 스크린': '#7FA27A', '관수관비기': '#6EC1F0', '양액공급기': '#6E9CC0', '배지·베드': '#6E9CC0',
-};
 const target0 = (p: FarmPlan) => (p.mode === 'rent' ? 0 : investmentOf(p).total);
-const dotOf = (name: string) => DOT[Object.keys(DOT).find((k) => name.startsWith(k)) ?? ''] ?? P.accent;
 
 export default function DesignScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
   const f = useFarm();
+  const game = useGame();
   const { width } = useWindowDimensions();
   const artW = Math.min(width, 480);
   const [plan, setPlanState] = useState<FarmPlan>(f.started ? f.plan : DEFAULT_PLAN);
@@ -98,10 +97,8 @@ export default function DesignScreen() {
     }
     if (key === 'cover') return rebuild(next, val === 'glass' ? '유리온실 · 벤로형 지붕' : '비닐 피복 · 아치형 지붕');
     if (key === 'method') { setPlanState(next); return say(val === 'hydro' ? '수경 · 배지 베드와 양액기' : '토경 · 흙 두둑과 점적 관수'); }
-    if (key === 'level') {
-      setPlanState(next);
-      return say(['기본 · 센서와 천창 자동', '+ 보온커튼 · 히트펌프 · 관수', '+ 복합 제어 · CO2 · 알루미늄 스크린'][val as number]);
-    }
+    if (key === 'ctl') { setPlanState(next); return say(val === 'simple' ? '단순 제어 · 센서 하나가 장비 하나를' : '복합 환경관리 · 여러 센서를 함께 판단'); }
+    if (key === 'heat') { setPlanState(next); return say(val === 'none' ? '난방 없이 키워요' : val === 'oil' ? '등유 온풍기' : '공기열 히트펌프 + 보조 온풍기'); }
     if (key === 'season') {
       const sn = CROPS[plan.crop].seasons.find((x) => x.id === val);
       setPlanState(next);
@@ -114,7 +111,12 @@ export default function DesignScreen() {
   const rent = plan.mode === 'rent';
   const crop = CROPS[plan.crop];
   const inv = investmentOf(plan);
-  const lv = rent ? 2 : plan.level;
+  const toggle = (k: EquipKey) => {
+    const on = !plan.equip[k];
+    setPlanState({ ...plan, equip: { ...plan.equip, [k]: on } });
+    say(`${equipInfo(plan, k).name} ${on ? '넣음' : '뺌'}`);
+  };
+  const needHeat = !rent && plan.heat === null;
   const glass = !rent && plan.cover === 'glass';
   const hydro = plan.method === 'hydro';
 
@@ -143,7 +145,6 @@ export default function DesignScreen() {
       ? [opt('토경', '흙에 심기', !hydro, () => set('method', 'soil')), opt('수경', '배지 + 양액', hydro, () => set('method', 'hydro'))]
       : [opt('구분 없음', '소득조사에 토경·수경 구분 없음', true, () => {})],
   });
-  if (!rent) rows.push({ label: '장비', opts: [opt('기본', '센서·천창', lv === 0, () => set('level', 0)), opt('표준', '+보온·난방', lv === 1, () => set('level', 1)), opt('고급', '+CO2·스크린', lv === 2, () => set('level', 2))] });
   rows.push({ label: '작형', opts: crop.seasons.map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
 
   const warns: { text: string; color: string }[] = [
@@ -152,11 +153,6 @@ export default function DesignScreen() {
   if (!rent && plan.structure === 'single') warns.push({ text: '단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져요 · 시·군이 작물 보고 판단', color: P.warn });
   else if (!rent && plan.area < 3000) warns.push({ text: '온실 신축 지원은 0.3ha(3,000㎡) 이상부터 · 지금은 온실을 내 돈으로 지어요', color: P.warn });
   else if (!rent) warns.push({ text: `온실 신축 지원 대상 · 사업단가(${glass ? '유리 ㎡당 30만' : '비닐 ㎡당 7.5만'})까지 50% 보조`, color: P.accent });
-  if (hydro && !rent) warns.push({ text: '배지·베드 가격은 근거를 찾는 중이라 합계에서 빠져 있어요', color: P.mute });
-
-  const legend = allEquipment(plan)
-    .filter((it) => !(it.name === '복합 제어기' && lv < 2) && !(it.name === '단순 제어기' && lv === 2))
-    .map((it) => ({ ...it, on: lv >= it.min && lv <= it.max }));
 
   const toastOp = toast ? (toastT < 0.22 ? toastT / 0.22 : toastT < 1.45 ? 1 : Math.max(0, 1 - (toastT - 1.45) / 0.35)) : 0;
 
@@ -166,17 +162,31 @@ export default function DesignScreen() {
         <View style={{ flex: 1, gap: 8 }}>
           <View style={{ paddingVertical: 10, paddingHorizontal: 14, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `초기 투자 (${plan.area.toLocaleString()}㎡)`}</T>
+              <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `전부 내 돈으로 지으면 (${plan.area.toLocaleString()}㎡)`}</T>
               <T size={22} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
-              <T size={11} color={P.mute}>{rent ? '면적·연 임대료는 다음 화면에서 고른 곳 공고대로' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
-              {!rent ? <T size={11} color={P.accent}>{`지원 받으면 내 돈 ${man(inv.own)}`}</T> : null}
-            </View>
+            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 고른 곳 공고대로' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
+            {!rent ? (
+              <>
+                <View style={{ height: 1, backgroundColor: P.border, marginVertical: 8 }} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <T size={12} color={P.sub}>받을 수 있는 보조 (최대)</T>
+                  <T size={12} w="bold" color={P.good}>{`−${man(inv.subsidy)}`}</T>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+                  <T size={12} color={P.sub}>빌릴 수 있는 융자 (갚는 돈)</T>
+                  <T size={12} w="bold" color={P.cool}>{`−${man(inv.loan)}`}</T>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                  <T size={13} w="bold">처음 내 돈</T>
+                  <T size={13} w="bold" color={P.accent}>{man(inv.own)}</T>
+                </View>
+              </>
+            ) : null}
           </View>
           <Button
-            label={crop.logic ? (rent ? '지도에서 임대 온실 고르기  →' : '이 온실로 운영 시작  →') : '생육 계산은 토마토만 있어요'}
-            disabled={!crop.logic}
+            label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '지도에서 임대 온실 고르기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
+            disabled={!crop.logic || needHeat}
             style={{ flex: 0, minHeight: 52 }}
             onPress={() => {
               if (rent) {
@@ -184,6 +194,7 @@ export default function DesignScreen() {
                 return router.push('/rent-pick');
               }
               f.startFarm(plan);
+              game.collect(['단순 제어와 복합 환경제어']);
               router.replace('/setup');
             }}
           />
@@ -233,17 +244,7 @@ export default function DesignScreen() {
             </View>
           </>
         ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
-            {legend.map((it) => (
-              <View key={it.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: it.on ? P.border2 : P.border }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: it.on ? dotOf(it.name) : P.off }} />
-                <T size={10.5} color={it.on ? P.text : P.faint}>
-                  {it.name}
-                  <T size={10.5} color={it.on ? P.accent : P.dim}>{` ${it.price == null ? '[확인 중]' : man(it.price)}`}</T>
-                </T>
-              </View>
-            ))}
-          </View>
+          <EquipCards plan={plan} setCtl={(c) => set('ctl', c)} toggle={toggle} setHeat={(h) => set('heat', h)} />
         )}
         {warns.map((w) => (
           <T key={w.text} size={11} color={w.color} style={{ lineHeight: 15 }}>{w.text}</T>

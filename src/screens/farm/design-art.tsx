@@ -150,7 +150,9 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
   const mode = useThemeMode();
   const g = designGeometry(plan);
   const rent = plan.mode === 'rent';
-  const lv = rent ? 2 : plan.level;
+  // 고른 장비만 그림 (임대형은 다 갖춘 온실)
+  const has = (k: 'vent' | 'irr' | 'curtain' | 'co2' | 'screen') => rent || plan.equip[k];
+  const heater = rent || plan.heat === 'oil' || plan.heat === 'hp';
   const warm = plan.season === 'spring' || plan.season === 'summer';
   const spring = plan.season === 'spring';
   const light = mode === 'light';
@@ -192,8 +194,8 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
       })}
       {showEq ? (
         <>
-          {/* 기본: 천창·센서 */}
-          <Drop t={et} delay={0}><Path d={g.eq.vents} fill="rgba(242,201,76,0.35)" stroke="#F2C94C" strokeWidth={1.2} /></Drop>
+          {/* 천창·센서 */}
+          {has('vent') ? <Drop t={et} delay={0}><Path d={g.eq.vents} fill="rgba(242,201,76,0.35)" stroke="#F2C94C" strokeWidth={1.2} /></Drop> : null}
           <Drop t={et} delay={0.15}>
             <Path d={g.eq.pole} stroke="#CFE3C4" strokeWidth={1.5} />
             <Path d={g.eq.sensor.top} fill="#E8EFE4" />
@@ -201,15 +203,19 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
             <Path d={g.eq.sensor.side} fill="#BFD0BA" />
             <Circle cx={g.eq.ringX} cy={g.eq.ringY} r={8 * (0.4 + 1.4 * ((et % 1.8) / 1.8))} fill="none" stroke={P.accent} strokeWidth={1.5} opacity={0.9 * (1 - (et % 1.8) / 1.8)} />
           </Drop>
-          {/* 표준: 보온커튼·점적 관수·히트펌프 */}
-          {lv >= 1 ? (
+          {/* 보온커튼·점적 관수·난방기 */}
+          {has('curtain') ? (
+            <Unfold t={et} delay={0.1} x0={g.eq.curtainX}>
+              <Path d={g.eq.curtain} fill="rgba(236,220,180,0.28)" stroke="rgba(236,220,180,0.75)" strokeWidth={1} />
+            </Unfold>
+          ) : null}
+          {has('irr') ? (
+            <Drop t={et} delay={0.3}>
+              <Path d={g.eq.drip} fill="none" stroke="#6EC1F0" strokeWidth={1.4} strokeDasharray="4 4" strokeDashoffset={-((et / 0.8) * 16) % 16} />
+            </Drop>
+          ) : null}
+          {heater ? (
             <>
-              <Unfold t={et} delay={0.1} x0={g.eq.curtainX}>
-                <Path d={g.eq.curtain} fill="rgba(236,220,180,0.28)" stroke="rgba(236,220,180,0.75)" strokeWidth={1} />
-              </Unfold>
-              <Drop t={et} delay={0.3}>
-                <Path d={g.eq.drip} fill="none" stroke="#6EC1F0" strokeWidth={1.4} strokeDasharray="4 4" strokeDashoffset={-((et / 0.8) * 16) % 16} />
-              </Drop>
               <Drop t={et} delay={0.45}>
                 <Path d={g.eq.heater.top} fill="#DCE4E8" />
                 <Path d={g.eq.heater.front} fill="#AEBBC2" />
@@ -229,25 +235,25 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
             </>
           ) : null}
           {/* 수경: 양액기 */}
-          {g.hydro ? (
+          {g.hydro && has('irr') ? (
             <Drop t={et} delay={0.2}>
               <Path d={g.eq.nutri.top} fill="#8DB6D6" />
               <Path d={g.eq.nutri.front} fill="#4B7FA6" />
               <Path d={g.eq.nutri.side} fill="#355E7D" />
             </Drop>
           ) : null}
-          {/* 고급: CO2 발생기·알루미늄 스크린 */}
-          {lv >= 2 ? (
-            <>
-              <Drop t={et} delay={0}>
-                <Path d={g.eq.co2.top} fill="#D3DCD6" />
-                <Path d={g.eq.co2.front} fill="#9AA7A0" />
-                <Path d={g.eq.co2.side} fill="#6E7A74" />
-              </Drop>
-              <Unfold t={et} delay={0.3} x0={g.eq.shadeX}>
-                <Path d={g.eq.shade} fill={light ? 'rgba(40,60,45,0.25)' : 'rgba(10,18,12,0.5)'} stroke={light ? 'rgba(47,122,52,0.7)' : 'rgba(159,210,126,0.6)'} strokeWidth={1} strokeDasharray="3 3" />
-              </Unfold>
-            </>
+          {/* CO2 발생기·알루미늄 스크린 */}
+          {has('co2') ? (
+            <Drop t={et} delay={0}>
+              <Path d={g.eq.co2.top} fill="#D3DCD6" />
+              <Path d={g.eq.co2.front} fill="#9AA7A0" />
+              <Path d={g.eq.co2.side} fill="#6E7A74" />
+            </Drop>
+          ) : null}
+          {has('screen') ? (
+            <Unfold t={et} delay={0.3} x0={g.eq.shadeX}>
+              <Path d={g.eq.shade} fill={light ? 'rgba(40,60,45,0.25)' : 'rgba(10,18,12,0.5)'} stroke={light ? 'rgba(47,122,52,0.7)' : 'rgba(159,210,126,0.6)'} strokeWidth={1} strokeDasharray="3 3" />
+            </Unfold>
           ) : null}
         </>
       ) : null}

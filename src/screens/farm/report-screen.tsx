@@ -2,6 +2,7 @@
  * 4 창업 판단 리포트 (담당: 최준원) — 화면 시안 "4 창업 판단 리포트" 그대로
  * 판단 카드(처음 내 돈·회수 기간·가장 큰 이유) + 3칸 + 탭(돈 구성 / 운영 결과 / 다른 선택).
  * 운영 결과 탭은 시안에서 "[게임 결과]"로 비워 둔 자리를 실제 운영 기록(store results)으로 채움.
+ * 12-14: 돈 구성 탭의 '지원에서 빠지는 것' 대신 "항목별로 받을 수 있는 것" 표 — 시안 "새 리포트 A · 항목별 표".
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -9,7 +10,7 @@ import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { TARGET_KG } from '@/engine/budget';
-import { CROPS, equipmentOf, investmentOf, man, won, type FarmPlan, type Investment } from '@/sim/farm-plan';
+import { CROPS, equipmentOf, investmentOf, man, PROGRAMS, supportOf, won, type FarmPlan, type Investment, type Program } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
 import { rentalOf, rentAreaOf } from '@/sim/rental';
 import { summarizeSeason, type WeekResult } from '@/sim/season';
@@ -25,7 +26,7 @@ const TOMATO_KG = { soil: 6226, hydro: TARGET_KG };
 const planLine = (p: FarmPlan) =>
   p.mode === 'rent'
     ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 ${rentalOf(p)?.farm.n ?? ''} · ${rentAreaOf(p).toLocaleString()}㎡`
-    : `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · ${p.structure === 'multi' ? '연동' : '단동'} ${p.cover === 'glass' ? '유리' : '비닐'} · ${['기본', '표준', '고급'][p.level]} 장비 · ${p.area.toLocaleString()}㎡`;
+    : `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · ${p.structure === 'multi' ? '연동' : '단동'} ${p.cover === 'glass' ? '유리' : '비닐'} · ${p.ctl === 'complex' ? '복합' : '단순'} 제어${p.heat === 'oil' ? ' + 온풍기' : p.heat === 'hp' ? ' + 히트펌프' : ''} · ${p.area.toLocaleString()}㎡`;
 
 /** 주 한 칸: g 순조 · w 주의 · b 피해 */
 function weekMark(w: WeekResult): 'g' | 'w' | 'b' {
@@ -50,13 +51,15 @@ export default function ReportScreen() {
     warn: { bg: P.warnBg, bd: P.warnBd, chipBg: P.warnChip, c: P.warn, sub: P.warnSub, label: '신중히 · 회수까지 오래 걸려요' },
     bad: { bg: P.badBg, bd: P.badBd, chipBg: P.badChip, c: P.bad, sub: P.badSub, label: '다시 생각해 보세요 · 회수가 20년 넘게 걸려요' },
   }[tone];
-  const hp = equipmentOf(plan).filter((it) => !it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);
+  // 장비 중 보조를 못 받는 몫 (난방기·운영 중 설치 등)
+  const noSub = equipmentOf(plan).filter((it) => PROGRAMS[it.program].sub === 0 && (it.price ?? 0) > 0);
+  const hp = noSub.reduce((s, it) => s + (it.price ?? 0), 0);
 
   let reason: React.ReactNode = null;
   if (inv.rent) reason = <>온실·장비는 지자체 것이라 처음 돈은 <T size={12.5} w="bold">{`연 임대료 ${man(inv.rentYear ?? 0)} 원`}</T>뿐이고, 1년 운영비 {man(inv.opex)}은 따로 들어요.</>;
   else if (plan.structure === 'single') reason = <>단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
   else if (!inv.houseEligible) reason = <>{plan.area.toLocaleString()}㎡는 온실 신축 지원(0.3ha 이상)에 못 미쳐서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
-  else if (hp > 0) reason = <>히트펌프 같은 냉난방기는 장비 지원에서 빠져서 <T size={12.5} w="bold">{man(hp)}을 내 돈</T>으로 사요.</>;
+  else if (hp > 0) reason = <>{noSub.map((it) => it.name.replace(/ \d+대$/, '')).join('·')}은 보조에서 빠져서 <T size={12.5} w="bold">{man(hp)}은 보조 없이</T> 사요.</>;
   else reason = <>온실과 장비 대부분이 지원을 받아 <T size={12.5} w="bold">자부담 20%</T>만 내요.</>;
 
   return (
@@ -118,12 +121,12 @@ export default function ReportScreen() {
         ))}
       </View>
 
-      {tab === 'money' ? <MoneyTab plan={plan} inv={inv} hp={hp} /> : null}
+      {tab === 'money' ? <MoneyTab plan={plan} inv={inv} /> : null}
       {tab === 'farm' ? <FarmTab /> : null}
       {tab === 'alt' ? <AltTab plan={plan} inv={inv} /> : null}
 
       <T size={10} color={P.dim} style={{ paddingTop: 10, paddingHorizontal: 20, lineHeight: 15 }}>
-        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 온실: 2026 온실신축 지침 기준단가(비닐 ㎡당 7.5만·유리 30만) · 온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 고른 곳 시·군 입주자 모집 공고
+        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 온풍기: 정부융자지원 농업기계 목록집(2024. 7.) 융자한도 + 부가세 · 온실: 2026 온실신축 지침 기준단가(비닐 ㎡당 7.5만·유리 30만) · 온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 고른 곳 시·군 입주자 모집 공고
       </T>
     </Screen>
   );
@@ -138,7 +141,7 @@ function Panel({ children, dashed }: { children: React.ReactNode; dashed?: boole
   );
 }
 
-function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: number }) {
+function MoneyTab({ plan, inv }: { plan: FarmPlan; inv: Investment }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   if (inv.rent) {
     return (
@@ -166,17 +169,28 @@ function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: numb
     { label: '− 융자 (나중에 갚음)', v: `−${man(inv.loan)}`, x: W(loanX), w: W(inv.loan), c: '#3E9BD6', strong: false },
     { label: '= 처음 내 돈', v: man(inv.own), x: '0%' as const, w: W(inv.own), c: '#D9792E', strong: true },
   ];
-  const excluded: { name: string; v: string; why: string }[] = [];
-  if (!inv.houseEligible) {
-    excluded.push({
-      name: '온실', v: man(inv.house),
-      why: plan.structure === 'single' ? '단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져요.' : `온실 신축 지원은 3,000㎡ 이상부터예요. ${plan.area.toLocaleString()}㎡는 해당이 안 돼요.`,
-    });
-  } else {
-    const over = inv.house - (plan.cover === 'glass' ? 30 : 7.5) * plan.area;
-    if (over > 0) excluded.push({ name: '온실 사업단가 넘는 몫', v: man(over), why: `지원은 사업단가(${plan.cover === 'glass' ? '유리 ㎡당 30만' : '비닐 ㎡당 7.5만'})까지만 받아요.` });
-  }
-  if (hp > 0) excluded.push({ name: '히트펌프', v: man(hp), why: '전기·유류 냉난방기는 장비 지원에서 빠져요.' });
+  // 항목별 표 (시안 "새 리포트 A"): 온실 + 고른 장비, 줄마다 신청하는 지원사업과 보조·융자
+  const TAG: Record<Program | 'house', { bg: string; fg: string }> = {
+    ict: { bg: P.goodChip, fg: P.accent }, mod: { bg: P.goodChip, fg: P.accent }, eng: { bg: P.goodChip, fg: P.accent }, house: { bg: P.goodChip, fg: P.accent },
+    eff: { bg: P.warnChip, fg: P.warn }, loan: { bg: P.surface2, fg: P.cool }, none: { bg: P.badChip, fg: P.bad }, mid: { bg: P.badChip, fg: P.bad },
+  };
+  const houseSub = inv.houseEligible ? Math.min(inv.house, (plan.cover === 'glass' ? 30 : 7.5) * plan.area) : 0;
+  const rows = [
+    {
+      name: `온실 (${plan.structure === 'multi' ? '연동' : '단동'} ${plan.cover === 'glass' ? '유리' : '비닐'})`, src: `㎡당 ${plan.cover === 'glass' ? '30만' : '7.5만'}`, price: man(inv.house),
+      tag: inv.houseEligible ? '온실 신축' : '지원 없음', k: (inv.houseEligible ? 'house' : 'none') as Program | 'house',
+      what: inv.houseEligible ? `보조 ${man(houseSub * 0.5)} · 융자 ${man(houseSub * 0.3)}` : plan.structure === 'single' ? '단동 비규격은 원칙적으로 지원 제외' : '온실 신축 지원은 3,000㎡부터',
+    },
+    ...equipmentOf(plan).map((it) => {
+      const sp = supportOf(it), pr = PROGRAMS[it.program];
+      const what = it.price === null ? '가격 근거 확인 중'
+        : pr.sub ? `보조 ${man(sp.sub)} · 융자 ${man(sp.loan)}`
+        : it.program === 'loan' ? `지원 없음 · 농기계 융자 ${man(sp.loan)}까지`
+        : it.program === 'mid' ? (it.loanCap ? `지원 없음 · 농기계 융자 ${man(sp.loan)}까지` : '설계 때 넣었다면 지원받을 수 있었어요')
+        : it.note ?? '';
+      return { name: it.name, src: it.src, price: it.price === null ? '[확인 중]' : man(it.price), tag: pr.tag, k: it.program as Program | 'house', what };
+    }),
+  ];
   return (
     <>
       <Panel>
@@ -196,25 +210,48 @@ function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: numb
         </View>
         <T size={12} color={P.sub} style={{ lineHeight: 18, marginTop: 12 }}>{`융자 ${man(inv.loan)}은 2% 이자로 3년 뒤부터 7년 동안 갚아요.`}</T>
       </Panel>
-      {excluded.length || inv.pendingItems.length ? (
-        <Panel>
-          <T size={14} w="bold">지원에서 빠지는 것</T>
-          <View style={{ gap: 8, marginTop: 10 }}>
-            {excluded.map((e) => (
-              <View key={e.name} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: P.badBg, alignItems: 'center', justifyContent: 'center' }}>
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={P.bad} strokeWidth={2.6} strokeLinecap="round"><Path d="M6 6l12 12M18 6L6 18" /></Svg>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T size={13} w="bold">{e.name} <T size={13} w="bold" color={P.bad}>{e.v}</T></T>
-                  <T size={11.5} color={P.mute} style={{ marginTop: 1 }}>{e.why}</T>
-                </View>
+      <Panel>
+        <T size={14} w="bold">항목별로 받을 수 있는 것</T>
+        <T size={11} color={P.mute} style={{ marginTop: 2 }}>가격은 전부 내 돈 기준 · 태그는 신청하는 지원사업</T>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: P.border }}>
+          <T size={10.5} color={P.faint} style={{ flex: 1.2 }}>항목</T>
+          <T size={10.5} color={P.faint} style={{ flex: 0.75, textAlign: 'right' }}>가격</T>
+          <T size={10.5} color={P.faint} style={{ flex: 1.55 }}>받을 수 있는 것</T>
+        </View>
+        {rows.map((r) => (
+          <View key={r.name} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: P.track }}>
+            <View style={{ flex: 1.2 }}>
+              <T size={12.5} w="bold">{r.name}</T>
+              <T size={10} color={P.faint} style={{ lineHeight: 13, marginTop: 1 }}>{r.src}</T>
+            </View>
+            <T size={12.5} w="medium" style={{ flex: 0.75, textAlign: 'right' }}>{r.price}</T>
+            <View style={{ flex: 1.55, gap: 3, alignItems: 'flex-start' }}>
+              <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: TAG[r.k].bg }}>
+                <T size={10} w="bold" color={TAG[r.k].fg}>{r.tag}</T>
               </View>
-            ))}
-            {inv.pendingItems.length ? <T size={11.5} color={P.mute}>{`${inv.pendingItems.join('·')} 가격은 근거를 찾는 중이라 합계에서 빠져 있어요.`}</T> : null}
+              {r.what ? <T size={10.5} color={P.sub} style={{ lineHeight: 14 }}>{r.what}</T> : null}
+            </View>
           </View>
-        </Panel>
-      ) : null}
+        ))}
+        <View style={{ gap: 4, marginTop: 10 }}>
+          {[
+            ['전부 내 돈이면', man(inv.total), P.text],
+            ['− 받을 수 있는 보조', `−${man(inv.subsidy)}`, P.good],
+            ['− 빌릴 수 있는 융자 (나중에 갚음)', `−${man(inv.loan)}`, P.cool],
+          ].map(([k, v, c]) => (
+            <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <T size={12.5} color={P.sub}>{k}</T>
+              <T size={12.5} w="bold" color={c}>{v}</T>
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2, paddingTop: 6, borderTopWidth: 1, borderTopColor: P.border }}>
+            <T size={14} w="bold">= 처음 내 돈</T>
+            <T size={14} w="bold" color={P.heat}>{man(inv.own)}</T>
+          </View>
+        </View>
+        {inv.pendingItems.length ? <T size={11} color={P.mute} style={{ marginTop: 6 }}>{`${inv.pendingItems.join('·')} 가격은 근거를 찾는 중이라 합계에서 빠져 있어요.`}</T> : null}
+      </Panel>
+      <T size={10} color={P.faint} style={{ lineHeight: 14, marginHorizontal: 20, marginTop: 8 }}>지원 비율: 2024 농식품사업 시행지침(시설원예 ICT·현대화·에너지 절감 보조 55%·융자 25% / 공기열 냉난방 보조 60%·융자 30%) · 융자는 연 2%, 3년 거치 7년 상환</T>
     </>
   );
 }
