@@ -14,7 +14,7 @@ import { md } from '@/sim/greenhouse';
 import { summarizeSeason, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
 
 type Tab = 'money' | 'farm' | 'alt';
 
@@ -35,6 +35,8 @@ function weekMark(w: WeekResult): 'g' | 'w' | 'b' {
 const MARK_C = { g: '#6FAE48', w: '#E2B33C', b: '#D9654A' };
 
 export default function ReportScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const f = useFarm();
   const [tab, setTab] = useState<Tab>('money');
   const plan = f.plan;
@@ -43,9 +45,9 @@ export default function ReportScreen() {
   // 판단 기준(게임 설정값): 회수 5년 이하 해 볼 만함 · 20년 이하 신중히 · 그 위 다시 생각
   const tone = inv.rent || pay <= 5 ? 'good' : pay <= 20 ? 'warn' : 'bad';
   const TONE = {
-    good: { bg: '#141F17', bd: '#3A5A3F', chipBg: '#1E2B21', c: P.accent, sub: '#B9C9B4', label: inv.rent ? '먼저 빌려서 해 보기 좋아요' : '해 볼 만해요' },
-    warn: { bg: '#1C1712', bd: '#5A3F20', chipBg: '#3A2A12', c: P.warn, sub: '#C9B99A', label: '신중히 · 회수까지 오래 걸려요' },
-    bad: { bg: '#1C1412', bd: '#5A2A20', chipBg: '#3A1F18', c: P.bad, sub: '#C9A99A', label: '다시 생각해 보세요 · 회수가 20년 넘게 걸려요' },
+    good: { bg: P.goodBg, bd: P.goodBd, chipBg: P.goodChip, c: P.accent, sub: P.goodSub, label: inv.rent ? '먼저 빌려서 해 보기 좋아요' : '해 볼 만해요' },
+    warn: { bg: P.warnBg, bd: P.warnBd, chipBg: P.warnChip, c: P.warn, sub: P.warnSub, label: '신중히 · 회수까지 오래 걸려요' },
+    bad: { bg: P.badBg, bd: P.badBd, chipBg: P.badChip, c: P.bad, sub: P.badSub, label: '다시 생각해 보세요 · 회수가 20년 넘게 걸려요' },
   }[tone];
   const hp = equipmentOf(plan).filter((it) => !it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);
 
@@ -64,9 +66,12 @@ export default function ReportScreen() {
           <Button label="다음 단계 보기" onPress={() => router.push('/next')} style={{ flex: 1.4 }} />
         </>
       }>
-      <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 4 }}>
-        <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 3 / 4 · 창업 판단 리포트</T>
-        <T size={13} color={P.sub} style={{ marginTop: 4 }}>{planLine(plan)}</T>
+      <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 3 / 4 · 창업 판단 리포트</T>
+          <T size={13} color={P.sub} style={{ marginTop: 4 }}>{planLine(plan)}</T>
+        </View>
+        <ThemeToggle />
       </View>
 
       <View style={{ marginTop: 10, marginHorizontal: 16, paddingVertical: 18, paddingHorizontal: 16, borderRadius: 18, backgroundColor: TONE.bg, borderWidth: 1, borderColor: TONE.bd }}>
@@ -99,7 +104,7 @@ export default function ReportScreen() {
           <View key={t.name} style={{ flex: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, padding: 10 }}>
             <T size={11} color={P.mute}>{t.name}</T>
             <T size={15.5} w="bold" style={{ marginTop: 3, letterSpacing: -0.4 }} numberOfLines={1}>{t.v}</T>
-            <T size={10.5} color="#76877A" style={{ marginTop: 2 }}>{t.sub}</T>
+            <T size={10.5} color={P.faint} style={{ marginTop: 2 }}>{t.sub}</T>
           </View>
         ))}
       </View>
@@ -107,7 +112,7 @@ export default function ReportScreen() {
       <View accessibilityRole="tablist" style={{ marginTop: 14, marginHorizontal: 16, flexDirection: 'row', gap: 4, padding: 4, backgroundColor: P.surface, borderRadius: 12 }}>
         {([['money', '돈 구성'], ['farm', '운영 결과'], ['alt', '다른 선택']] as [Tab, string][]).map(([id, label]) => (
           <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 42, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === id ? P.accent : 'transparent' }}>
-            <T size={13} w="bold" color={tab === id ? P.ink : P.sub}>{label}</T>
+            <T size={13} w="bold" color={tab === id ? P.onAccent : P.sub}>{label}</T>
           </Pressable>
         ))}
       </View>
@@ -124,14 +129,16 @@ export default function ReportScreen() {
 }
 
 function Panel({ children, dashed }: { children: React.ReactNode; dashed?: boolean }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
-    <View style={{ marginTop: 10, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderStyle: dashed ? 'dashed' : 'solid', borderColor: dashed ? '#3A5A3F' : P.border, borderRadius: 16 }}>
+    <View style={{ marginTop: 10, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderStyle: dashed ? 'dashed' : 'solid', borderColor: dashed ? P.goodBd : P.border, borderRadius: 16 }}>
       {children}
     </View>
   );
 }
 
 function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: number }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   if (inv.rent) {
     return (
       <Panel>
@@ -194,7 +201,7 @@ function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: numb
           <View style={{ gap: 8, marginTop: 10 }}>
             {excluded.map((e) => (
               <View key={e.name} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#3A1F18', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: P.badBg, alignItems: 'center', justifyContent: 'center' }}>
                   <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={P.bad} strokeWidth={2.6} strokeLinecap="round"><Path d="M6 6l12 12M18 6L6 18" /></Svg>
                 </View>
                 <View style={{ flex: 1 }}>
@@ -212,6 +219,7 @@ function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: numb
 }
 
 function FarmTab() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const f = useFarm();
   const plan = f.plan;
   const sum = summarizeSeason(plan, f.core, f.results);
@@ -247,10 +255,10 @@ function FarmTab() {
             const m = marks[i];
             return (
               <View key={i} style={{ flex: 1, alignItems: 'center', gap: 3 }}>
-                <View style={{ width: '100%', height: 30, borderRadius: 4, backgroundColor: m ? MARK_C[m] : '#1E2B21', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: '100%', height: 30, borderRadius: 4, backgroundColor: m ? MARK_C[m] : P.track, alignItems: 'center', justifyContent: 'center' }}>
                   <T size={10} w="bold" color={P.ink}>{m === 'w' ? '!' : m === 'b' ? '×' : ''}</T>
                 </View>
-                <T size={9} color="#76877A">{i + 1}</T>
+                <T size={9} color={P.faint}>{i + 1}</T>
               </View>
             );
           })}
@@ -292,6 +300,7 @@ function FarmTab() {
 }
 
 function VsRow({ k, mine, avg }: { k: string; mine: string; avg: string }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
       <T size={12.5} color={P.sub} style={{ flex: 1 }}>{k}</T>
@@ -305,6 +314,7 @@ function VsRow({ k, mine, avg }: { k: string; mine: string; avg: string }) {
 }
 
 function AltTab({ plan, inv }: { plan: FarmPlan; inv: Investment }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const crop = CROPS[plan.crop];
   const own = (p: FarmPlan) => { const v = investmentOf(p); return v.rent ? v.opex + 12 : v.own; };
   const base: FarmPlan = plan.mode === 'rent' ? { ...plan, mode: 'build' } : plan;
@@ -328,10 +338,10 @@ function AltTab({ plan, inv }: { plan: FarmPlan; inv: Investment }) {
         {rows.map((r, i) => {
           const best = r.own === min;
           return (
-            <View key={r.title} style={{ padding: 12, backgroundColor: P.bg, borderRadius: 12, borderWidth: 1, borderColor: best ? '#3A5A3F' : '#1E2B21' }}>
+            <View key={r.title} style={{ padding: 12, backgroundColor: P.bg, borderRadius: 12, borderWidth: 1, borderColor: best ? P.goodBd : P.border }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <T size={13.5} w="bold">{r.title}</T>
-                {best ? <View style={{ backgroundColor: P.accent, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}><T size={10} w="bold" color={P.ink}>처음 돈 가장 적음</T></View> : null}
+                {best ? <View style={{ backgroundColor: P.accent, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}><T size={10} w="bold" color={P.onAccent}>처음 돈 가장 적음</T></View> : null}
               </View>
               <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
                 <View style={{ flex: 1 }}>

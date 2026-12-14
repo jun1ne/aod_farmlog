@@ -6,6 +6,8 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import type { CropId, FarmPlan } from '@/sim/farm-plan';
 
+import { P, useThemeMode } from './ui';
+
 export const ART_W = 390, ART_H = 236;
 
 /** 작물 그림 값 (열매 색·키·열매 크기, 딸기는 낮게, 오이는 길쭉하게) */
@@ -127,12 +129,14 @@ const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
 
 /** 위에서 내려앉는 장비 (시안 drop 애니메이션: 0.5초, 26px 위에서) */
 function Drop({ t, delay, children }: { t: number; delay: number; children: React.ReactNode }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const p = easeOut(clamp01((t - delay) / 0.5));
   return <G opacity={p} transform={`translate(0 ${(-26 * (1 - p)).toFixed(1)})`}>{children}</G>;
 }
 
 /** 왼쪽부터 펼쳐지는 막 (시안 unfold: 0.9초) */
 function Unfold({ t, delay, x0, children }: { t: number; delay: number; x0: number; children: React.ReactNode }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const p = easeOut(clamp01((t - delay) / 0.9));
   return <G opacity={p} transform={`translate(${x0.toFixed(1)} 0) scale(${Math.max(0.001, p).toFixed(3)} 1) translate(${(-x0).toFixed(1)} 0)`}>{children}</G>;
 }
@@ -142,31 +146,36 @@ function Unfold({ t, delay, x0, children }: { t: number; delay: number; x0: numb
  * @param equipT 장비가 나타나기 시작한 뒤 흐른 초 (음수면 아직 안 보임)
  */
 export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: number; equipT: number; width: number }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  const mode = useThemeMode();
   const g = designGeometry(plan);
   const rent = plan.mode === 'rent';
   const lv = rent ? 2 : plan.level;
   const warm = plan.season === 'spring' || plan.season === 'summer';
   const spring = plan.season === 'spring';
+  const light = mode === 'light';
   const cv = g.glass
-    ? { panel: 'rgba(200,230,245,0.08)', roofA: 'rgba(200,230,245,0.14)', roofB: 'rgba(200,230,245,0.24)', front: 'rgba(200,230,245,0.14)', frame: 'rgba(220,235,240,0.7)', frameW: 1.1, edge: 'rgba(220,235,240,0.6)', edgeStrong: 'rgba(235,245,250,0.9)' }
-    : { panel: 'rgba(225,245,230,0.07)', roofA: 'rgba(225,245,230,0.10)', roofB: 'rgba(225,245,230,0.20)', front: 'rgba(225,245,230,0.12)', frame: 'rgba(220,240,222,0.45)', frameW: 1, edge: 'rgba(220,240,222,0.5)', edgeStrong: 'rgba(230,248,232,0.75)' };
+    ? light
+      ? { panel: 'rgba(225,240,248,0.35)', roofA: 'rgba(225,240,248,0.45)', roofB: 'rgba(240,248,252,0.7)', front: 'rgba(225,240,248,0.45)', frame: 'rgba(60,100,120,0.75)', frameW: 1.1, edge: 'rgba(60,100,120,0.6)', edgeStrong: 'rgba(50,90,110,0.9)' }
+      : { panel: 'rgba(200,230,245,0.08)', roofA: 'rgba(200,230,245,0.14)', roofB: 'rgba(200,230,245,0.24)', front: 'rgba(200,230,245,0.14)', frame: 'rgba(220,235,240,0.7)', frameW: 1.1, edge: 'rgba(220,235,240,0.6)', edgeStrong: 'rgba(235,245,250,0.9)' }
+    : { panel: P.glassWall, roofA: P.glassRoofA, roofB: P.glassRoofB, front: P.glassFront, frame: P.glassFrame, frameW: 1, edge: P.glassWallEdge, edgeStrong: P.glassFrontEdge };
   const cr = g.crop;
   const showEq = equipT >= 0;
   const et = Math.max(0, equipT);
   const s = width / ART_W;
   return (
     <Svg width={width} height={ART_H * s} viewBox={`0 0 ${ART_W} ${ART_H}`}>
-      <Rect x={0} y={0} width={ART_W} height={ART_H} fill={warm ? '#15261B' : '#221C15'} />
+      <Rect x={0} y={0} width={ART_W} height={ART_H} fill={warm ? P.skyWarm : P.skyCool} />
       <Circle cx={spring ? 340 : 50} cy={spring ? 34 : 58} r={14} fill={spring ? '#F4EBC0' : '#E89A4A'} opacity={0.85} />
-      <Path d={g.ground.right} fill="#121D15" />
-      <Path d={g.ground.front} fill="#0F1912" />
-      <Path d={g.ground.top} fill="#1C2B1F" stroke="#2A3E2D" strokeWidth={1} />
+      <Path d={g.ground.right} fill={P.groundSide} />
+      <Path d={g.ground.front} fill={P.groundFront} />
+      <Path d={g.ground.top} fill={P.groundTop} stroke={P.groundEdge} strokeWidth={1} />
       {g.bays.map((bay, i) => {
         const p = easeOut(clamp01((t - bay.delay) / 0.75));
         const sy = 0.1 + 0.9 * p, ty = 40 * (1 - p);
         return (
           <G key={i} opacity={clamp01((t - bay.delay) / 0.3)} transform={`translate(${bay.ox.toFixed(1)} ${(bay.oy + ty).toFixed(1)}) scale(1 ${sy.toFixed(3)}) translate(${(-bay.ox).toFixed(1)} ${(-bay.oy).toFixed(1)})`}>
-            <Path d={bay.floor} fill={g.hydro ? '#2A3A30' : '#2B2A1E'} />
+            <Path d={bay.floor} fill={g.hydro ? (light ? '#D5E0D8' : '#2A3A30') : light ? '#D9CDB0' : '#2B2A1E'} />
             <Path d={bay.ridges} fill="none" stroke="#4A3A28" strokeWidth={g.ridgeW} strokeLinecap="round" opacity={g.hydro ? 0 : 0.9} />
             <Path d={bay.back} fill={cv.panel} stroke={cv.edge} strokeWidth={1} />
             <Path d={bay.gutters} fill="none" stroke="#E6ECE4" strokeWidth={g.gutW} strokeLinecap="round" opacity={g.hydro || cr.low ? 0.95 : 0} />
@@ -177,7 +186,7 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
             <Path d={bay.frame} fill="none" stroke={cv.frame} strokeWidth={cv.frameW} />
             {bay.wall ? <Path d={bay.wall} fill={cv.panel} stroke={cv.edge} strokeWidth={1} /> : null}
             <Path d={bay.front} fill={cv.front} stroke={cv.edgeStrong} strokeWidth={1.2} />
-            {bay.door ? <Path d={bay.door} fill="rgba(14,23,17,0.55)" stroke={cv.edgeStrong} strokeWidth={1} /> : null}
+            {bay.door ? <Path d={bay.door} fill={light ? 'rgba(28,42,31,0.25)' : 'rgba(14,23,17,0.55)'} stroke={cv.edgeStrong} strokeWidth={1} /> : null}
           </G>
         );
       })}
@@ -190,7 +199,7 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
             <Path d={g.eq.sensor.top} fill="#E8EFE4" />
             <Path d={g.eq.sensor.front} fill="#9FB39A" />
             <Path d={g.eq.sensor.side} fill="#BFD0BA" />
-            <Circle cx={g.eq.ringX} cy={g.eq.ringY} r={8 * (0.4 + 1.4 * ((et % 1.8) / 1.8))} fill="none" stroke="#9FD27E" strokeWidth={1.5} opacity={0.9 * (1 - (et % 1.8) / 1.8)} />
+            <Circle cx={g.eq.ringX} cy={g.eq.ringY} r={8 * (0.4 + 1.4 * ((et % 1.8) / 1.8))} fill="none" stroke={P.accent} strokeWidth={1.5} opacity={0.9 * (1 - (et % 1.8) / 1.8)} />
           </Drop>
           {/* 표준: 보온커튼·점적 관수·히트펌프 */}
           {lv >= 1 ? (
@@ -236,7 +245,7 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
                 <Path d={g.eq.co2.side} fill="#6E7A74" />
               </Drop>
               <Unfold t={et} delay={0.3} x0={g.eq.shadeX}>
-                <Path d={g.eq.shade} fill="rgba(10,18,12,0.5)" stroke="rgba(159,210,126,0.6)" strokeWidth={1} strokeDasharray="3 3" />
+                <Path d={g.eq.shade} fill={light ? 'rgba(40,60,45,0.25)' : 'rgba(10,18,12,0.5)'} stroke={light ? 'rgba(47,122,52,0.7)' : 'rgba(159,210,126,0.6)'} strokeWidth={1} strokeDasharray="3 3" />
               </Unfold>
             </>
           ) : null}

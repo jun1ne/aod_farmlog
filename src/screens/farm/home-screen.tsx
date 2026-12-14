@@ -18,7 +18,7 @@ import { regionOf } from '@/sim/regions';
 import { newSeason, runWeek, seasonData, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
 
 const VW = 390, VH = 380;
 
@@ -141,6 +141,8 @@ function planLine(plan: FarmPlan) {
 }
 
 export default function HomeScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const real = useFarm();
   const { collected } = useGame();
   const { width } = useWindowDimensions();
@@ -198,14 +200,17 @@ export default function HomeScreen() {
           <T size={26} w="bold">팜로그</T>
           <T size={12} color={P.mute}>짓기 전에 먼저 지어 보는 스마트팜</T>
         </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         {__DEV__ ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => setForce(playing ? 'empty' : 'playing')}
-            style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderStyle: 'dashed', borderColor: '#3A5A3F', justifyContent: 'center' }}>
+            style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderStyle: 'dashed', borderColor: P.goodBd, justifyContent: 'center' }}>
             <T size={11} color={P.mute}>{`시안 전환: ${playing ? '진행 중' : '처음'}`}</T>
           </Pressable>
         ) : null}
+          <ThemeToggle />
+        </View>
       </View>
 
       {/* 땅과 온실 (390 × 380 그림을 화면 너비에 맞춤) */}
@@ -215,14 +220,14 @@ export default function HomeScreen() {
             <Ellipse cx={((t / 38) % 1) * 550 - 80} cy={54} rx={34} ry={9} fill="#C8D6C2" />
             <Ellipse cx={(((t + 20) / 52) % 1) * 550 - 80} cy={96} rx={24} ry={7} fill="#C8D6C2" />
           </G>
-          <Path d={GEO.ground.right} fill="#121D15" />
-          <Path d={GEO.ground.front} fill="#0F1912" />
-          <Path d={GEO.ground.top} fill={playing ? '#1C2B1F' : '#22331F'} stroke="#2A3E2D" strokeWidth={1} />
-          <Path d={GEO.road} fill="#26332A" />
+          <Path d={GEO.ground.right} fill={P.groundSide} />
+          <Path d={GEO.ground.front} fill={P.groundFront} />
+          <Path d={GEO.ground.top} fill={playing ? P.groundTop : P.groundEmpty} stroke={P.groundEdge} strokeWidth={1} />
+          <Path d={GEO.road} fill={P.road} />
 
           {!playing ? (
             <G opacity={clamp01(t / 0.6)}>
-              <Path d={GEO.grass} fill="none" stroke="#3B5A3A" strokeWidth={1.6} strokeLinecap="round" />
+              <Path d={GEO.grass} fill="none" stroke={P.grass} strokeWidth={1.6} strokeLinecap="round" />
               <Path d={GEO.plot} fill="rgba(159,210,126,0.06)" stroke={P.accent} strokeWidth={1.4} strokeDasharray="6 4" strokeDashoffset={-((t / 1.2) * 20) % 20} />
               <Path d={GEO.stakes} stroke="#D9C9A3" strokeWidth={2} strokeLinecap="round" />
               {GEO.flags.map((fl, i) => {
@@ -238,15 +243,15 @@ export default function HomeScreen() {
                 const sy = 0.1 + 0.9 * p, ty = 40 * (1 - p);
                 return (
                   <G key={i} opacity={clamp01((t - bay.delay) / 0.3)} transform={`translate(${bay.ox.toFixed(1)} ${(bay.oy + ty).toFixed(1)}) scale(1 ${sy.toFixed(3)}) translate(${(-bay.ox).toFixed(1)} ${(-bay.oy).toFixed(1)})`}>
-                    <Path d={bay.floor} fill="#203324" />
-                    <Path d={bay.back} fill="rgba(210,235,215,0.06)" stroke="rgba(210,235,215,0.25)" strokeWidth={1} />
+                    <Path d={bay.floor} fill={P.floor} />
+                    <Path d={bay.back} fill={P.glassBack} stroke={P.glassBackEdge} strokeWidth={1} />
                     <Path d={bay.stems} fill="none" stroke="#3E7B3A" strokeWidth={GEO.stemW} strokeLinecap="round" />
                     <Path d={bay.fruits} fill="#E0573A" />
-                    <Path d={bay.roofA} fill="rgba(225,245,230,0.10)" />
-                    <Path d={bay.roofB} fill="rgba(225,245,230,0.20)" />
-                    <Path d={bay.frame} fill="none" stroke="rgba(220,240,222,0.45)" strokeWidth={1} />
-                    {bay.wall ? <Path d={bay.wall} fill="rgba(225,245,230,0.07)" stroke="rgba(220,240,222,0.5)" strokeWidth={1} /> : null}
-                    <Path d={bay.front} fill="rgba(225,245,230,0.12)" stroke="rgba(230,248,232,0.75)" strokeWidth={1.2} />
+                    <Path d={bay.roofA} fill={P.glassRoofA} />
+                    <Path d={bay.roofB} fill={P.glassRoofB} />
+                    <Path d={bay.frame} fill="none" stroke={P.glassFrame} strokeWidth={1} />
+                    {bay.wall ? <Path d={bay.wall} fill={P.glassWall} stroke={P.glassWallEdge} strokeWidth={1} /> : null}
+                    <Path d={bay.front} fill={P.glassFront} stroke={P.glassFrontEdge} strokeWidth={1.2} />
                   </G>
                 );
               })}
@@ -283,7 +288,7 @@ export default function HomeScreen() {
         ) : (
           <View style={{ position: 'absolute', left: 16, right: 16, bottom: 6, flexDirection: 'row', gap: 6, opacity: clamp01((t - 1) / 0.5) }}>
             {chips.map((c) => (
-              <View key={c.name} style={{ flex: 1, backgroundColor: 'rgba(14,23,17,0.8)', borderWidth: 1, borderColor: P.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8 }}>
+              <View key={c.name} style={{ flex: 1, backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8 }}>
                 <T size={10} color={P.mute}>{c.name}</T>
                 <T size={14} w="bold" color={c.color} numberOfLines={1}>{c.v}</T>
               </View>
@@ -318,7 +323,7 @@ export default function HomeScreen() {
         )}
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {menu.map((m) => (
-            <View key={m.name} style={{ flex: 1, backgroundColor: '#121C15', borderWidth: 1, borderColor: '#1E2B21', borderRadius: 12, padding: 10, alignItems: 'center' }}>
+            <View key={m.name} style={{ flex: 1, backgroundColor: P.surface2, borderWidth: 1, borderColor: P.border, borderRadius: 12, padding: 10, alignItems: 'center' }}>
               <T size={16} w="bold" color={m.on ? P.text : P.dim}>{m.v}</T>
               <T size={11} color={P.mute} style={{ marginTop: 2 }}>{m.name}</T>
             </View>

@@ -6,6 +6,8 @@ import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-nati
 import { FontFamily } from '@/constants/theme';
 import type { TrussView } from '@/sim/season';
 
+import { P } from './ui';
+
 const COL: Record<TrussView['state'], [string, string, number]> = {
   '아직': ['none', 'none', 0],
   '꽃눈': ['#B9C9B4', '#8FA88A', 2],
@@ -16,12 +18,13 @@ const COL: Record<TrussView['state'], [string, string, number]> = {
 };
 
 export function PlantSvg({ trusses, prog, bugs, width = 122, height = 130 }: { trusses: TrussView[]; prog: number; bugs?: boolean; width?: number; height?: number }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const cx = width * 0.43, base = height - 10;
   const top = base - (0.35 + 0.65 * prog) * (height - 22);
   const leaves = Array.from({ length: 5 }, (_, i) => ({ x: cx + (i % 2 ? 11 : -11), y: base - 6 - ((i + 0.6) * (base - top)) / 5.4, r: i % 2 ? -18 : 18 }));
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Rect x={0} y={base} width={width} height={10} fill="#2B2A1E" />
+      <Rect x={0} y={base} width={width} height={10} fill={P.soil} />
       <Path d={`M${cx} ${base} L${cx} ${top}`} stroke="#4E9A5C" strokeWidth={4.5} strokeLinecap="round" />
       {leaves.map((l, i) => (
         <Ellipse key={i} cx={l.x} cy={l.y} rx={13} ry={5} fill="#5FAE5A" transform={`rotate(${l.r} ${l.x} ${l.y})`} />
@@ -37,7 +40,7 @@ export function PlantSvg({ trusses, prog, bugs, width = 122, height = 130 }: { t
             {[0, 1, 2].map((q) => (
               <Circle key={q} cx={cx + side * (13 + q * 5)} cy={y + 6 + (q % 2) * 3} r={c[2]} fill={c[0]} stroke={c[1]} strokeWidth={0.8} />
             ))}
-            <SvgText x={cx + side * 31} y={y + 9} fontSize={8} fill="#8FA88A" textAnchor={side > 0 ? 'start' : 'end'} fontFamily={FontFamily.regular}>{`${t.no}화방`}</SvgText>
+            <SvgText x={cx + side * 31} y={y + 9} fontSize={8} fill={P.mute} textAnchor={side > 0 ? 'start' : 'end'} fontFamily={FontFamily.regular}>{`${t.no}화방`}</SvgText>
           </G>
         );
       })}

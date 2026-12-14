@@ -13,7 +13,7 @@ import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, useThemeMode } from './ui';
 
 const WEEK_WORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
 /** "2025-03-23" → "3월 넷째 주" */
@@ -23,6 +23,7 @@ function weekOfMonth(date: string) {
 }
 
 function Choice<V extends number | null>({ opts, value, onPick }: { opts: { v: V; label: string; off?: boolean }[]; value: V; onPick: (v: V) => void }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
     <View style={{ flex: 1, flexDirection: 'row', gap: 4, backgroundColor: P.surface, borderRadius: 12, padding: 4 }}>
       {opts.map((o) => {
@@ -34,7 +35,7 @@ function Choice<V extends number | null>({ opts, value, onPick }: { opts: { v: V
             accessibilityState={{ selected: on, disabled: !!o.off }}
             onPress={o.off ? undefined : () => onPick(o.v)}
             style={{ flex: 1, minHeight: 40, borderRadius: 9, backgroundColor: on ? P.accent : 'transparent', alignItems: 'center', justifyContent: 'center', opacity: o.off ? 0.35 : 1 }}>
-            <T size={13} w="bold" color={on ? P.ink : P.sub}>{o.label}</T>
+            <T size={13} w="bold" color={on ? P.onAccent : P.sub}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -43,6 +44,7 @@ function Choice<V extends number | null>({ opts, value, onPick }: { opts: { v: V
 }
 
 function SetRow({ label, children }: { label: string; children: React.ReactNode }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ width: 70 }}>
@@ -54,6 +56,8 @@ function SetRow({ label, children }: { label: string; children: React.ReactNode 
 }
 
 export default function SetupScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const f = useFarm();
   const { width } = useWindowDimensions();
   const artW = Math.min(width, 480);
@@ -103,9 +107,9 @@ export default function SetupScreen() {
   const curtainOn = night && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
   const watering = hour >= 8 && hour < 16;
   const acts: { text: string; bg: string }[] = [];
-  if (ventOpen) acts.push({ text: `천창 ${Math.round(ventOpen * 100)}% 열림`, bg: P.warn });
+  if (ventOpen) acts.push({ text: `천창 ${Math.round(ventOpen * 100)}% 열림`, bg: P.warnFill });
   if (curtainOn) acts.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
-  if (heatOn) acts.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heat });
+  if (heatOn) acts.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
   if (watering) acts.push({ text: `관수 중 · ${['적게', '보통', '많이'][sp.waterPerDay]}`, bg: '#6EC1F0' });
 
   const tState = inT < 10 ? ['저온', P.bad] : inT < 13 ? ['조금 낮음', P.warn] : inT > 28 ? ['고온', P.bad] : ['적정', P.accent];
@@ -158,7 +162,7 @@ export default function SetupScreen() {
           accessibilityLabel={running ? '시간 멈추기' : '시간 흐르기'}
           onPress={() => setRunning(!running)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: night ? P.cool : P.warn }} />
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: night ? P.cool : P.warnFill }} />
           <T size={12}>{`${phase} ${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}${running ? '' : ' · 멈춤'}`}</T>
         </Pressable>
       </View>
@@ -170,7 +174,7 @@ export default function SetupScreen() {
           state={{ hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
         />
         <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
-          <View style={{ backgroundColor: 'rgba(14,23,17,0.7)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
+          <View style={{ backgroundColor: P.overlay, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
             <T size={11} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}`}</T>
           </View>
           {acts.map((a) => (
@@ -221,8 +225,8 @@ export default function SetupScreen() {
             onPress={ctl.curtain ? () => update({ curtainAuto: !sp.curtainAuto }) : undefined}
             style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.surface, opacity: ctl.curtain ? 1 : 0.4 }}>
             <T size={12} color={P.sub}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘` : '기본 장비엔 보온커튼이 없어요'}</T>
-            <View style={{ width: 44, height: 24, borderRadius: 999, backgroundColor: sp.curtainAuto && ctl.curtain ? P.accent : '#3A4A3D' }}>
-              <View style={{ position: 'absolute', top: 3, left: sp.curtainAuto && ctl.curtain ? 23 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: P.bg }} />
+            <View style={{ width: 44, height: 24, borderRadius: 999, backgroundColor: sp.curtainAuto && ctl.curtain ? P.accent : P.off }}>
+              <View style={{ position: 'absolute', top: 3, left: sp.curtainAuto && ctl.curtain ? 23 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: P.surface }} />
             </View>
           </Pressable>
         </SetRow>
@@ -239,7 +243,7 @@ export default function SetupScreen() {
             <T size={13} color={P.sub}>병 위험 (밤 습도)</T>
             <T size={13} w="bold" color={risk[1]}>{risk[0]}</T>
           </View>
-          <T size={10} color="#76877A" style={{ lineHeight: 14 }}>
+          <T size={10} color={P.faint} style={{ lineHeight: 14 }}>
             게임 계산 · 비닐 1겹 난방부하계수 5.7kcal(6.6W)/㎡·h·℃, 다겹 보온 피복 열절감 60%(시설원예 에너지절감 가이드북 기준값), 농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값
           </T>
         </View>

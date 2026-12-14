@@ -8,6 +8,8 @@ import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 import type { TrussView } from '@/sim/season';
 
+import { P, useThemeMode } from './ui';
+
 export type ArtState = {
   hour: number;
   heatOn: boolean;
@@ -80,11 +82,14 @@ function makeGeo(width: number, height: number, k: number, cxShift: number) {
   };
 }
 
-const SKY: [number, string][] = [[0, '#0A120D'], [5, '#0A120D'], [6, '#3B2A1F'], [7.5, '#15261B'], [16.5, '#15261B'], [18, '#3B2A1F'], [19.5, '#0A120D'], [24, '#0A120D']];
+const SKY_DARK: [number, string][] = [[0, '#0A120D'], [5, '#0A120D'], [6, '#3B2A1F'], [7.5, '#15261B'], [16.5, '#15261B'], [18, '#3B2A1F'], [19.5, '#0A120D'], [24, '#0A120D']];
 function mix(c1: string, c2: string, t: number) {
   return '#' + [0, 2, 4].map((i) => Math.round(parseInt(c1.substr(1 + i, 2), 16) * (1 - t) + parseInt(c2.substr(1 + i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
 }
-export function skyAt(hr: number) {
+/** 밝은 판: 낮 하늘은 밝게, 밤은 남색 */
+const SKY_LIGHT: [number, string][] = [[0, '#1E2A33'], [5, '#1E2A33'], [6, '#E9C9A8'], [7.5, '#DDEBF2'], [16.5, '#DDEBF2'], [18, '#E9C9A8'], [19.5, '#1E2A33'], [24, '#1E2A33']];
+export function skyAt(hr: number, light = false) {
+  const SKY = light ? SKY_LIGHT : SKY_DARK;
   for (let i = 0; i < SKY.length - 1; i++) if (hr >= SKY[i][0] && hr < SKY[i + 1][0]) return mix(SKY[i][1], SKY[i + 1][1], (hr - SKY[i][0]) / (SKY[i + 1][0] - SKY[i][0]));
   return SKY[0][1];
 }
@@ -99,10 +104,12 @@ function circ(p: [number, number], r: number) {
 }
 
 function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0 }: { state: ArtState; width?: number; height?: number; k?: number; shift?: number }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const g = useMemo(() => makeGeo(width, height, k, shift), [width, height, k, shift]);
   const { hour: hr } = state;
   const night = hr < 6 || hr >= 18;
-  const sky = skyAt(hr);
+  const light = useThemeMode() === 'light';
+  const sky = skyAt(hr, light);
   const arc = (t: number): [number, number] => [24 + t * (width - 48), height * 0.4 - Math.sin(Math.PI * t) * height * 0.31];
   const ts = (hr - 6) / 12, tm = (((hr - 18 + 24) % 24)) / 12;
   const sunUp = ts > 0 && ts < 1, moonUp = tm > 0 && tm < 1;
@@ -160,12 +167,12 @@ function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0
       <Circle cx={sp[0]} cy={sp[1]} r={11} fill={Math.sin(Math.PI * Math.max(0, ts)) < 0.35 ? '#F2A65A' : '#F4EBC0'} opacity={0.9 * sunFade} />
       <Circle cx={mp[0]} cy={mp[1]} r={10} fill="#DDE6F0" opacity={0.9 * moonFade} />
       <Circle cx={mp[0] + 5} cy={mp[1] - 4} r={8.5} fill={sky} opacity={0.9 * moonFade} />
-      <Path d={g.ground.top} fill="#1C2B1F" stroke="#2A3E2D" strokeWidth={1} />
-      <Path d={g.ground.front} fill="#121C15" />
-      <Path d={g.ground.right} fill="#0F1812" />
-      <Path d={g.floor} fill="#203324" />
+      <Path d={g.ground.top} fill={P.groundTop} stroke={P.groundEdge} strokeWidth={1} />
+      <Path d={g.ground.front} fill={P.groundFront} />
+      <Path d={g.ground.right} fill={P.groundSide} />
+      <Path d={g.floor} fill={P.floor} />
       <Path d={g.drip} stroke="#4A90B8" strokeWidth={1} opacity={state.watering ? 1 : 0.35} fill="none" />
-      <Path d={g.back} fill="rgba(210,235,215,0.06)" stroke="rgba(210,235,215,0.25)" strokeWidth={1} />
+      <Path d={g.back} fill={P.glassBack} stroke={P.glassBackEdge} strokeWidth={1} />
       <Path d={stems} stroke="#3E7B3A" strokeWidth={g.k * 0.07} strokeLinecap="round" fill="none" />
       {Object.entries(dots).map(([c, d]) => <Path key={c} d={d} fill={c} />)}
       {bugs ? <Path d={bugs} fill="#B7D46A" stroke="#556B2F" strokeWidth={0.6} /> : null}
@@ -173,14 +180,14 @@ function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0
       {state.heatOn ? <Path d={g.warm} stroke="#E8A33A" strokeWidth={2} fill="none" opacity={0.7} strokeDasharray="6 5" strokeDashoffset={-(hr * 200) % 22} /> : null}
       {state.humid && night ? [[0.8, 1.0], [1.8, 1.6], [2.4, 0.7]].map((q, i) => { const p = g.P(q[0], q[1], 0.3); return <Ellipse key={i} cx={p[0]} cy={p[1]} rx={26} ry={9} fill="#DDE6F0" opacity={0.08 + 0.04 * Math.sin(hr * 2 + i)} />; }) : null}
       <Path d={g.curtain} fill="rgba(236,220,180,0.34)" stroke="rgba(236,220,180,0.8)" strokeWidth={1} opacity={state.curtain ? 1 : 0} />
-      <Path d={g.roofA} fill="rgba(225,245,230,0.10)" />
-      <Path d={g.roofB} fill="rgba(225,245,230,0.18)" />
-      <Path d={g.frame} fill="none" stroke="rgba(220,240,222,0.45)" strokeWidth={1} />
-      <Path d={vents} fill={state.vent > 0 ? 'rgba(242,201,76,0.35)' : 'rgba(225,245,230,0.08)'} stroke={state.vent > 0 ? '#F2C94C' : 'rgba(220,240,222,0.35)'} strokeWidth={1.1} />
+      <Path d={g.roofA} fill={P.glassRoofA} />
+      <Path d={g.roofB} fill={P.glassRoofB} />
+      <Path d={g.frame} fill="none" stroke={P.glassFrame} strokeWidth={1} />
+      <Path d={vents} fill={state.vent > 0 ? 'rgba(242,201,76,0.35)' : P.glassRoofA} stroke={state.vent > 0 ? '#F2C94C' : P.glassFrame} strokeWidth={1.1} />
       {air ? <Path d={air} fill="none" stroke="#DDEFF5" strokeWidth={1.6} strokeLinecap="round" strokeDasharray="5 7" strokeDashoffset={-(hr * 40) % 24} opacity={0.8} /> : null}
-      <Path d={g.wall} fill="rgba(225,245,230,0.07)" stroke="rgba(220,240,222,0.5)" strokeWidth={1} />
-      <Path d={g.front} fill="rgba(225,245,230,0.12)" stroke="rgba(230,248,232,0.75)" strokeWidth={1.1} />
-      <Circle cx={g.sensor[0]} cy={g.sensor[1]} r={8 * (0.4 + 1.4 * ringP)} fill="none" stroke="#9FD27E" strokeWidth={1.5} opacity={0.9 * (1 - ringP)} />
+      <Path d={g.wall} fill={P.glassWall} stroke={P.glassWallEdge} strokeWidth={1} />
+      <Path d={g.front} fill={P.glassFront} stroke={P.glassFrontEdge} strokeWidth={1.1} />
+      <Circle cx={g.sensor[0]} cy={g.sensor[1]} r={8 * (0.4 + 1.4 * ringP)} fill="none" stroke={P.accent} strokeWidth={1.5} opacity={0.9 * (1 - ringP)} />
       <G>
         <Path d={g.hp.top} fill="#DCE4E8" />
         <Path d={g.hp.front} fill="#AEBBC2" />

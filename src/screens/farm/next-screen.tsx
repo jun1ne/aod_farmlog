@@ -12,13 +12,15 @@ import { investmentOf, man } from '@/sim/farm-plan';
 import { useFarm } from '@/sim/store';
 import { educationEvents, RENTAL_FARMS } from '@/sim/support-info';
 
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, useThemeMode } from './ui';
 
 const SMARTFARM_KOREA = 'https://www.smartfarmkorea.net';
 
 type CardId = 'rent' | 'edu' | 'ict' | 'house';
 
 export default function NextScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const f = useFarm();
   const inv = investmentOf(f.plan);
   const path = inv.rent ? 'rent' : inv.paybackYears > 7 || inv.own > 10000 ? 'rentFirst' : 'build';
@@ -72,8 +74,8 @@ export default function NextScreen() {
         <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 4 / 4 · 결과에 맞춘 다음 단계</T>
         <T size={21} w="bold" style={{ marginTop: 2 }}>이제 무엇을 하면 될까요</T>
       </View>
-      <View style={{ marginTop: 8, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: '#1F3324', borderWidth: 1, borderColor: '#3A5A3F', borderRadius: 14 }}>
-        <T size={12} color="#D5E3CF" style={{ lineHeight: 19 }}>
+      <View style={{ marginTop: 8, marginHorizontal: 16, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: P.noteBg, borderWidth: 1, borderColor: P.goodBd, borderRadius: 14 }}>
+        <T size={12} color={P.noteText} style={{ lineHeight: 19 }}>
           {path === 'build' ? (
             <>처음 내 돈 <T size={12} w="bold">{`${man(inv.own)} 원`}</T>, 회수 약 {inv.paybackYears.toFixed(1)}년이에요. <T size={12} w="bold" color={P.accent}>지원사업 공고를 먼저 확인하는 길</T>을 위에 두었어요.</>
           ) : path === 'rentFirst' ? (
@@ -87,12 +89,12 @@ export default function NextScreen() {
         {order.map((id, i) => {
           const c = cards[id], isOpen = open === i, rec = i === 0;
           return (
-            <View key={id} style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: rec ? '#3A5A3F' : P.border, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14 }}>
+            <View key={id} style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: rec ? P.goodBd : P.border, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14 }}>
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} onPress={() => setOpen(isOpen ? -1 : i)} style={{ minHeight: 36, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <T size={14} w="bold">{c.title}</T>
-                    {rec ? <View style={{ backgroundColor: P.accent, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}><T size={10} w="bold" color={P.ink}>추천</T></View> : null}
+                    {rec ? <View style={{ backgroundColor: P.accent, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}><T size={10} w="bold" color={P.onAccent}>추천</T></View> : null}
                   </View>
                   <T size={11} color={P.mute} style={{ marginTop: 2 }}>{c.who}</T>
                 </View>

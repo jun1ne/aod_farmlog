@@ -18,7 +18,7 @@ import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
 import { PlantSvg } from './plant-card';
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, useThemeMode } from './ui';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const C_MINE = '#D9792E', C_REAL = '#6FAE48', C_OUT = '#3E9BD6';
@@ -34,6 +34,8 @@ function plantNote(ts: TrussView[]) {
 }
 
 export default function ReplayScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const f = useFarm();
   const { width } = useWindowDimensions();
   const artW = Math.min(width, 480);
@@ -100,9 +102,9 @@ export default function ReplayScreen() {
   const done = !!result;
 
   const badges: { text: string; bg: string }[] = [];
-  if (vent) badges.push({ text: `천창 ${Math.round(vent * 100)}% 열림`, bg: P.warn });
+  if (vent) badges.push({ text: `천창 ${Math.round(vent * 100)}% 열림`, bg: P.warnFill });
   if (curtainOn) badges.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
-  if (heatOn) badges.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heat });
+  if (heatOn) badges.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
 
   // 온실 기록 (시안: 천창 열림·커튼 닫힘·히트펌프 가동·꽃 핌·10℃ 아래·이슈)
   const stamp = (i: number) => { const d = addDays(week.startDate, Math.floor(i / 24)); return `${md(d)}(${dow(d)}) ${String(i % 24).padStart(2, '0')}시`; };
@@ -197,7 +199,7 @@ export default function ReplayScreen() {
             </View>
           ))}
         </View>
-        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, width: 122, backgroundColor: 'rgba(14,23,17,0.78)', borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, width: 122, backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, paddingHorizontal: 8 }}>
             <T size={10.5} w="bold">내 토마토</T>
             <T size={9.5} color={P.mute}>{`활력 ${Math.round(f.core.growth.vitality)}`}</T>
@@ -214,8 +216,8 @@ export default function ReplayScreen() {
         {Array.from({ length: 7 }, (_, i) => {
           const d = addDays(week.startDate, i), on = i === day;
           return (
-            <View key={d} style={{ flex: 1, alignItems: 'center', paddingVertical: 3, borderRadius: 6, backgroundColor: on ? P.accent : i < day ? '#1E2B21' : '#121C15' }}>
-              <T size={11} w={on ? 'bold' : 'medium'} color={on ? P.ink : i < day ? P.mute : P.dim}>{`${dow(d)} ${dayNum(d)}`}</T>
+            <View key={d} style={{ flex: 1, alignItems: 'center', paddingVertical: 3, borderRadius: 6, backgroundColor: on ? P.accent : i < day ? P.track : P.surface2 }}>
+              <T size={11} w={on ? 'bold' : 'medium'} color={on ? P.onAccent : i < day ? P.mute : P.dim}>{`${dow(d)} ${dayNum(d)}`}</T>
             </View>
           );
         })}
@@ -256,7 +258,7 @@ export default function ReplayScreen() {
             </View>
             {(log.length ? log.slice(-6).reverse() : [{ t: stamp(0), text: `이번 주 재생 시작 · 밤 ${sp.heatNight === null ? '난방 끔' : `${sp.heatNight}℃`}${ctl.curtain && sp.curtainAuto ? ' · 커튼 자동' : ''}`, c: P.sub }]).map((e, i) => (
               <View key={`${e.t}${e.text}${i}`} style={{ flexDirection: 'row', gap: 8 }}>
-                <T size={12} color="#76877A" style={{ width: 84 }}>{e.t}</T>
+                <T size={12} color={P.faint} style={{ width: 84 }}>{e.t}</T>
                 <T size={12} color={e.c} style={{ flex: 1 }}>{e.text}</T>
               </View>
             ))}
@@ -264,9 +266,9 @@ export default function ReplayScreen() {
         ) : null}
 
         {paused && issue ? (
-          <View style={{ backgroundColor: '#1A1512', borderWidth: 1, borderColor: '#5A2A20', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
+          <View style={{ backgroundColor: P.badBg, borderWidth: 1, borderColor: P.badBd, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <View style={{ backgroundColor: P.bad, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
+              <View style={{ backgroundColor: P.badFill, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
                 <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
               </View>
               <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (기상청 실측)`}</T>
@@ -277,7 +279,7 @@ export default function ReplayScreen() {
                 <Pressable
                   key={c.id}
                   onPress={() => { setChoice(c); setPlaying(true); }}
-                  style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: '#3A2A22', backgroundColor: '#221A15' }}>
+                  style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.badBtnBd, backgroundColor: P.badBtn }}>
                   <View style={{ flex: 1 }}>
                     <T size={13} w="bold">{c.label}</T>
                     <T size={10.5} color={P.sub}>{c.summary}</T>
@@ -308,6 +310,7 @@ export default function ReplayScreen() {
 }
 
 function Legend({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <View style={{ width: 12, height: dashed ? 0 : 2, backgroundColor: dashed ? 'transparent' : color, borderTopWidth: dashed ? 2 : 0, borderColor: color, borderStyle: dashed ? 'dashed' : 'solid' }} />
@@ -321,6 +324,7 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
   pestPick: PestPlan | 'watch' | undefined; setPestPick: (p: PestPlan | 'watch') => void;
   next?: { startDate: string; temp: (number | null)[] }; nextTrusses: TrussView[]; heatNight: number | null;
 }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const isPest = result.risks.find((r) => r.name === outbreak)?.pest ?? true;
   const verdict = result.coldHours > 0
     ? `실내가 ${result.minTemp.toFixed(1)}℃까지 내려가 ${result.coldHours}시간 생육이 멈췄어요.${heatNight === null ? ' 난방비는 아꼈어요.' : ''}`
@@ -371,8 +375,9 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
 }
 
 function PestOption({ on, title, sub, cost, onPress }: { on: boolean; title: string; sub: string; cost: string; onPress: () => void }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
-    <Pressable onPress={onPress} style={{ minHeight: 44, borderWidth: 1, borderColor: on ? P.accent : P.border2, backgroundColor: on ? '#1E2B21' : 'transparent', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+    <Pressable onPress={onPress} style={{ minHeight: 44, borderWidth: 1, borderColor: on ? P.accent : P.border2, backgroundColor: on ? P.track : 'transparent', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <View style={{ flex: 1 }}>
         <T size={13} w="bold">{title}</T>
         <T size={10.5} color={P.mute}>{sub}</T>
@@ -384,6 +389,7 @@ function PestOption({ on, title, sub, cost, onPress }: { on: boolean; title: str
 
 /** 시안 그래프: −6~28℃, 0·10·20℃ 눈금, 10℃ 생육 정지선, 밤 띠, 지금 시각 점 */
 function TempChart({ my, record, outside, upto, startDate }: { my: (number | null)[]; record: (number | null)[]; outside: number[]; upto: number; startDate: string }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const all = [...my, ...record, ...outside].filter((v): v is number => v !== null);
   const lo = Math.min(-6, Math.floor(Math.min(...all) / 2) * 2), hi = Math.max(28, Math.ceil(Math.max(...all) / 2) * 2);
   const X = (i: number) => 22 + (i / 167) * 318;
@@ -401,20 +407,20 @@ function TempChart({ my, record, outside, upto, startDate }: { my: (number | nul
   return (
     <Svg width="100%" height={136} viewBox="0 0 342 136">
       {grid.map((v) => (
-        <Line key={v} x1={22} x2={340} y1={Y(v)} y2={Y(v)} stroke="#23382A" strokeWidth={1} />
+        <Line key={v} x1={22} x2={340} y1={Y(v)} y2={Y(v)} stroke={P.border} strokeWidth={1} />
       ))}
-      {grid.map((v) => <SvgText key={`t${v}`} x={18} y={Y(v) + 3} fontSize={9} fill="#76877A" textAnchor="end" fontFamily={FontFamily.regular}>{`${v}℃`}</SvgText>)}
+      {grid.map((v) => <SvgText key={`t${v}`} x={18} y={Y(v) + 3} fontSize={9} fill={P.faint} textAnchor="end" fontFamily={FontFamily.regular}>{`${v}℃`}</SvgText>)}
       <Line x1={22} x2={340} y1={Y(10)} y2={Y(10)} stroke={P.warn} strokeWidth={1} strokeDasharray="3 3" opacity={0.7} />
       <SvgText x={26} y={Y(10) - 3} fontSize={9} fill={P.warn} fontFamily={FontFamily.regular}>10℃ 아래면 생육 정지</SvgText>
-      {bands.map((b, i) => <Rect key={i} x={b.x} y={4} width={b.w} height={118} fill="#0A120D" opacity={0.55} />)}
+      {bands.map((b, i) => <Rect key={i} x={b.x} y={4} width={b.w} height={118} fill={P.night} opacity={0.55} />)}
       <Path d={path((i) => outside[i] ?? null)} stroke={C_OUT} strokeWidth={2} fill="none" strokeLinejoin="round" />
       <Path d={path((i) => record[i * 2])} stroke={C_REAL} strokeWidth={1.5} strokeDasharray="4 3" fill="none" strokeLinejoin="round" />
       <Path d={path((i) => my[i * 2])} stroke={C_MINE} strokeWidth={2} fill="none" strokeLinejoin="round" />
-      <Line x1={X(upto)} x2={X(upto)} y1={4} y2={122} stroke="#E8EFE4" strokeWidth={1} opacity={0.5} />
+      <Line x1={X(upto)} x2={X(upto)} y1={4} y2={122} stroke={P.cursor} strokeWidth={1} opacity={0.5} />
       {mineNow != null ? <Circle cx={X(upto)} cy={Y(mineNow)} r={4} fill={C_MINE} stroke={P.surface} strokeWidth={2} /> : null}
       {outNow != null ? <Circle cx={X(upto)} cy={Y(outNow)} r={4} fill={C_OUT} stroke={P.surface} strokeWidth={2} /> : null}
       {Array.from({ length: 7 }, (_, i) => (
-        <SvgText key={i} x={X(i * 24 + 12)} y={133} fontSize={9} fill="#76877A" textAnchor="middle" fontFamily={FontFamily.regular}>{dow(addDays(startDate, i))}</SvgText>
+        <SvgText key={i} x={X(i * 24 + 12)} y={133} fontSize={9} fill={P.faint} textAnchor="middle" fontFamily={FontFamily.regular}>{dow(addDays(startDate, i))}</SvgText>
       ))}
     </Svg>
   );

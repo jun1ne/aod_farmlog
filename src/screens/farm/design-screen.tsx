@@ -12,7 +12,7 @@ import { REGIONS, regionOf } from '@/sim/regions';
 import { useFarm } from '@/sim/store';
 
 import { DesignArt } from './design-art';
-import { Button, P, Screen, T } from './ui';
+import { Button, P, Screen, T, useThemeMode } from './ui';
 
 /** 시간(초). key가 바뀌면 0부터 */
 function useSince(key: number) {
@@ -31,6 +31,7 @@ function useSince(key: number) {
 type Opt = { label: string; sub: string; on: boolean; pick: () => void; off?: boolean };
 
 function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <View style={{ width: 40 }}>
@@ -44,8 +45,8 @@ function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
             accessibilityState={{ selected: o.on, disabled: !!o.off }}
             onPress={o.pick}
             style={{ flex: 1, minHeight: 40, borderRadius: 8, backgroundColor: o.on ? P.accent : 'transparent', alignItems: 'center', justifyContent: 'center', paddingVertical: 2, paddingHorizontal: 4 }}>
-            <T size={13} w="bold" color={o.on ? P.ink : o.off ? '#4A5A4D' : P.sub} style={{ lineHeight: 15 }} numberOfLines={1}>{o.label}</T>
-            <T size={10} color={o.on ? P.ink : o.off ? '#4A5A4D' : P.sub} style={{ lineHeight: 12, opacity: 0.75, textAlign: 'center' }} numberOfLines={2}>{o.sub}</T>
+            <T size={13} w="bold" color={o.on ? P.onAccent : o.off ? P.offText : P.sub} style={{ lineHeight: 15 }} numberOfLines={1}>{o.label}</T>
+            <T size={10} color={o.on ? P.onAccent : o.off ? P.offText : P.sub} style={{ lineHeight: 12, opacity: 0.75, textAlign: 'center' }} numberOfLines={2}>{o.sub}</T>
           </Pressable>
         ))}
       </View>
@@ -67,6 +68,8 @@ const target0 = (p: FarmPlan) => (p.mode === 'rent' ? 0 : investmentOf(p).total)
 const dotOf = (name: string) => DOT[Object.keys(DOT).find((k) => name.startsWith(k)) ?? ''] ?? P.accent;
 
 export default function DesignScreen() {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  useThemeMode();
   const f = useFarm();
   const { width } = useWindowDimensions();
   const artW = Math.min(width, 480);
@@ -207,7 +210,7 @@ export default function DesignScreen() {
         ) : null}
         {toast && toastOp > 0 ? (
           <View style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', opacity: toastOp }}>
-            <View style={{ backgroundColor: 'rgba(14,23,17,0.85)', borderWidth: 1, borderColor: P.border2, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+            <View style={{ backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
               <T size={12} w="medium">{toast.text}</T>
             </View>
           </View>
@@ -228,20 +231,20 @@ export default function DesignScreen() {
             <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12 }}>
               <T size={12} w="bold" style={{ marginBottom: 6 }}>2026년 입주자 모집 예</T>
               {RENT_EXAMPLES.map((e) => (
-                <View key={e.where} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: '#1E2B21' }}>
+                <View key={e.where} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: P.border }}>
                   <T size={11.5} w="bold">{e.where}</T>
                   <T size={11.5} color={P.sub} style={{ flex: 1, textAlign: 'right' }}>{e.what}</T>
                 </View>
               ))}
-              <T size={10.5} color="#76877A" style={{ marginTop: 6 }}>청년농 대상이 많고, 임대료·기간·작물은 지역마다 달라요. (보도)</T>
+              <T size={10.5} color={P.faint} style={{ marginTop: 6 }}>청년농 대상이 많고, 임대료·기간·작물은 지역마다 달라요. (보도)</T>
             </View>
           </>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
             {legend.map((it) => (
-              <View key={it.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: it.on ? P.border2 : '#1E2B21' }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: it.on ? dotOf(it.name) : '#3A4A3D' }} />
-                <T size={10.5} color={it.on ? P.text : '#76877A'}>
+              <View key={it.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: it.on ? P.border2 : P.border }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: it.on ? dotOf(it.name) : P.off }} />
+                <T size={10.5} color={it.on ? P.text : P.faint}>
                   {it.name}
                   <T size={10.5} color={it.on ? P.accent : P.dim}>{` ${it.price == null ? '[확인 중]' : man(it.price)}`}</T>
                 </T>
