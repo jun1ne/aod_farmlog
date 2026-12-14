@@ -73,6 +73,8 @@ function makeGeo(width: number, height: number, k: number, cxShift: number) {
     },
     floor, back, front, roofA, roofB, frame, drip, warm,
     curtain: poly([P(0, 0, H), P(X, 0, H), P(X, L, H), P(0, L, H)]),
+    wall: poly([P(X, 0, 0), P(X, L, 0), P(X, L, H), P(X, 0, H)]),
+    sensor: P(0.5, L * 0.5, 0.42),
     hp: box(X + 0.12, L - 0.42, 0, 0.18, 0.3, 0.24),
     hpC: P(X + 0.21, L - 0.12, 0.12),
   };
@@ -128,6 +130,16 @@ function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0
   const z = H + R;
   let vents = '';
   for (let i = 0; i < 3; i++) vents += g.poly([g.P(i + 0.5, L * 0.3, z), g.P(i + 0.5, L * 0.75, z), g.P(i + 0.7, L * 0.75, z + state.vent * 0.16), g.P(i + 0.7, L * 0.3, z + state.vent * 0.16)]) + ' ';
+  // 천창으로 빠져나가는 바람
+  let air = '';
+  if (state.vent > 0) {
+    const open = state.vent * 0.16;
+    for (let i = 0; i < 3; i++) [0.4, 0.6].forEach((tt) => {
+      const a = g.P(i + 0.65, L * tt, z + open), b2 = g.P(i + 0.75, L * tt, z + open + 0.5);
+      air += `M${a[0].toFixed(1)} ${a[1].toFixed(1)} Q${(a[0] + 10).toFixed(1)} ${((a[1] + b2[1]) / 2).toFixed(1)} ${b2[0].toFixed(1)} ${b2[1].toFixed(1)} `;
+    });
+  }
+  const ringP = (hr * 0.55) % 1;
   // 물방울: 점적 줄 위에서 시간에 따라 떨어짐
   let drops = '';
   if (state.watering) {
@@ -165,12 +177,16 @@ function GreenhouseArtBase({ state, width = 390, height = 230, k = 56, shift = 0
       <Path d={g.roofB} fill="rgba(225,245,230,0.18)" />
       <Path d={g.frame} fill="none" stroke="rgba(220,240,222,0.45)" strokeWidth={1} />
       <Path d={vents} fill={state.vent > 0 ? 'rgba(242,201,76,0.35)' : 'rgba(225,245,230,0.08)'} stroke={state.vent > 0 ? '#F2C94C' : 'rgba(220,240,222,0.35)'} strokeWidth={1.1} />
+      {air ? <Path d={air} fill="none" stroke="#DDEFF5" strokeWidth={1.6} strokeLinecap="round" strokeDasharray="5 7" strokeDashoffset={-(hr * 40) % 24} opacity={0.8} /> : null}
+      <Path d={g.wall} fill="rgba(225,245,230,0.07)" stroke="rgba(220,240,222,0.5)" strokeWidth={1} />
       <Path d={g.front} fill="rgba(225,245,230,0.12)" stroke="rgba(230,248,232,0.75)" strokeWidth={1.1} />
+      <Circle cx={g.sensor[0]} cy={g.sensor[1]} r={8 * (0.4 + 1.4 * ringP)} fill="none" stroke="#9FD27E" strokeWidth={1.5} opacity={0.9 * (1 - ringP)} />
       <G>
         <Path d={g.hp.top} fill="#DCE4E8" />
         <Path d={g.hp.front} fill="#AEBBC2" />
         <Path d={g.hp.side} fill="#808E96" />
-        <Circle cx={g.hpC[0]} cy={g.hpC[1]} r={14} fill="#E8A33A" opacity={state.heatOn ? 0.35 : 0} />
+        <Circle cx={g.hpC[0]} cy={g.hpC[1]} r={5} fill="none" stroke="#3B4A52" strokeWidth={2} strokeDasharray="3 2" transform={`rotate(${((hr * (state.heatOn ? 2400 : 400)) % 360).toFixed(0)} ${g.hpC[0].toFixed(1)} ${g.hpC[1].toFixed(1)})`} />
+        <Circle cx={g.hpC[0]} cy={g.hpC[1]} r={18} fill="#E8A33A" opacity={state.heatOn ? 0.35 : 0} />
       </G>
     </Svg>
   );

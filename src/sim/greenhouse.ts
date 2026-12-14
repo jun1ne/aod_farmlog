@@ -19,17 +19,20 @@ export type Setpoints = {
   heatNight: number | null;
   /** 낮 환기 시작 온도 ℃ */
   ventDay: number;
-  /** 하루 관수 횟수 (0이면 물을 안 줌) */
+  /** 관수량 0 적게 · 1 보통 · 2 많이 */
   waterPerDay: number;
-  /** 밤에 보온커튼 자동으로 닫기 */
+  /** 밤에 바깥이 10℃ 아래면 보온커튼 자동으로 닫기 */
   curtainAuto: boolean;
 };
 
-export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 27, waterPerDay: 1, curtainAuto: true };
+/** 보온커튼이 닫히는 바깥 기온 (℃) */
+export const CURTAIN_OUT_BELOW = 10;
+
+export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true };
 
 export const SETPOINT_OPTIONS = {
-  heatNight: [null, 10, 13, 15, 17] as (number | null)[],
-  ventDay: [25, 27, 30],
+  heatNight: [null, 10, 13, 15] as (number | null)[],
+  ventDay: [22, 25, 28],
   waterPerDay: [0, 1, 2],
 };
 
@@ -92,7 +95,8 @@ export function simulateWeek(
     let t = raw;
     let cost = 0;
     if (t !== null) {
-      const curtain = isNightSlot(i) && ctl.curtain && sp.curtainAuto;
+      // 보온커튼: 밤에 바깥이 10℃ 아래면 자동으로 닫힘 (화면 시안)
+      const curtain = isNightSlot(i) && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
       if (curtain && sp.heatNight === null) t = t + 1; // 커튼만 닫아도 밤 기온이 조금 덜 떨어짐 (게임 설정값)
       // 난방은 시각과 상관없이 설정 온도 아래로 내려가면 켜짐 (늦가을엔 해 뜬 직후가 가장 추움)
       if (ctl.heater && sp.heatNight !== null && t < sp.heatNight) {
@@ -107,11 +111,12 @@ export function simulateWeek(
     temp.push(t);
     heatWon.push(cost);
   }
-  let humidity = week.humidity;
+  // 관수량: 보통보다 많이 주면 습도 +5%p, 적게 주면 −5%p (게임 설정값, 화면 시안)
+  let humidity = week.humidity.map((h) => (h === null ? null : Math.max(0, Math.min(100, h + (sp.waterPerDay - 1) * 5))));
   if (choice) {
     const env = adjustEnvironment({ temp, humidity, light: week.light }, [], choice.choice);
     for (let i = choice.fromSlot; i < SLOTS; i++) temp[i] = env.temp[i];
-    humidity = week.humidity.map((h, i) => (i >= choice.fromSlot ? env.humidity[i] : h));
+    humidity = humidity.map((h, i) => (i >= choice.fromSlot ? env.humidity[i] : h));
   }
   return { temp, humidity, heatWon, outside, solar };
 }

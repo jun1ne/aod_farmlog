@@ -1,28 +1,42 @@
 /**
- * 3 1주 실측 재생 (담당: 최준원)
+ * 3 1주 진행 · 실측 재생 (담당: 최준원) — 화면 시안 "3 1주 진행 · 실측 재생" 그대로
  * 한 주를 1시간씩 재생. 온실과 "내 토마토"가 함께 움직이고, 이슈가 생기면 멈춰서 대응을 고름.
  * 주가 끝나면 엔진으로 생육·병해충을 계산해 이번 주 정리를 보여 주고, 병해충이 발생했으면 방제를 고름.
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { FontFamily } from '@/constants/theme';
 import { getChoices, type EventChoice, type WeekEvent } from '@/engine';
 import { won } from '@/sim/farm-plan';
-import { addDays, controlsOf, findIssue, md, simulateWeek, sumHeat } from '@/sim/greenhouse';
-import { seasonData, trussViews, type PestPlan, type WeekResult } from '@/sim/season';
+import { addDays, controlsOf, CURTAIN_OUT_BELOW, findIssue, isNightSlot, md, simulateWeek, sumHeat } from '@/sim/greenhouse';
+import { regionOf } from '@/sim/regions';
+import { seasonData, trussViews, type PestPlan, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
 import { PlantSvg } from './plant-card';
-import { Badge, Button, Card, Header, P, RiskBar, Screen, SectionTitle, T, Tile } from './ui';
+import { Button, P, Screen, T } from './ui';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const C_MINE = '#D9792E', C_REAL = '#6FAE48', C_OUT = '#3E9BD6';
+const dow = (date: string) => DAYS[new Date(date + 'T00:00:00Z').getUTCDay()];
+const dayNum = (date: string) => Number(date.slice(8, 10));
+
+/** 내 토마토 패널 한 줄: 지금 진행 중인 화방 둘 */
+function plantNote(ts: TrussView[]) {
+  const word: Record<TrussView['state'], string> = { 아직: '', 꽃눈: '꽃눈', '꽃 · 착과': '꽃 핌', '초록 열매': '열매 맺는 중', '익는 중': '익는 중', 수확: '수확 중' };
+  const live = ts.filter((t) => t.state !== '아직');
+  if (!live.length) return '뿌리 내리는 중';
+  return live.slice(-2).reverse().map((t) => `${t.no}화방 ${word[t.state]}${t.state === '꽃눈' ? ` (${md(t.flowerDate)} 개화 예정)` : ''}`).join(' · ');
+}
 
 export default function ReplayScreen() {
   const f = useFarm();
+  const { width } = useWindowDimensions();
+  const artW = Math.min(width, 480);
   const data = useMemo(() => seasonData(f.plan), [f.plan]);
   // 주를 마치면 store의 weekIndex가 다음 주로 넘어가므로, 이 화면은 처음 연 주를 계속 씀
   const [idx] = useState(f.weekIndex);
@@ -59,199 +73,306 @@ export default function ReplayScreen() {
   if (!week || !my || !base) {
     return (
       <Screen footer={<Button label="처음으로" onPress={() => router.replace('/')} />}>
-        <Header step="STEP 3 / 4" title="진행할 주가 없어요" />
+        <View style={{ padding: 20 }}><T size={20} w="bold">진행할 주가 없어요</T></View>
       </Screen>
     );
   }
 
+  const plan = f.plan;
   const slot = h * 2;
   const day = Math.floor(h / 24), hr = h % 24;
-  const night = hr >= 18 || hr < 7;
+  const night = isNightSlot(slot);
   const date = addDays(week.startDate, day);
-  const ctl = controlsOf(f.plan);
+  const ctl = controlsOf(plan);
   const sp = f.setpoints;
   const mineNow = my.temp[slot] ?? 0;
   const outNow = my.outside[h] ?? 0;
-  const humNow = my.humidity[slot] ?? 0;
-  const heatOn = ctl.heater && sp.heatNight !== null && (week.temp[slot] ?? 99) < sp.heatNight;
-  const vent = !night && (week.temp[slot] ?? 0) > sp.ventDay ? 0.8 : 0;
-  const cost = sumHeat(my, slot) + (choice?.cost ?? 0);
+  const humNow = Math.round(my.humidity[slot] ?? 0);
+  const raw = week.temp[slot] ?? 0;
+  const heatOn = ctl.heater && sp.heatNight !== null && raw < sp.heatNight;
+  const vent = !night && raw > sp.ventDay ? Math.min(1, 0.3 + (raw - sp.ventDay) / 6) : 0;
+  const curtainOn = night && ctl.curtain && sp.curtainAuto && outNow < CURTAIN_OUT_BELOW;
+  const cost = sumHeat(my, slot);
   const trussesNow = trussViews(f.core.growth, date);
   const prog = Math.min(1, 0.3 + (0.7 * (idx + h / 168)) / 8);
-  const bugs = (f.results.at(-1)?.outbreaks.length ?? 0) > 0 && f.pestPlan === null;
+  const prev = f.results.at(-1);
+  const bugs = (prev?.outbreaks.length ?? 0) > 0 && f.pestPlan === null;
+  const done = !!result;
 
-  // 온실 기록
+  const badges: { text: string; bg: string }[] = [];
+  if (vent) badges.push({ text: `천창 ${Math.round(vent * 100)}% 열림`, bg: P.warn });
+  if (curtainOn) badges.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
+  if (heatOn) badges.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heat });
+
+  // 온실 기록 (시안: 천창 열림·커튼 닫힘·히트펌프 가동·꽃 핌·10℃ 아래·이슈)
+  const stamp = (i: number) => { const d = addDays(week.startDate, Math.floor(i / 24)); return `${md(d)}(${dow(d)}) ${String(i % 24).padStart(2, '0')}시`; };
   const log: { t: string; text: string; c: string }[] = [];
-  const stamp = (i: number) => `${md(addDays(week.startDate, Math.floor(i / 24)))}(${DAYS[new Date(addDays(week.startDate, Math.floor(i / 24)) + 'T00:00:00Z').getUTCDay()]}) ${String(i % 24).padStart(2, '0')}시`;
   for (let i = 0; i <= h; i++) {
-    const s = i * 2;
-    if (i % 24 === 18 && ctl.curtain && sp.curtainAuto) log.push({ t: stamp(i), text: '보온커튼 자동으로 닫힘', c: '#ECDCB4' });
-    const heatingNow = ctl.heater && sp.heatNight !== null && (week.temp[s] ?? 99) < sp.heatNight;
-    const heatingBefore = i > 0 && ctl.heater && sp.heatNight !== null && (week.temp[s - 2] ?? 99) < sp.heatNight;
-    if (heatingNow && !heatingBefore) log.push({ t: stamp(i), text: `히트펌프 가동 · 목표 ${sp.heatNight}℃ (실측 ${(week.temp[s] ?? 0).toFixed(1)}℃)`, c: P.heat });
-    trussesNow.forEach((t) => { if (t.flowerDate === addDays(week.startDate, Math.floor(i / 24)) && i % 24 === 9) log.push({ t: stamp(i), text: `${t.no}화방 꽃이 피기 시작했어요`, c: P.warn }); });
-    if (issue && s === issue.slot - (issue.slot % 2)) log.push({ t: stamp(i), text: `${issue.title} · ${choice ? choice.label : '대응을 골라 주세요'}`, c: P.bad });
+    const s = i * 2, out = my.outside[i] ?? 99;
+    const r0 = week.temp[s] ?? 0, r1 = i > 0 ? (week.temp[s - 2] ?? 0) : 0;
+    if (!isNightSlot(s) && r0 > sp.ventDay && !(i > 0 && !isNightSlot(s - 2) && r1 > sp.ventDay)) log.push({ t: stamp(i), text: `천창 자동 열림 · 실내 ${r0.toFixed(1)}℃`, c: P.warn });
+    if (ctl.curtain && sp.curtainAuto && isNightSlot(s) && out < CURTAIN_OUT_BELOW && !(i > 0 && isNightSlot(s - 2) && (my.outside[i - 1] ?? 99) < CURTAIN_OUT_BELOW)) log.push({ t: stamp(i), text: '보온커튼 자동으로 닫힘', c: '#ECDCB4' });
+    if (ctl.heater && sp.heatNight !== null && r0 < sp.heatNight && !(i > 0 && r1 < sp.heatNight)) log.push({ t: stamp(i), text: `히트펌프 가동 · 목표 ${sp.heatNight}℃ (실측 ${r0.toFixed(1)}℃)`, c: P.heat });
+    if (i % 24 === 9) trussesNow.forEach((t) => { if (t.flowerDate === addDays(week.startDate, Math.floor(i / 24))) log.push({ t: stamp(i), text: `${t.no}화방 꽃이 피기 시작했어요`, c: P.warn }); });
+    const m0 = my.temp[s], m1 = i > 0 ? my.temp[s - 2] : null;
+    if (m0 !== null && m0 < 10 && (m1 === null || m1 >= 10)) log.push({ t: stamp(i), text: '실내 10℃ 아래 · 토마토 생육 멈춤', c: P.bad });
+    if (issue && s === issue.slot - (issue.slot % 2)) log.push({ t: stamp(i), text: choice ? `${issue.title} · ${choice.label}` : issue.title, c: P.bad });
   }
 
   const weekChoices = issue ? getChoices({ kind: issue.kind } as WeekEvent) : [];
   const outbreak = result && result.outbreaks.length ? result.outbreaks[0] : null;
   const needPest = !!outbreak && pestPick === undefined;
-  const pestRisk = result?.risks.find((r) => r.name === outbreak);
   const lastWeek = f.weekIndex >= f.totalWeeks;
+
+  // 패널·정리 문구
+  const note = plantNote(trussesNow);
+  const flowering = trussesNow.some((t) => t.state === '꽃 · 착과');
+  const pestNow = result ?? prev;
+  const topRisk = pestNow?.risks[0];
+  const pestLine = outbreak
+    ? { text: `${outbreak} 발생 · 방제를 골라 주세요`, c: P.bad }
+    : topRisk
+      ? { text: `${topRisk.value >= 40 ? '주의' : '안전'} · ${topRisk.name} ${topRisk.value}`, c: topRisk.value >= 70 ? P.bad : topRisk.value >= 40 ? P.warn : P.accent }
+      : { text: '안전', c: P.accent };
 
   return (
     <Screen
       footer={
-        result ? (
+        done ? (
           <>
-            <Button kind="ghost" label="리포트" onPress={() => router.replace('/report')} style={{ flex: 0.8 }} />
             <Button
-              label={needPest ? '대응을 먼저 골라 주세요' : lastWeek ? '작기 끝 · 리포트 보기' : '다음 주 설정'}
+              kind="ghost"
+              label={lastWeek ? '처음으로' : '다음 주 설정'}
               disabled={needPest}
-              style={{ flex: 1.4 }}
               onPress={() => {
                 f.setPestPlan(pestPick && pestPick !== 'watch' ? pestPick : null);
-                router.replace(lastWeek ? '/report' : '/setup');
+                router.replace(lastWeek ? '/' : '/setup');
+              }}
+            />
+            <Button
+              label={needPest ? '방제를 먼저 골라 주세요' : lastWeek ? '창업 판단 리포트' : '결과 미리 보기'}
+              disabled={needPest}
+              style={{ flex: 1.3 }}
+              onPress={() => {
+                f.setPestPlan(pestPick && pestPick !== 'watch' ? pestPick : null);
+                router.replace('/report');
               }}
             />
           </>
         ) : (
           <>
-            <Button label={paused ? '대응을 골라 주세요' : playing ? '일시 정지' : '계속 재생'} disabled={paused} onPress={() => setPlaying(!playing)} style={{ flex: 1.5 }} />
-            <Button kind="ghost" label={speed === 1 ? '1배' : '4배'} onPress={() => setSpeed(speed === 1 ? 4 : 1)} style={{ flex: 0.5 }} />
-            <Button kind="ghost" label="끝까지" onPress={() => { if (paused) return; setH(issue && !choice ? Math.max(h, Math.floor(issue.slot / 2)) : 167); }} style={{ flex: 0.6 }} />
+            <Button label={paused ? '대응을 골라 주세요' : playing ? '일시 정지' : '계속 재생'} disabled={paused} onPress={() => setPlaying(!playing)} style={{ minHeight: 50 }} />
+            <Button kind="ghost" label={speed === 1 ? '1배' : '4배'} onPress={() => setSpeed(speed === 1 ? 4 : 1)} style={{ flexGrow: 0, flexShrink: 0, flexBasis: 72, minHeight: 50 }} />
           </>
         )
       }>
-      <Header
-        step={`STEP 3 / 4 · 실측 재생`}
-        title={`${week.week}주차`}
-        sub={`${md(week.startDate)}~${md(addDays(week.startDate, 6))} · 기준 기록은 임시 샘플`}
-        right={
-          <View style={{ alignItems: 'flex-end' }}>
-            <T size={17} w="bold" color={night ? P.cool : P.warn}>{`${DAYS[new Date(date + 'T00:00:00Z').getUTCDay()]} ${String(hr).padStart(2, '0')}:00`}</T>
-            <T size={10.5} color={P.mute}>{result ? '이번 주 끝' : paused ? '이슈 발생 · 멈춤' : playing ? '재생 중' : '일시 정지'}</T>
-          </View>
-        }
-      />
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <View style={{ width: '100%' }}>
-          <GreenhouseArt
-            height={190}
-            k={40}
-            shift={-62}
-            state={{ hour: hr + 0.5, heatOn, vent, watering: sp.waterPerDay > 0 && hr >= 8 && hr < 8 + 4 * sp.waterPerDay, curtain: night && ctl.curtain && sp.curtainAuto, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
-          />
+      <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>
+            {`STEP 2 / 4 · ${regionOf(plan.region).name.split(' ').at(-1)} ${plan.mode === 'rent' || plan.structure === 'multi' ? '연동' : '단동'}온실 실측 재생`}
+          </T>
+          <T size={20} w="bold">
+            {`${week.week}주차 `}
+            <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${Number(week.startDate.slice(5, 7))}월 ${dayNum(week.startDate)}일~${dayNum(addDays(week.startDate, 6))}일`}</T>
+          </T>
         </View>
-        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, width: 124, backgroundColor: 'rgba(14,23,17,0.82)', borderWidth: 1, borderColor: P.border2, borderRadius: 12, padding: 6 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ alignItems: 'flex-end' }}>
+          <T size={18} w="bold" color={night ? P.cool : P.warn}>{`${dow(date)} ${String(hr).padStart(2, '0')}:00`}</T>
+          <T size={11} color={P.mute}>{done ? '이번 주 끝' : paused ? '이슈 발생 · 멈춤' : playing ? '재생 중 · 1시간씩' : '일시 정지'}</T>
+        </View>
+      </View>
+
+      <View style={{ width: artW, height: 180, alignSelf: 'center', overflow: 'hidden' }}>
+        <GreenhouseArt
+          width={artW}
+          height={180}
+          k={40}
+          shift={-62}
+          state={{ hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
+        />
+        <View style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
+          {badges.map((b) => (
+            <View key={b.text} style={{ backgroundColor: b.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+              <T size={11} w="bold" color={P.ink}>{b.text}</T>
+            </View>
+          ))}
+        </View>
+        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, width: 122, backgroundColor: 'rgba(14,23,17,0.78)', borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, paddingHorizontal: 8 }}>
             <T size={10.5} w="bold">내 토마토</T>
             <T size={9.5} color={P.mute}>{`활력 ${Math.round(f.core.growth.vitality)}`}</T>
           </View>
-          <PlantSvg trusses={trussesNow} prog={prog} bugs={bugs} width={110} height={118} />
-          <T size={9.5} color={P.sub} numberOfLines={2}>{trussesNow.filter((t) => t.state !== '아직').map((t) => `${t.no}화방 ${t.state}`).slice(-2).join(' · ') || '뿌리 내리는 중'}</T>
+          <PlantSvg trusses={trussesNow} prog={prog} bugs={bugs} width={122} height={100} />
+          <View style={{ paddingHorizontal: 8, paddingBottom: 6, gap: 2 }}>
+            <T size={10} color={flowering ? P.warn : P.sub} style={{ lineHeight: 13 }} numberOfLines={2}>{note}</T>
+            <T size={9.5} color={pestLine.c} numberOfLines={1}>{`● 병해충 ${pestLine.text}`}</T>
+          </View>
         </View>
-      </Card>
-      <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: 16, marginTop: 8 }}>
-        <Tile name="내 온실" value={`${mineNow.toFixed(1)}℃`} state={mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정'} color={mineNow < 10 ? P.bad : mineNow < 13 ? P.warn : mineNow > 28 ? P.bad : P.accent} />
-        <Tile name="바깥" value={`${outNow.toFixed(1)}℃`} state={data.weather.region.name} />
-        <Tile name="습도" value={`${Math.round(humNow)}%`} state={humNow >= 90 ? '병 주의' : '적정'} color={humNow >= 90 ? P.warn : P.accent} />
-        <Tile name="이번 주 비용" value={won(cost)} state="난방+대응" />
       </View>
 
-      <Card>
-        <TempChart my={my.temp} record={week.temp} outside={my.outside} upto={h} startDate={week.startDate} />
-      </Card>
-
-      {paused && issue ? (
-        <Card tone="bad">
-          <SectionTitle right={<Badge bg={P.bad}>멈춤</Badge>}>{issue.title}</SectionTitle>
-          <T size={12} color={P.sub}>{issue.detail}</T>
-          <View style={{ gap: 6, marginTop: 8 }}>
-            {weekChoices.map((c) => (
-              <Pressable key={c.id} onPress={() => { setChoice(c); setPlaying(true); }} style={{ borderWidth: 1, borderColor: P.border2, borderRadius: 10, padding: 10, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <T size={13} w="bold">{c.label}</T>
-                  <T size={11} color={P.mute}>{c.summary}</T>
-                </View>
-                <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '0원'}</T>
-              </Pressable>
-            ))}
-          </View>
-        </Card>
-      ) : null}
-
-      {!result ? (
-        <Card>
-          <SectionTitle>온실 기록</SectionTitle>
-          {(log.length ? log.slice(-6).reverse() : [{ t: stamp(0), text: '이번 주 재생 시작', c: P.sub }]).map((e, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 8, marginBottom: 3 }}>
-              <T size={11} color={P.mute} style={{ width: 82 }}>{e.t}</T>
-              <T size={11.5} color={e.c} style={{ flex: 1 }}>{e.text}</T>
+      <View style={{ flexDirection: 'row', gap: 3, paddingTop: 8, paddingHorizontal: 16 }}>
+        {Array.from({ length: 7 }, (_, i) => {
+          const d = addDays(week.startDate, i), on = i === day;
+          return (
+            <View key={d} style={{ flex: 1, alignItems: 'center', paddingVertical: 3, borderRadius: 6, backgroundColor: on ? P.accent : i < day ? '#1E2B21' : '#121C15' }}>
+              <T size={11} w={on ? 'bold' : 'medium'} color={on ? P.ink : i < day ? P.mute : P.dim}>{`${dow(d)} ${dayNum(d)}`}</T>
             </View>
-          ))}
-        </Card>
-      ) : (
-        <WeekSummary result={result} choice={choice} outbreak={outbreak} pestRisk={pestRisk?.value} pestPick={pestPick} setPestPick={setPestPick} />
-      )}
+          );
+        })}
+      </View>
+
+      <View style={{ paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
+        {[
+          { name: '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
+          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: `기상청 ${regionOf(plan.region).name.split(' ').at(-1)}`, color: P.mute },
+          { name: '습도', value: `${humNow}%`, state: humNow >= 90 ? '병 주의' : '적정', color: humNow >= 90 ? P.warn : P.accent },
+          { name: '난방비', value: won(cost), state: '이번 주 누적', color: P.mute },
+        ].map((x) => (
+          <View key={x.name} style={{ flex: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8 }}>
+            <T size={10} color={P.mute}>{x.name}</T>
+            <T size={15} w="bold" numberOfLines={1}>{x.value}</T>
+            <T size={10} color={x.color} numberOfLines={1}>{x.state}</T>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ marginTop: 8, marginHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingTop: 8, paddingHorizontal: 8, paddingBottom: 4 }}>
+        <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingBottom: 2 }}>
+          <Legend color={C_MINE} label="내 온실" />
+          <Legend color={C_REAL} label="실제 농부 기록" dashed />
+          <Legend color={C_OUT} label="바깥(기상청)" />
+        </View>
+        <TempChart my={my.temp} record={week.temp} outside={my.outside} upto={h} startDate={week.startDate} />
+      </View>
+
+      <View style={{ paddingTop: 8, paddingHorizontal: 16, gap: 6 }}>
+        {!done && !paused ? (
+          <>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <T size={12} w="bold">온실 기록</T>
+              <T size={12} color={P.mute}>
+                이번 주 전기 난방비 <T size={12} w="bold">{won(cost)}</T>
+              </T>
+            </View>
+            {(log.length ? log.slice(-6).reverse() : [{ t: stamp(0), text: `이번 주 재생 시작 · 밤 ${sp.heatNight === null ? '난방 끔' : `${sp.heatNight}℃`}${ctl.curtain && sp.curtainAuto ? ' · 커튼 자동' : ''}`, c: P.sub }]).map((e, i) => (
+              <View key={`${e.t}${e.text}${i}`} style={{ flexDirection: 'row', gap: 8 }}>
+                <T size={12} color="#76877A" style={{ width: 84 }}>{e.t}</T>
+                <T size={12} color={e.c} style={{ flex: 1 }}>{e.text}</T>
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {paused && issue ? (
+          <View style={{ backgroundColor: '#1A1512', borderWidth: 1, borderColor: '#5A2A20', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <View style={{ backgroundColor: P.bad, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
+                <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
+              </View>
+              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (기상청 실측)`}</T>
+            </View>
+            <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
+            <View style={{ gap: 5, marginTop: 8 }}>
+              {weekChoices.map((c) => (
+                <Pressable
+                  key={c.id}
+                  onPress={() => { setChoice(c); setPlaying(true); }}
+                  style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: '#3A2A22', backgroundColor: '#221A15' }}>
+                  <View style={{ flex: 1 }}>
+                    <T size={13} w="bold">{c.label}</T>
+                    <T size={10.5} color={P.sub}>{c.summary}</T>
+                  </View>
+                  <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '+0원'}</T>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {result ? (
+          <WeekSummary
+            result={result}
+            choice={choice}
+            outbreak={outbreak}
+            pestLine={pestLine}
+            pestPick={pestPick}
+            setPestPick={setPestPick}
+            next={data.weeks[idx + 1]}
+            nextTrusses={data.weeks[idx + 1] ? trussViews(f.core.growth, data.weeks[idx + 1].startDate) : []}
+            heatNight={sp.heatNight}
+          />
+        ) : null}
+      </View>
     </Screen>
   );
 }
 
-function WeekSummary({ result, choice, outbreak, pestRisk, pestPick, setPestPick }: {
-  result: WeekResult; choice?: EventChoice; outbreak: string | null; pestRisk?: number;
+function Legend({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <View style={{ width: 12, height: dashed ? 0 : 2, backgroundColor: dashed ? 'transparent' : color, borderTopWidth: dashed ? 2 : 0, borderColor: color, borderStyle: dashed ? 'dashed' : 'solid' }} />
+      <T size={10.5} color={P.sub}>{label}</T>
+    </View>
+  );
+}
+
+function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick, next, nextTrusses, heatNight }: {
+  result: WeekResult; choice?: EventChoice; outbreak: string | null; pestLine: { text: string; c: string };
   pestPick: PestPlan | 'watch' | undefined; setPestPick: (p: PestPlan | 'watch') => void;
+  next?: { startDate: string; temp: (number | null)[] }; nextTrusses: TrussView[]; heatNight: number | null;
 }) {
   const isPest = result.risks.find((r) => r.name === outbreak)?.pest ?? true;
+  const verdict = result.coldHours > 0
+    ? `실내가 ${result.minTemp.toFixed(1)}℃까지 내려가 ${result.coldHours}시간 생육이 멈췄어요.${heatNight === null ? ' 난방비는 아꼈어요.' : ''}`
+    : result.minTemp < 15
+      ? '생육이 멈추는 10℃ 아래로는 안 내려갔어요. 적정 밤 온도(15~17℃)보다 낮아 착과가 조금 늦어질 수 있어요.'
+      : '밤 15℃ 이상을 지켜 저온 피해가 없었어요.';
+  const hot = result.hotHours > 0 ? ` 낮 30℃ 넘은 시간 ${result.hotHours}시간.` : '';
+  const bad = result.changes.some((c) => c.includes('+'));
+  const growLine = [...result.milestones, ...result.changes].join(' · ') || `${result.stage} · 큰 변화 없음`;
+  let tip = '마지막 주예요. 리포트에서 이번 작기를 돌아봐요.';
+  if (next) {
+    const nightMin = Math.min(...next.temp.filter((v, i): v is number => v !== null && isNightSlot(i)));
+    const fl = nextTrusses.find((t) => t.state === '꽃 · 착과' || t.state === '꽃눈');
+    tip = `다음 주(${md(next.startDate)}~) 실제 농부 기록의 밤 최저 ${nightMin.toFixed(1)}℃.`;
+    if (fl && nightMin < 13) tip += ` ${fl.no}화방이 꽃 피는 때라 밤 13℃ 이상을 지키면 기형과를 줄일 수 있어요.`;
+    else if (nightMin < 10) tip += ' 밤 난방을 켜 두면 생육이 멈추지 않아요.';
+    else tip += ' 큰 추위는 없어 보여요.';
+  }
   return (
-    <>
-      <Card>
-        <SectionTitle right={<Badge>{result.stage}</Badge>}>이번 주 정리</SectionTitle>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Tile name="난방비" value={won(result.heatWon)} />
-          <Tile name="내 온실 최저" value={`${result.minTemp.toFixed(1)}℃`} color={result.minTemp < 10 ? P.bad : P.accent} />
-          <Tile name="생육 멈춘 시간" value={`${result.coldHours}시간`} color={result.coldHours ? P.bad : P.accent} />
-        </View>
-        {choice ? <T size={12} color={P.sub} style={{ marginTop: 8 }}>{choice.result}</T> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
-          {[...result.milestones, ...result.changes].map((c) => (
-            <View key={c} style={{ backgroundColor: c.includes('+') ? '#3A1F18' : '#1E2B21', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-              <T size={11} color={c.includes('+') ? P.bad : P.accent}>{c}</T>
-            </View>
-          ))}
-          {!result.milestones.length && !result.changes.length ? <T size={11.5} color={P.mute}>이번 주는 큰 변화 없이 자랐어요.</T> : null}
-        </View>
-      </Card>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginHorizontal: 16, marginTop: 8 }}>
-        {result.trusses.map((t) => (
-          <View key={t.no} style={{ flexBasis: '48%', flexGrow: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, padding: 9 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <T size={12.5} w="bold">{`${t.no}화방`}</T>
-              <Badge bg={t.state === '꽃 · 착과' ? P.warn : t.state === '수확' ? P.accent : t.state === '익는 중' ? P.heat : t.state === '초록 열매' ? P.good : '#3A4A3D'} fg={t.state === '아직' ? P.sub : P.ink}>{t.state}</Badge>
-            </View>
-            <T size={10.5} color={P.mute}>{`꽃 ${md(t.flowerDate)}${t.harvestDate ? ` · 수확 ${md(t.harvestDate)}` : ''}`}</T>
-            {t.malformed > 0 || t.cracked > 0 ? <T size={10.5} color={P.bad}>{`기형과 ${(t.malformed * 100).toFixed(1)}% · 열과 ${(t.cracked * 100).toFixed(1)}%`}</T> : null}
+    <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border2, borderRadius: 14, padding: 12 }}>
+      <T size={14} w="bold">이번 주 정리</T>
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+        {[
+          { name: '전기 난방비', v: won(result.heatWon), c: P.text },
+          { name: '내 온실 최저', v: `${result.minTemp.toFixed(1)}℃`, c: result.minTemp < 10 ? P.bad : P.accent },
+          { name: '생육 멈춘 시간', v: `${result.coldHours}시간`, c: result.coldHours ? P.bad : P.accent },
+        ].map((s) => (
+          <View key={s.name} style={{ flex: 1, backgroundColor: P.bg, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 8 }}>
+            <T size={10} color={P.mute}>{s.name}</T>
+            <T size={15} w="bold" color={s.c}>{s.v}</T>
           </View>
         ))}
       </View>
-      <Card tone={outbreak ? 'bad' : undefined}>
-        <SectionTitle right={<Badge bg={outbreak ? P.bad : P.accent}>{outbreak ? '발생' : '이번 주'}</Badge>}>병해충</SectionTitle>
-        {result.risks.length ? result.risks.map((r) => <RiskBar key={r.id} name={r.name} kind={r.pest ? '해충' : '병'} value={r.value} />) : <T size={12} color={P.mute}>위험한 병해충이 없어요.</T>}
-        {result.pestText ? <T size={11.5} color={P.sub}>{result.pestText}</T> : null}
-        {outbreak ? (
-          <View style={{ gap: 6, marginTop: 8 }}>
-            <PestOption on={pestPick === (isPest ? 'pestControl' : 'fungicide')} title={isPest ? '해충 방제 (살충제)' : '병 방제 (살균제)'} sub={isPest ? '진딧물·총채벌레·가루이·응애를 줄여요 · 일손 1' : '곰팡이병·역병을 줄여요 · 일손 1'} cost="3만 9,500원" onPress={() => setPestPick(isPest ? 'pestControl' : 'fungicide')} />
-            <PestOption on={pestPick === 'watch'} title="다음 주는 지켜보기" sub={`돈은 안 들지만 피해가 쌓여요${pestRisk ? ` · 지금 위험 ${pestRisk}` : ''}`} cost="0원" onPress={() => setPestPick('watch')} />
-          </View>
-        ) : null}
-      </Card>
-    </>
+      <T size={12} color={P.sub} style={{ marginTop: 8, lineHeight: 18 }}>{`${choice ? `${choice.result} ` : ''}${verdict}${hot}`}</T>
+      <View style={{ gap: 4, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: P.border }}>
+        <T size={11.5}><T size={11.5} color={P.mute}>작물 </T><T size={11.5} color={bad ? P.bad : P.accent}>{growLine}</T></T>
+        <T size={11.5}><T size={11.5} color={P.mute}>병해충 </T><T size={11.5} color={pestLine.c}>{`${pestLine.text}${!outbreak && result.risks[0] && result.risks[0].value < 40 ? ' (주의 40부터)' : ''}`}</T></T>
+        <T size={11.5}><T size={11.5} color={P.mute}>다음 주 </T><T size={11.5} color={P.sub}>{tip}</T></T>
+      </View>
+      {outbreak ? (
+        <View style={{ gap: 6, marginTop: 10 }}>
+          <PestOption on={pestPick === (isPest ? 'pestControl' : 'fungicide')} title={isPest ? '해충 방제 (살충제)' : '병 방제 (살균제)'} sub={isPest ? '진딧물·총채벌레·가루이·응애를 줄여요' : '곰팡이병·역병을 줄여요'} cost="3만 9,500원" onPress={() => setPestPick(isPest ? 'pestControl' : 'fungicide')} />
+          <PestOption on={pestPick === 'watch'} title="다음 주는 지켜보기" sub="돈은 안 들지만 피해가 쌓여요" cost="0원" onPress={() => setPestPick('watch')} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 function PestOption({ on, title, sub, cost, onPress }: { on: boolean; title: string; sub: string; cost: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={{ borderWidth: 1, borderColor: on ? P.accent : P.border2, backgroundColor: on ? '#1E2B21' : 'transparent', borderRadius: 10, padding: 10, flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Pressable onPress={onPress} style={{ minHeight: 44, borderWidth: 1, borderColor: on ? P.accent : P.border2, backgroundColor: on ? '#1E2B21' : 'transparent', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <View style={{ flex: 1 }}>
         <T size={13} w="bold">{title}</T>
         <T size={10.5} color={P.mute}>{sub}</T>
@@ -261,36 +382,40 @@ function PestOption({ on, title, sub, cost, onPress }: { on: boolean; title: str
   );
 }
 
+/** 시안 그래프: −6~28℃, 0·10·20℃ 눈금, 10℃ 생육 정지선, 밤 띠, 지금 시각 점 */
 function TempChart({ my, record, outside, upto, startDate }: { my: (number | null)[]; record: (number | null)[]; outside: number[]; upto: number; startDate: string }) {
-  const labels = Array.from({ length: 7 }, (_, i) => DAYS[new Date(addDays(startDate, i) + 'T00:00:00Z').getUTCDay()]);
-  const W = 340, H = 120, L = 26, B = 16;
-  const lo = -8, hi = 36;
-  const X = (i: number) => L + (i / 167) * (W - L - 4);
-  const Y = (v: number) => H - B - ((v - lo) / (hi - lo)) * (H - B - 6);
+  const all = [...my, ...record, ...outside].filter((v): v is number => v !== null);
+  const lo = Math.min(-6, Math.floor(Math.min(...all) / 2) * 2), hi = Math.max(28, Math.ceil(Math.max(...all) / 2) * 2);
+  const X = (i: number) => 22 + (i / 167) * 318;
+  const Y = (v: number) => 122 - ((v - lo) / (hi - lo)) * 118;
   const path = (get: (i: number) => number | null) => {
     let d = '';
     for (let i = 0; i <= upto; i++) { const v = get(i); if (v === null) continue; d += `${d ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)} `; }
     return d;
   };
+  const bands: { x: number; w: number }[] = [];
+  for (let d = 0; d < 7; d++) { const s = d * 24 - 6, e = d * 24 + 7; bands.push({ x: X(Math.max(0, s)), w: X(Math.min(167, e)) - X(Math.max(0, s)) }); }
+  bands.push({ x: X(162), w: X(167) - X(162) });
+  const grid = [0, 10, 20, 30].filter((v) => v > lo && v < hi);
+  const mineNow = my[upto * 2], outNow = outside[upto];
   return (
-    <View>
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 4 }}>
-        <T size={10.5} color={P.accent}>━ 내 온실</T>
-        <T size={10.5} color={P.mute}>┅ 기준 기록</T>
-        <T size={10.5} color={P.cool}>━ 바깥(기상청)</T>
-      </View>
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
-        {Array.from({ length: 7 }, (_, d) => <Rect key={d} x={X(d * 24 - 6)} y={6} width={X(13) - X(0)} height={H - B - 6} fill="#0B130E" opacity={d === 0 ? 0 : 1} />)}
-        {[0, 10, 20, 30].map((v) => (
-          <Line key={v} x1={L} x2={W - 4} y1={Y(v)} y2={Y(v)} stroke={v === 10 ? '#5A2A20' : '#23382A'} strokeDasharray={v === 10 ? '4 3' : undefined} />
-        ))}
-        {[0, 10, 20, 30].map((v) => <SvgText key={`t${v}`} x={2} y={Y(v) + 3} fontSize={9} fill="#76877A" fontFamily={FontFamily.regular}>{`${v}℃`}</SvgText>)}
-        <Path d={path((i) => outside[i] ?? null)} stroke={P.cool} strokeWidth={1.4} fill="none" />
-        <Path d={path((i) => record[i * 2])} stroke={P.mute} strokeWidth={1.2} strokeDasharray="3 3" fill="none" />
-        <Path d={path((i) => my[i * 2])} stroke={P.accent} strokeWidth={2} fill="none" />
-        <Line x1={X(upto)} x2={X(upto)} y1={6} y2={H - B} stroke="#E8EFE4" strokeWidth={0.8} opacity={0.5} />
-        {labels.map((d, i) => <SvgText key={d + i} x={X(i * 24 + 12)} y={H - 3} fontSize={9} fill="#76877A" textAnchor="middle" fontFamily={FontFamily.regular}>{d}</SvgText>)}
-      </Svg>
-    </View>
+    <Svg width="100%" height={136} viewBox="0 0 342 136">
+      {grid.map((v) => (
+        <Line key={v} x1={22} x2={340} y1={Y(v)} y2={Y(v)} stroke="#23382A" strokeWidth={1} />
+      ))}
+      {grid.map((v) => <SvgText key={`t${v}`} x={18} y={Y(v) + 3} fontSize={9} fill="#76877A" textAnchor="end" fontFamily={FontFamily.regular}>{`${v}℃`}</SvgText>)}
+      <Line x1={22} x2={340} y1={Y(10)} y2={Y(10)} stroke={P.warn} strokeWidth={1} strokeDasharray="3 3" opacity={0.7} />
+      <SvgText x={26} y={Y(10) - 3} fontSize={9} fill={P.warn} fontFamily={FontFamily.regular}>10℃ 아래면 생육 정지</SvgText>
+      {bands.map((b, i) => <Rect key={i} x={b.x} y={4} width={b.w} height={118} fill="#0A120D" opacity={0.55} />)}
+      <Path d={path((i) => outside[i] ?? null)} stroke={C_OUT} strokeWidth={2} fill="none" strokeLinejoin="round" />
+      <Path d={path((i) => record[i * 2])} stroke={C_REAL} strokeWidth={1.5} strokeDasharray="4 3" fill="none" strokeLinejoin="round" />
+      <Path d={path((i) => my[i * 2])} stroke={C_MINE} strokeWidth={2} fill="none" strokeLinejoin="round" />
+      <Line x1={X(upto)} x2={X(upto)} y1={4} y2={122} stroke="#E8EFE4" strokeWidth={1} opacity={0.5} />
+      {mineNow != null ? <Circle cx={X(upto)} cy={Y(mineNow)} r={4} fill={C_MINE} stroke={P.surface} strokeWidth={2} /> : null}
+      {outNow != null ? <Circle cx={X(upto)} cy={Y(outNow)} r={4} fill={C_OUT} stroke={P.surface} strokeWidth={2} /> : null}
+      {Array.from({ length: 7 }, (_, i) => (
+        <SvgText key={i} x={X(i * 24 + 12)} y={133} fontSize={9} fill="#76877A" textAnchor="middle" fontFamily={FontFamily.regular}>{dow(addDays(startDate, i))}</SvgText>
+      ))}
+    </Svg>
   );
 }

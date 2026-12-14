@@ -1,19 +1,62 @@
-/** 2 이번 주 설정 (담당: 최준원) — 제어기에 넣을 설정값을 정하면 온실이 그대로 움직임 */
+/**
+ * 2 이번 주 설정값 (담당: 최준원) — 화면 시안 "2 이번 주 설정값" 그대로
+ * 하루가 흐르는 온실(해·달·별, 천창·커튼·히트펌프·관수가 설정대로 움직임) + 센서 4칸 + 설정값 4줄 + 이번 주 요약.
+ * 숫자는 이번 주 첫날의 내 온실 계산(simulateWeek)·기상청 바깥 기온·일사·온실 CO2 기록에서 가져옴.
+ */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
-import { addDays, controlsOf, md, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
-import { won } from '@/sim/farm-plan';
-import { regionOf } from '@/sim/regions';
+import { CROPS, won } from '@/sim/farm-plan';
+import { controlsOf, CURTAIN_OUT_BELOW, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
-import { Badge, Button, Card, Header, P, Row, Screen, SectionTitle, Segment, T, Tile } from './ui';
+import { Button, P, Screen, T } from './ui';
+
+const WEEK_WORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
+/** "2025-03-23" → "3월 넷째 주" */
+function weekOfMonth(date: string) {
+  const m = Number(date.slice(5, 7)), d = Number(date.slice(8, 10));
+  return `${m}월 ${WEEK_WORD[Math.min(4, Math.floor((d - 1) / 7))]} 주`;
+}
+
+function Choice<V extends number | null>({ opts, value, onPick }: { opts: { v: V; label: string; off?: boolean }[]; value: V; onPick: (v: V) => void }) {
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', gap: 4, backgroundColor: P.surface, borderRadius: 12, padding: 4 }}>
+      {opts.map((o) => {
+        const on = o.v === value;
+        return (
+          <Pressable
+            key={String(o.v)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on, disabled: !!o.off }}
+            onPress={o.off ? undefined : () => onPick(o.v)}
+            style={{ flex: 1, minHeight: 40, borderRadius: 9, backgroundColor: on ? P.accent : 'transparent', alignItems: 'center', justifyContent: 'center', opacity: o.off ? 0.35 : 1 }}>
+            <T size={13} w="bold" color={on ? P.ink : P.sub}>{o.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function SetRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ width: 70 }}>
+        <T size={12} color={P.sub} style={{ lineHeight: 16 }}>{label}</T>
+      </View>
+      {children}
+    </View>
+  );
+}
 
 export default function SetupScreen() {
   const f = useFarm();
+  const { width } = useWindowDimensions();
+  const artW = Math.min(width, 480);
   const data = useMemo(() => seasonData(f.plan), [f.plan]);
   const [hour, setHour] = useState(19);
   const [running, setRunning] = useState(true);
@@ -26,116 +69,165 @@ export default function SetupScreen() {
   if (!f.started) {
     return (
       <Screen footer={<Button label="설계하러 가기" onPress={() => router.replace('/farm-design')} />}>
-        <Header step="STEP 2 / 4" title="아직 설계한 스마트팜이 없어요" />
+        <View style={{ padding: 20 }}><T size={21} w="bold">아직 설계한 스마트팜이 없어요</T></View>
       </Screen>
     );
   }
   if (f.finished) {
     return (
       <Screen footer={<Button label="창업 판단 리포트 보기" onPress={() => router.replace('/report')} />}>
-        <Header step="STEP 2 / 4" title="이번 작기가 끝났어요" sub={`${f.totalWeeks}주 운영을 마쳤어요`} />
+        <View style={{ padding: 20 }}><T size={21} w="bold">이번 작기가 끝났어요</T></View>
       </Screen>
     );
   }
 
+  const plan = f.plan;
   const week = data.weeks[f.weekIndex];
   const sp = f.setpoints;
-  const ctl = controlsOf(f.plan);
-  const my = simulateWeek(week, f.weekIndex, f.plan, sp, data.weather);
-  const heat = sumHeat(my);
-  const last = f.results.at(-1);
+  const ctl = controlsOf(plan);
+  const my = simulateWeek(week, f.weekIndex, plan, sp, data.weather);
+  const update = (patch: Partial<Setpoints>) => f.setSetpoints({ ...sp, ...patch });
+
+  // 지금 시각 (첫날)
   const night = hour < 6 || hour >= 18;
   const slot = Math.floor(hour * 2);
-  // 첫째 날의 같은 시각 값을 보여 줌
+  const h = Math.floor(hour);
   const inT = my.temp[slot] ?? 0;
-  const out = my.outside[Math.floor(hour)] ?? 0;
-  const hum = my.humidity[slot] ?? 0;
-  const vent = !night && inT >= sp.ventDay - 1 ? 0.7 : 0;
-  const heatOn = ctl.heater && sp.heatNight !== null && (week.temp[slot] ?? 99) < sp.heatNight;
-  const water = sp.waterPerDay > 0 && hour >= 8 && hour < 8 + 4 * sp.waterPerDay;
-  const curtain = night && ctl.curtain && sp.curtainAuto;
-  const update = (patch: Partial<Setpoints>) => f.setSetpoints({ ...sp, ...patch });
-  const nightMin = Math.min(...my.outside.filter((_, i) => i % 24 < 7));
-  const outbreak = last?.outbreaks.length ? last.outbreaks[0] : null;
+  const hum = Math.round(my.humidity[slot] ?? 0);
+  const out = my.outside[h] ?? 0;
+  const solarW = Math.round(((my.solar[h] ?? 0) * 1e6) / 3600);
+  const co2 = week.co2[slot];
+  const raw = week.temp[slot] ?? 0;
+  const ventOpen = !night && raw > sp.ventDay ? Math.min(1, 0.3 + (raw - sp.ventDay) / 6) : 0;
+  const heatOn = ctl.heater && sp.heatNight !== null && raw < sp.heatNight;
+  const curtainOn = night && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
+  const watering = hour >= 8 && hour < 16;
+  const acts: { text: string; bg: string }[] = [];
+  if (ventOpen) acts.push({ text: `천창 ${Math.round(ventOpen * 100)}% 열림`, bg: P.warn });
+  if (curtainOn) acts.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
+  if (heatOn) acts.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heat });
+  if (watering) acts.push({ text: `관수 중 · ${['적게', '보통', '많이'][sp.waterPerDay]}`, bg: '#6EC1F0' });
+
+  const tState = inT < 10 ? ['저온', P.bad] : inT < 13 ? ['조금 낮음', P.warn] : inT > 28 ? ['고온', P.bad] : ['적정', P.accent];
+  const hState = hum >= 90 ? ['높음 · 병 주의', P.bad] : hum >= 84 ? ['조금 높음', P.warn] : ['적정', P.accent];
+
+  // 이번 주 요약: 밤 최저·낮 최고·밤 평균 습도 (내 온실 계산)
+  const nightT: number[] = [], dayT: number[] = [], nightH: number[] = [];
+  my.temp.forEach((v, i) => { if (v !== null) (isNightSlot(i) ? nightT : dayT).push(v); });
+  my.humidity.forEach((v, i) => { if (v !== null && isNightSlot(i)) nightH.push(v); });
+  const nightMin = Math.min(...nightT), dayMax = Math.max(...dayT);
+  const nightHum = nightH.reduce((a, b) => a + b, 0) / Math.max(1, nightH.length);
+  const grow = nightMin < 10 ? ['밤 저온 · 착과 나빠짐', P.bad] : nightMin < 13 ? ['밤이 조금 추움', P.warn] : dayMax >= 30 ? ['낮 고온 주의', P.warn] : ['잘 자라는 중', P.accent];
+  const risk = nightHum >= 90 ? ['높음', P.bad] : nightHum >= 84 ? ['보통', P.warn] : ['낮음', P.accent];
+
+  const rent = plan.mode === 'rent';
+  const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
+  const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
+  const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${['기본', '표준', '고급'][plan.level]} 장비 · ${season}`;
+  const mm = Math.floor((hour - h) * 6) * 10;
+  const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
 
   return (
-    <Screen
-      footer={
-        <>
-          <Button kind="ghost" label="처음" onPress={() => router.replace('/')} style={{ flex: 0.6 }} />
-          <Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ flex: 1.6 }} />
-        </>
-      }>
-      <Header
-        step={`STEP 2 / 4 · ${regionOf(f.plan.region).name}`}
-        title={`${week.week}주차 설정`}
-        sub={`${md(week.startDate)}~${md(addDays(week.startDate, 6))} · ${last?.stage ?? '정식·뿌리 내리기'}`}
-        right={
-          <Pressable onPress={() => setRunning(!running)} style={{ padding: 6 }}>
-            <T size={12} color={night ? P.cool : P.warn} w="bold">{`${night ? '밤' : '낮'} ${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 6) * 10).padStart(2, '0')}`}</T>
-            <T size={10} color={P.mute}>{running ? '시간 멈추기' : '시간 흐르기'}</T>
-          </Pressable>
-        }
-      />
-      <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <GreenhouseArt
-          height={220}
-          state={{ hour, heatOn, vent, watering: water, curtain, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: last?.trusses ?? [], bugs: !!outbreak, humid: hum >= 90 }}
-        />
-        <View style={{ position: 'absolute', left: 10, top: 10, gap: 4 }}>
-          {vent ? <Badge bg={P.warn}>천창 열림</Badge> : null}
-          {curtain ? <Badge bg="#ECDCB4">보온커튼 닫힘</Badge> : null}
-          {heatOn ? <Badge bg={P.heat}>{`히트펌프 · 목표 ${sp.heatNight}℃`}</Badge> : null}
-          {water ? <Badge bg="#6EC1F0">관수 중</Badge> : null}
-          {outbreak ? <Badge bg={P.bad}>{`${outbreak} 발생`}</Badge> : null}
+    <Screen footer={<Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ minHeight: 52 }} />}>
+      <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 2 / 4 · ${sub}`}</T>
+          <T size={21} w="bold">
+            {`${week.week}주차 `}
+            <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${weekOfMonth(week.startDate)}`}</T>
+          </T>
         </View>
-      </Card>
-      <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: 16, marginTop: 8 }}>
-        <Tile name="실내" value={`${inT.toFixed(1)}℃`} state={inT < 10 ? '저온' : inT > 28 ? '고온' : '적정'} color={inT < 10 ? P.bad : inT > 28 ? P.bad : P.accent} />
-        <Tile name="바깥" value={`${out.toFixed(1)}℃`} state="기상청 관측" />
-        <Tile name="습도" value={`${Math.round(hum)}%`} state={hum >= 90 ? '병 주의' : '적정'} color={hum >= 90 ? P.warn : P.accent} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={running ? '시간 멈추기' : '시간 흐르기'}
+          onPress={() => setRunning(!running)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: night ? P.cool : P.warn }} />
+          <T size={12}>{`${phase} ${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}${running ? '' : ' · 멈춤'}`}</T>
+        </Pressable>
       </View>
 
-      <Card>
-        <SectionTitle right={<T size={11} color={P.mute}>제어기가 알아서 움직여요</T>}>이번 주 설정값</SectionTitle>
-        <Row label="난방 온도">
-          <Segment
-            value={sp.heatNight}
-            onChange={(v) => update({ heatNight: v })}
-            options={SETPOINT_OPTIONS.heatNight.map((v) => ({ value: v, label: v === null ? '끔' : `${v}℃`, disabled: !ctl.heater && v !== null }))}
-          />
-        </Row>
-        <Row label="낮 환기">
-          <Segment value={sp.ventDay} onChange={(v) => update({ ventDay: v })} options={SETPOINT_OPTIONS.ventDay.map((v) => ({ value: v, label: `${v}℃ 넘으면` }))} />
-        </Row>
-        <Row label="관수">
-          <Segment value={sp.waterPerDay} onChange={(v) => update({ waterPerDay: v })} options={SETPOINT_OPTIONS.waterPerDay.map((v) => ({ value: v, label: v === 0 ? '안 줌' : `하루 ${v}번` }))} />
-        </Row>
-        <Row label="보온커튼">
-          <Segment
-            value={sp.curtainAuto ? 1 : 0}
-            onChange={(v) => update({ curtainAuto: v === 1 })}
-            options={[{ value: 1, label: '밤에 자동 닫기', disabled: !ctl.curtain }, { value: 0, label: '안 씀' }]}
-          />
-        </Row>
-        {!ctl.heater ? <T size={11} color={P.warn}>기본 장비에는 히트펌프·보온커튼이 없어 난방할 수 없어요.</T> : null}
-        <T size={11} color={P.dim}>토마토 권장: 낮 25~28℃, 밤 13~15℃, 환기 27℃ (농업기술길잡이 토마토)</T>
-      </Card>
-
-      <Card>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <View>
-            <T size={11} color={P.mute}>이번 주 예상 난방비</T>
-            <T size={18} w="bold">{won(heat)}</T>
+      <View style={{ width: artW, alignSelf: 'center' }}>
+        <GreenhouseArt
+          width={artW}
+          height={(artW * 230) / 390}
+          state={{ hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
+        />
+        <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
+          <View style={{ backgroundColor: 'rgba(14,23,17,0.7)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
+            <T size={11} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}`}</T>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <T size={11} color={P.mute}>이번 주 가장 추운 새벽</T>
-            <T size={18} w="bold" color={nightMin < 0 ? P.cool : P.text}>{`${nightMin.toFixed(1)}℃`}</T>
-          </View>
+          {acts.map((a) => (
+            <View key={a.text} style={{ backgroundColor: a.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
+              <T size={11} w="bold" color={P.ink}>{a.text}</T>
+            </View>
+          ))}
         </View>
-        {f.pestPlan ? <T size={12} color={P.accent} style={{ marginTop: 6 }}>{`이번 주 ${f.pestPlan === 'pestControl' ? '해충 방제(살충제)' : '병 방제(살균제)'}를 해요 · 3만 9,500원`}</T> : null}
-        {last?.pestText ? <T size={11.5} color={P.sub} style={{ marginTop: 6 }}>{last.pestText}</T> : null}
-      </Card>
+      </View>
+
+      <View style={{ paddingTop: 10, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
+        {[
+          { name: '실내 온도', value: `${inT.toFixed(1)}℃`, state: tState[0], color: tState[1] },
+          { name: '습도', value: `${hum}%`, state: hState[0], color: hState[1] },
+          { name: 'CO2', value: co2 == null ? '–' : String(Math.round(co2)), state: night ? '밤엔 쌓임' : '광합성 중', color: P.accent },
+          { name: '일사', value: String(solarW), state: 'W/㎡', color: P.mute },
+        ].map((x) => (
+          <View key={x.name} style={{ flex: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 9 }}>
+            <T size={10} color={P.mute}>{x.name}</T>
+            <T size={16} w="bold">{x.value}</T>
+            <T size={10} color={x.color}>{x.state}</T>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ paddingTop: 12, paddingHorizontal: 20, gap: 10 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <T size={13} w="bold">이번 주 설정값</T>
+          <T size={11} color={P.mute}>설정하면 장비가 알아서 움직여요</T>
+        </View>
+        <SetRow label={'밤 난방\n목표 온도'}>
+          <Choice
+            value={sp.heatNight}
+            onPick={(v) => update({ heatNight: v })}
+            opts={SETPOINT_OPTIONS.heatNight.map((v) => ({ v, label: v === null ? '끔' : `${v}℃`, off: v !== null && !ctl.heater }))}
+          />
+        </SetRow>
+        <SetRow label={'천창\n여는 온도'}>
+          <Choice value={sp.ventDay} onPick={(v) => update({ ventDay: v })} opts={SETPOINT_OPTIONS.ventDay.map((v) => ({ v, label: `${v}℃` }))} />
+        </SetRow>
+        <SetRow label="관수량">
+          <Choice value={sp.waterPerDay} onPick={(v) => update({ waterPerDay: v })} opts={SETPOINT_OPTIONS.waterPerDay.map((v) => ({ v, label: ['적게', '보통', '많이'][v] }))} />
+        </SetRow>
+        <SetRow label={'보온커튼\n밤 자동'}>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: sp.curtainAuto, disabled: !ctl.curtain }}
+            onPress={ctl.curtain ? () => update({ curtainAuto: !sp.curtainAuto }) : undefined}
+            style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.surface, opacity: ctl.curtain ? 1 : 0.4 }}>
+            <T size={12} color={P.sub}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘` : '기본 장비엔 보온커튼이 없어요'}</T>
+            <View style={{ width: 44, height: 24, borderRadius: 999, backgroundColor: sp.curtainAuto && ctl.curtain ? P.accent : '#3A4A3D' }}>
+              <View style={{ position: 'absolute', top: 3, left: sp.curtainAuto && ctl.curtain ? 23 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: P.bg }} />
+            </View>
+          </Pressable>
+        </SetRow>
+        <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T size={13} color={P.sub}>이번 주 전기 난방비</T>
+            <T size={13} w="bold">{`약 ${won(sumHeat(my))}`}</T>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T size={13} color={P.sub}>{CROPS[plan.crop].name}</T>
+            <T size={13} w="bold" color={grow[1]}>{grow[0]}</T>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T size={13} color={P.sub}>병 위험 (밤 습도)</T>
+            <T size={13} w="bold" color={risk[1]}>{risk[0]}</T>
+          </View>
+          <T size={10} color="#76877A" style={{ lineHeight: 14 }}>
+            게임 계산 · 비닐 1겹 난방부하계수 5.7kcal(6.6W)/㎡·h·℃, 다겹 보온 피복 열절감 60%(시설원예 에너지절감 가이드북 기준값), 농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값
+          </T>
+        </View>
+      </View>
     </Screen>
   );
 }

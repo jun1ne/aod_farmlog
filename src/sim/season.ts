@@ -126,7 +126,8 @@ export function runWeek(
   const { weeks, calendar } = seasonData(plan);
   const week = weeks[weekIndex];
   const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, event: undefined };
-  let cards: CardId[] = basicCareCards(week.week).filter((c) => !(c === 'water' && sp.waterPerDay === 0));
+  // 관수량: 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통·많이 = 매주 물 주기
+  let cards: CardId[] = basicCareCards(week.week);
   if (sp.waterPerDay > 0 && !cards.includes('water')) cards = [...cards, 'water'];
   if (pestPlan) cards = [...cards, pestPlan];
 

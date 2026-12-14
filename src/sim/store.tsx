@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { EventChoice } from '@/engine';
 
 import { DEFAULT_PLAN, investmentOf, type FarmPlan } from './farm-plan';
-import { DEFAULT_SETPOINTS, type MyWeek, type Setpoints } from './greenhouse';
+import { DEFAULT_SETPOINTS, SETPOINT_OPTIONS, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
@@ -51,6 +51,8 @@ type FarmContextValue = {
   /** 재생이 끝난 주를 엔진에 넣어 진행 */
   finishWeek: (my: MyWeek, choice?: { choice: EventChoice; title: string }) => WeekResult;
   reset: () => void;
+  /** 다음 단계 화면 "결과 저장": 지금 설계를 지난 리포트에 남김 (같은 날 같은 설계는 한 번만) */
+  saveReport: () => void;
 };
 
 const FarmContext = createContext<FarmContextValue | null>(null);
@@ -77,7 +79,15 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         setWeekIndex(s.weekIndex);
         setCore(s.core);
         setResults(s.results);
-        setSetpoints(s.setpoints);
+        // 고를 수 있는 값이 바뀌었으면(12-14 시안 맞춤) 가장 가까운 값으로
+        const near = <V extends number>(v: V, opts: V[]) => opts.reduce((b, o) => (Math.abs(o - v) < Math.abs(b - v) ? o : b), opts[0]);
+        const h = s.setpoints.heatNight;
+        const nights = SETPOINT_OPTIONS.heatNight.filter((v): v is number => v !== null);
+        setSetpoints({
+          ...s.setpoints,
+          heatNight: h === null ? null : near(h, nights),
+          ventDay: near(s.setpoints.ventDay, SETPOINT_OPTIONS.ventDay),
+        });
         setPestPlan(s.pestPlan);
         setReports(s.reports ?? []);
       })
@@ -118,6 +128,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     [plan, core, weekIndex, setpoints, pestPlan, totalWeeks],
   );
 
+  const saveReport = useCallback(() => {
+    const at = new Date().toISOString().slice(0, 10);
+    setReports((r) => (r.some((x) => x.at === at && JSON.stringify(x.plan) === JSON.stringify(plan)) ? r : [...r, { at, plan, own: investmentOf(plan).own }]));
+  }, [plan]);
+
   const reset = useCallback(() => {
     setStarted(false);
     setWeekIndex(0);
@@ -129,7 +144,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const value: FarmContextValue = {
     ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
     core, results, setpoints, pestPlan, reports,
-    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset,
+    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport,
   };
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;
 }

@@ -1,146 +1,355 @@
-/** 4 창업 판단 리포트 (담당: 최준원) — 돈 구성 · 운영 결과 · 다른 선택 */
+/**
+ * 4 창업 판단 리포트 (담당: 최준원) — 화면 시안 "4 창업 판단 리포트" 그대로
+ * 판단 카드(처음 내 돈·회수 기간·가장 큰 이유) + 3칸 + 탭(돈 구성 / 운영 결과 / 다른 선택).
+ * 운영 결과 탭은 시안에서 "[게임 결과]"로 비워 둔 자리를 실제 운영 기록(store results)으로 채움.
+ */
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { CROPS, investmentOf, man, won, type FarmPlan } from '@/sim/farm-plan';
+import { TARGET_KG } from '@/engine/budget';
+import { CROPS, equipmentOf, investmentOf, man, won, type FarmPlan, type Investment } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
-import { regionOf } from '@/sim/regions';
-import { summarizeSeason } from '@/sim/season';
+import { summarizeSeason, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
-import { Badge, Button, Card, Header, P, Screen, SectionTitle, Segment, T, Tile } from './ui';
+import { Button, P, Screen, T } from './ui';
 
-type Tab = 'money' | 'ops' | 'compare';
+type Tab = 'money' | 'farm' | 'alt';
+
+/** 2024 농산물소득조사 시설 토마토 10a 수량 (토경 6,226kg · 수경은 budget.ts TARGET_KG) */
+const TOMATO_KG = { soil: 6226, hydro: TARGET_KG };
+
+const planLine = (p: FarmPlan) =>
+  p.mode === 'rent'
+    ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 연동 · 약 1,500㎡`
+    : `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · ${p.structure === 'multi' ? '연동' : '단동'} ${p.cover === 'glass' ? '유리' : '비닐'} · ${['기본', '표준', '고급'][p.level]} 장비 · ${p.area.toLocaleString()}㎡`;
+
+/** 주 한 칸: g 순조 · w 주의 · b 피해 */
+function weekMark(w: WeekResult): 'g' | 'w' | 'b' {
+  if (w.coldHours > 0 || w.outbreaks.length || w.changes.some((c) => c.includes('+'))) return 'b';
+  if (w.issueTitle || w.hotHours > 0 || (w.risks[0]?.value ?? 0) >= 40) return 'w';
+  return 'g';
+}
+const MARK_C = { g: '#6FAE48', w: '#E2B33C', b: '#D9654A' };
 
 export default function ReportScreen() {
   const f = useFarm();
   const [tab, setTab] = useState<Tab>('money');
-  const inv = investmentOf(f.plan);
-  const sum = summarizeSeason(f.plan, f.core, f.results);
-  const verdict = inv.rent
-    ? ['먼저 빌려서 해 보기 좋아요', P.accent]
-    : inv.paybackYears <= 5 ? ['해 볼 만해요', P.accent] : inv.paybackYears <= 10 ? ['신중히 · 회수까지 오래 걸려요', P.warn] : ['다시 생각해 보세요 · 회수가 10년 넘게 걸려요', P.bad];
+  const plan = f.plan;
+  const inv = investmentOf(plan);
+  const pay = inv.paybackYears;
+  // 판단 기준(게임 설정값): 회수 5년 이하 해 볼 만함 · 20년 이하 신중히 · 그 위 다시 생각
+  const tone = inv.rent || pay <= 5 ? 'good' : pay <= 20 ? 'warn' : 'bad';
+  const TONE = {
+    good: { bg: '#141F17', bd: '#3A5A3F', chipBg: '#1E2B21', c: P.accent, sub: '#B9C9B4', label: inv.rent ? '먼저 빌려서 해 보기 좋아요' : '해 볼 만해요' },
+    warn: { bg: '#1C1712', bd: '#5A3F20', chipBg: '#3A2A12', c: P.warn, sub: '#C9B99A', label: '신중히 · 회수까지 오래 걸려요' },
+    bad: { bg: '#1C1412', bd: '#5A2A20', chipBg: '#3A1F18', c: P.bad, sub: '#C9A99A', label: '다시 생각해 보세요 · 회수가 20년 넘게 걸려요' },
+  }[tone];
+  const hp = equipmentOf(plan).filter((it) => !it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);
+
+  let reason: React.ReactNode = null;
+  if (inv.rent) reason = <>온실·장비는 지자체 것이라 처음 돈은 <T size={12.5} w="bold">연 임대료 12만 원</T>뿐이고, 1년 운영비 {man(inv.opex)}은 따로 들어요.</>;
+  else if (plan.structure === 'single') reason = <>단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
+  else if (!inv.houseEligible) reason = <>{plan.area.toLocaleString()}㎡는 온실 신축 지원(0.3ha 이상)에 못 미쳐서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
+  else if (hp > 0) reason = <>히트펌프 같은 냉난방기는 장비 지원에서 빠져서 <T size={12.5} w="bold">{man(hp)}을 내 돈</T>으로 사요.</>;
+  else reason = <>온실과 장비 대부분이 지원을 받아 <T size={12.5} w="bold">자부담 20%</T>만 내요.</>;
 
   return (
     <Screen
       footer={
         <>
-          <Button kind="ghost" label={f.finished ? '다시 설계' : '운영으로'} onPress={() => router.replace(f.finished ? '/farm-design' : '/setup')} />
-          <Button label="다음 단계 보기" onPress={() => router.push('/next')} style={{ flex: 1.5 }} />
+          <Button kind="ghost" label={f.finished || !f.started ? '다시 설계' : '운영으로'} onPress={() => router.replace(f.finished || !f.started ? '/farm-design' : '/setup')} />
+          <Button label="다음 단계 보기" onPress={() => router.push('/next')} style={{ flex: 1.4 }} />
         </>
       }>
-      <Header
-        step="STEP 4 / 4 · 창업 판단 리포트"
-        title="창업 판단 리포트"
-        sub={`${regionOf(f.plan.region).name} · ${CROPS[f.plan.crop].name} · ${f.results.length}주 운영${f.finished ? '' : ' (진행 중)'}`}
-      />
-      <Card>
-        <Badge bg={verdict[1]}>{verdict[0]}</Badge>
-        <T size={16} w="bold" style={{ marginTop: 6 }}>
-          {inv.rent
-            ? `연 ${inv.rentYear}만 원으로 시작해요.`
-            : `처음에 내 돈 ${man(inv.own)} 원이 들고, 농가 평균만큼 벌면 약 ${inv.paybackYears.toFixed(1)}년 뒤에 되찾아요.`}
-        </T>
-        <T size={12} color={P.mute}>1년 소득은 2024 농산물소득조사 {CROPS[f.plan.crop].name} {f.plan.method === 'hydro' ? '수경' : '토경'} 평균을 내 면적으로 계산했어요.</T>
-      </Card>
-      <View style={{ marginHorizontal: 16, marginTop: 10 }}>
-        <Segment cols={3} value={tab} onChange={setTab} options={[{ value: 'money', label: '돈 구성' }, { value: 'ops', label: '운영 결과' }, { value: 'compare', label: '다른 선택' }]} />
+      <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 4 }}>
+        <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 3 / 4 · 창업 판단 리포트</T>
+        <T size={13} color={P.sub} style={{ marginTop: 4 }}>{planLine(plan)}</T>
       </View>
 
-      {tab === 'money' ? (
-        <Card>
-          <SectionTitle>총 투자에서 내 돈이 되기까지</SectionTitle>
+      <View style={{ marginTop: 10, marginHorizontal: 16, paddingVertical: 18, paddingHorizontal: 16, borderRadius: 18, backgroundColor: TONE.bg, borderWidth: 1, borderColor: TONE.bd }}>
+        <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: TONE.chipBg }}>
+          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={TONE.c} strokeWidth={2.4} strokeLinecap="round">
+            {tone === 'good' ? <Path d="M5 12l5 5L20 7" /> : <><Path d="M12 3l10 18H2L12 3z" /><Path d="M12 10v5M12 18v.5" /></>}
+          </Svg>
+          <T size={12} w="bold" color={TONE.c}>{TONE.label}</T>
+        </View>
+        <T size={21} w="bold" style={{ lineHeight: 28, marginTop: 10, letterSpacing: -0.3 }}>
           {inv.rent ? (
             <>
-              <Line name="연 임대료" v={`${inv.rentYear}만 원`} />
-              <Line name="1년 경영비 (소득조사)" v={`${man(inv.opex)} 원`} />
-              <Line name="농가 평균 1년 소득" v={`${man(inv.income)} 원`} />
+              처음엔 <T size={21} w="bold" color={TONE.c}>연 12만 원</T>으로 시작하고,{'\n'}1년 운영비 <T size={21} w="bold" color={TONE.c}>{man(inv.opex)}</T>을 벌어서 내요
             </>
           ) : (
             <>
-              <Line name="온실 시공" v={`${man(inv.house)} 원`} />
-              <Line name="장비" v={`${man(inv.equip)} 원`} />
-              <Line name="총 투자" v={`${man(inv.total)} 원`} strong />
-              <Line name="− 지원(국비·지방비)" v={`${man(inv.subsidy)} 원`} color={P.accent} />
-              <Line name="− 융자" v={`${man(inv.loan)} 원`} color={P.cool} />
-              <Line name="= 처음 내 돈" v={`${man(inv.own)} 원`} strong color={P.warn} />
-              <Line name="1년 경영비 (소득조사)" v={`${man(inv.opex)} 원`} />
-              <Line name="농가 평균 1년 소득" v={`${man(inv.income)} 원`} />
+              처음에 내 돈 <T size={21} w="bold" color={TONE.c}>{`${man(inv.own)} 원`}</T>이 들고,{'\n'}농가 평균만큼 벌면 <T size={21} w="bold" color={TONE.c}>{`약 ${Math.round(pay)}년`}</T> 뒤에 되찾아요
             </>
           )}
-          <T size={10.5} color={P.dim} style={{ marginTop: 6 }}>지원 비율: ICT융복합 국비 25·지방비 30·융자 25·자부담 20%(2024 시행지침), 온실 신축 국비 20·지방비 30·융자 30·자부담 20%(2026 공모). 히트펌프는 지원 제외.</T>
-        </Card>
-      ) : null}
+        </T>
+        <T size={12.5} color={TONE.sub} style={{ lineHeight: 19, marginTop: 8 }}>가장 큰 이유: {reason}</T>
+      </View>
 
-      {tab === 'ops' ? (
-        <>
-          <Card>
-            <SectionTitle>이번 작기 운영</SectionTitle>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              <Tile name="수확률" value={`${sum.harvestPct}%`} state="피해 없을 때 대비" color={sum.harvestPct >= 80 ? P.accent : P.warn} />
-              <Tile name="난방비" value={won(sum.heatWon)} />
-              <Tile name="대응·방제" value={won(sum.otherWon)} />
-            </View>
-            <T size={12} color={P.sub} style={{ marginTop: 8 }}>
-              예상 매출 약 {won(sum.revenueWon)} (목표 수확량 × 수확률 × 수확 달 KAMIS 2025 시세)
-            </T>
-            <T size={11.5} color={P.mute}>잃은 열매: 저온 {sum.lost.cold.toFixed(1)}% · 고온 {sum.lost.heat.toFixed(1)}% · 열과 {sum.lost.crack.toFixed(1)}%</T>
-          </Card>
-          <Card>
-            <SectionTitle>주차별 운영</SectionTitle>
-            {f.results.length ? f.results.map((w) => {
-              const bad = w.outbreaks.length > 0 || w.coldHours > 0 || w.changes.length > 0;
-              return (
-                <View key={w.week} style={{ flexDirection: 'row', gap: 8, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: P.border }}>
-                  <T size={11.5} w="bold" style={{ width: 40 }}>{`${w.week}주`}</T>
-                  <T size={11} color={P.mute} style={{ width: 40 }}>{md(w.startDate)}</T>
-                  <T size={11.5} color={bad ? P.bad : P.accent} style={{ flex: 1 }}>
-                    {[w.issueTitle && `${w.issueTitle} → ${w.choiceLabel}`, ...w.outbreaks.map((o) => `${o} 발생`), ...w.changes, ...w.milestones].filter(Boolean).join(' · ') || '순조'}
-                  </T>
-                  <T size={11} color={P.mute}>{won(w.heatWon)}</T>
-                </View>
-              );
-            }) : <T size={12} color={P.mute}>아직 운영한 주가 없어요.</T>}
-          </Card>
-        </>
-      ) : null}
+      <View style={{ marginTop: 10, marginHorizontal: 16, flexDirection: 'row', gap: 6 }}>
+        {[
+          inv.rent ? { name: '처음 돈', v: '연 12만', sub: '임대료 (보도)' } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
+          { name: '1년 소득', v: man(inv.income), sub: `농가 평균 · 소득률 ${Math.round((inv.income / (inv.income + inv.opex)) * 100)}%` },
+          inv.rent ? { name: '1년 운영비', v: man(inv.opex), sub: '소득조사 경영비' } : { name: '회수 기간', v: `약 ${pay.toFixed(1)}년`, sub: '내 돈 ÷ 1년 소득' },
+        ].map((t) => (
+          <View key={t.name} style={{ flex: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, padding: 10 }}>
+            <T size={11} color={P.mute}>{t.name}</T>
+            <T size={15.5} w="bold" style={{ marginTop: 3, letterSpacing: -0.4 }} numberOfLines={1}>{t.v}</T>
+            <T size={10.5} color="#76877A" style={{ marginTop: 2 }}>{t.sub}</T>
+          </View>
+        ))}
+      </View>
 
-      {tab === 'compare' ? <Compare plan={f.plan} /> : null}
+      <View accessibilityRole="tablist" style={{ marginTop: 14, marginHorizontal: 16, flexDirection: 'row', gap: 4, padding: 4, backgroundColor: P.surface, borderRadius: 12 }}>
+        {([['money', '돈 구성'], ['farm', '운영 결과'], ['alt', '다른 선택']] as [Tab, string][]).map(([id, label]) => (
+          <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 42, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === id ? P.accent : 'transparent' }}>
+            <T size={13} w="bold" color={tab === id ? P.ink : P.sub}>{label}</T>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'money' ? <MoneyTab plan={plan} inv={inv} hp={hp} /> : null}
+      {tab === 'farm' ? <FarmTab /> : null}
+      {tab === 'alt' ? <AltTab plan={plan} inv={inv} /> : null}
+
+      <T size={10} color={P.dim} style={{ paddingTop: 10, paddingHorizontal: 20, lineHeight: 15 }}>
+        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 비닐온실: 평당 단동 31만·연동 46만(2025 농진청 보도) · 유리온실·온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 함평 2026 공고(보도)
+      </T>
     </Screen>
   );
 }
 
-function Compare({ plan }: { plan: FarmPlan }) {
-  const alts: { name: string; p: FarmPlan }[] = [
-    { name: '지금 설계', p: plan },
-    { name: '임대형으로 먼저', p: { ...plan, mode: 'rent' } },
-    { name: '단동 비닐 · 기본 장비', p: { ...plan, mode: 'build', structure: 'single', cover: 'vinyl', level: 0 } },
-    { name: '연동 3,300㎡ (온실 지원)', p: { ...plan, mode: 'build', structure: 'multi', area: 3300 } },
-  ];
+function Panel({ children, dashed }: { children: React.ReactNode; dashed?: boolean }) {
   return (
-    <Card>
-      <SectionTitle>지금 설계와 비교한 처음 내 돈과 회수 기간</SectionTitle>
-      {alts.map(({ name, p }) => {
-        const v = investmentOf(p);
-        return (
-          <View key={name} style={{ flexDirection: 'row', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: P.border, gap: 8 }}>
-            <T size={12.5} w="semibold" style={{ flex: 1.3 }}>{name}</T>
-            <View style={{ flex: 1 }}><T size={10} color={P.mute}>처음 내 돈</T><T size={13} w="bold">{v.rent ? `연 ${v.rentYear}만` : man(v.own)}</T></View>
-            <View style={{ flex: 0.8 }}><T size={10} color={P.mute}>회수</T><T size={13} w="bold">{v.rent ? '-' : `약 ${v.paybackYears.toFixed(1)}년`}</T></View>
-          </View>
-        );
-      })}
-      <T size={10.5} color={P.dim} style={{ marginTop: 6 }}>회수 = 처음 내 돈 ÷ 농가 평균 1년 소득. 융자 상환은 넣지 않았어요.</T>
-    </Card>
+    <View style={{ marginTop: 10, marginHorizontal: 16, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderStyle: dashed ? 'dashed' : 'solid', borderColor: dashed ? '#3A5A3F' : P.border, borderRadius: 16 }}>
+      {children}
+    </View>
   );
 }
 
-function Line({ name, v, strong, color }: { name: string; v: string; strong?: boolean; color?: string }) {
+function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: number }) {
+  if (inv.rent) {
+    return (
+      <Panel>
+        <T size={14} w="bold">임대형으로 시작하면</T>
+        {[
+          ['연 임대료', '12만 원'],
+          ['1년 운영비 (소득조사 경영비)', `${man(inv.opex)} 원`],
+          ['농가 평균 1년 소득', `${man(inv.income)} 원`],
+        ].map(([k, v]) => (
+          <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+            <T size={12.5} color={P.sub}>{k}</T>
+            <T size={12.5} w="bold">{v}</T>
+          </View>
+        ))}
+        <T size={12} color={P.sub} style={{ lineHeight: 18, marginTop: 12 }}>임대 기간(보통 3년)이 끝나면 내 온실을 지을지 다시 판단해요. 다른 선택 탭에서 직접 짓는 경우와 비교해 보세요.</T>
+      </Panel>
+    );
+  }
+  const W = (v: number) => `${((v / inv.total) * 100).toFixed(1)}%` as `${number}%`;
+  const subX = inv.total - inv.subsidy, loanX = subX - inv.loan;
+  const fall = [
+    { label: '총 투자 (온실 + 장비)', v: man(inv.total), x: '0%' as const, w: '100%' as const, c: '#5E7A62', strong: false },
+    { label: '− 정부·지자체 보조', v: `−${man(inv.subsidy)}`, x: W(subX), w: W(inv.subsidy), c: '#6FAE48', strong: false },
+    { label: '− 융자 (나중에 갚음)', v: `−${man(inv.loan)}`, x: W(loanX), w: W(inv.loan), c: '#3E9BD6', strong: false },
+    { label: '= 처음 내 돈', v: man(inv.own), x: '0%' as const, w: W(inv.own), c: '#D9792E', strong: true },
+  ];
+  const excluded: { name: string; v: string; why: string }[] = [];
+  if (!inv.houseEligible) {
+    excluded.push({
+      name: '온실', v: man(inv.house),
+      why: plan.structure === 'single' ? '단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져요.' : `온실 신축 지원은 3,000㎡ 이상부터예요. ${plan.area.toLocaleString()}㎡는 해당이 안 돼요.`,
+    });
+  } else {
+    const over = inv.house - (plan.cover === 'glass' ? 30 : 7.5) * plan.area;
+    if (over > 0) excluded.push({ name: '온실 사업단가 넘는 몫', v: man(over), why: `지원은 사업단가(${plan.cover === 'glass' ? '유리 ㎡당 30만' : '비닐 ㎡당 7.5만'})까지만 받아요.` });
+  }
+  if (hp > 0) excluded.push({ name: '히트펌프', v: man(hp), why: '전기·유류 냉난방기는 장비 지원에서 빠져요.' });
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: P.border }}>
-      <T size={12.5} color={strong ? P.text : P.sub} w={strong ? 'bold' : 'regular'}>{name}</T>
-      <T size={12.5} w={strong ? 'bold' : 'semibold'} color={color ?? P.text}>{v}</T>
+    <>
+      <Panel>
+        <T size={14} w="bold">총 투자에서 내 돈이 되기까지</T>
+        <View style={{ gap: 10, marginTop: 12 }}>
+          {fall.map((r) => (
+            <View key={r.label}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <T size={12.5} w={r.strong ? 'bold' : 'medium'} color={r.strong ? P.text : P.sub}>{r.label}</T>
+                <T size={12.5} w={r.strong ? 'bold' : 'medium'}>{r.v}</T>
+              </View>
+              <View style={{ height: 14, marginTop: 4, backgroundColor: P.bg, borderRadius: 4, overflow: 'hidden' }}>
+                <View style={{ position: 'absolute', left: r.x, width: r.w, top: 0, bottom: 0, backgroundColor: r.c, borderRadius: 4 }} />
+              </View>
+            </View>
+          ))}
+        </View>
+        <T size={12} color={P.sub} style={{ lineHeight: 18, marginTop: 12 }}>{`융자 ${man(inv.loan)}은 2% 이자로 3년 뒤부터 7년 동안 갚아요.`}</T>
+      </Panel>
+      {excluded.length || inv.pendingItems.length ? (
+        <Panel>
+          <T size={14} w="bold">지원에서 빠지는 것</T>
+          <View style={{ gap: 8, marginTop: 10 }}>
+            {excluded.map((e) => (
+              <View key={e.name} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#3A1F18', alignItems: 'center', justifyContent: 'center' }}>
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={P.bad} strokeWidth={2.6} strokeLinecap="round"><Path d="M6 6l12 12M18 6L6 18" /></Svg>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T size={13} w="bold">{e.name} <T size={13} w="bold" color={P.bad}>{e.v}</T></T>
+                  <T size={11.5} color={P.mute} style={{ marginTop: 1 }}>{e.why}</T>
+                </View>
+              </View>
+            ))}
+            {inv.pendingItems.length ? <T size={11.5} color={P.mute}>{`${inv.pendingItems.join('·')} 가격은 근거를 찾는 중이라 합계에서 빠져 있어요.`}</T> : null}
+          </View>
+        </Panel>
+      ) : null}
+    </>
+  );
+}
+
+function FarmTab() {
+  const f = useFarm();
+  const plan = f.plan;
+  const sum = summarizeSeason(plan, f.core, f.results);
+  const inv = investmentOf(plan);
+  const marks = f.results.map(weekMark);
+  const moments = f.results
+    .filter((w) => weekMark(w) !== 'g')
+    .map((w) => {
+      const m = weekMark(w);
+      const title = w.issueTitle
+        ? `${w.issueTitle} · ${w.choiceLabel ?? '대응 안 함'}`
+        : w.outbreaks.length ? `${w.outbreaks.join('·')} 발생`
+        : w.coldHours > 0 ? `밤 저온 · ${w.coldHours}시간 생육 멈춤`
+        : w.changes.length ? w.changes.join(' · ')
+        : w.hotHours > 0 ? `낮 고온 ${w.hotHours}시간` : `${w.risks[0]?.name ?? '병해충'} 위험 ${w.risks[0]?.value ?? ''}`;
+      const body = `${md(w.startDate)}~ · 내 온실 최저 ${w.minTemp.toFixed(1)}℃ · 최고 ${w.maxTemp.toFixed(1)}℃ · 난방비 ${won(w.heatWon)}${w.pestCost ? ` · 방제 ${won(w.pestCost)}` : ''}`;
+      return { w: `${w.week}주차`, c: MARK_C[m], title, body, bad: m === 'b' };
+    })
+    .sort((a, b) => Number(b.bad) - Number(a.bad))
+    .slice(0, 3);
+  const hydro = plan.method === 'hydro';
+  const avgKg = plan.crop === 'tomato' ? TOMATO_KG[hydro ? 'hydro' : 'soil'] : null;
+  const area = inv.rent ? 1500 : plan.area;
+  return (
+    <>
+      <Panel>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <T size={14} w="bold">{`${f.totalWeeks}주 운영 한눈에`}</T>
+          <T size={10.5} color={P.mute}>{f.finished ? '작기 끝' : `${f.results.length}주까지 진행`}</T>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 3, marginTop: 12 }}>
+          {Array.from({ length: f.totalWeeks }, (_, i) => {
+            const m = marks[i];
+            return (
+              <View key={i} style={{ flex: 1, alignItems: 'center', gap: 3 }}>
+                <View style={{ width: '100%', height: 30, borderRadius: 4, backgroundColor: m ? MARK_C[m] : '#1E2B21', alignItems: 'center', justifyContent: 'center' }}>
+                  <T size={10} w="bold" color={P.ink}>{m === 'w' ? '!' : m === 'b' ? '×' : ''}</T>
+                </View>
+                <T size={9} color="#76877A">{i + 1}</T>
+              </View>
+            );
+          })}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
+          {([['g', '순조'], ['w', '! 주의'], ['b', '× 피해']] as const).map(([k, l]) => (
+            <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: MARK_C[k] }} />
+              <T size={11} color={P.sub}>{l}</T>
+            </View>
+          ))}
+        </View>
+        <View style={{ gap: 8, marginTop: 14 }}>
+          {moments.length ? moments.map((m) => (
+            <View key={m.w} style={{ flexDirection: 'row', gap: 10, padding: 10, backgroundColor: P.bg, borderRadius: 12 }}>
+              <T size={11} w="bold" color={m.c} style={{ width: 38 }}>{m.w}</T>
+              <View style={{ flex: 1 }}>
+                <T size={13} w="bold">{m.title}</T>
+                <T size={11.5} color={P.mute} style={{ marginTop: 2 }}>{m.body}</T>
+              </View>
+            </View>
+          )) : <T size={12} color={P.mute}>{f.results.length ? '지금까지 큰 일 없이 순조로웠어요.' : '아직 운영한 주가 없어요.'}</T>}
+        </View>
+      </Panel>
+      <Panel dashed>
+        <T size={14} w="bold">내 결과 vs 실제 농가 평균</T>
+        <View style={{ gap: 10, marginTop: 10 }}>
+          {avgKg ? <VsRow k="수량 (10a)" mine={f.finished ? `${Math.round(avgKg * (sum.harvestPct / 100)).toLocaleString()}kg` : '작기 끝에'} avg={`${avgKg.toLocaleString()}kg`} /> : null}
+          <VsRow k="수확률" mine={f.finished ? `${sum.harvestPct}%` : '작기 끝에'} avg="피해 없을 때 100%" />
+          <VsRow k={`난방·대응비 (${area.toLocaleString()}㎡)`} mine={won(sum.heatWon + sum.otherWon)} avg={`경영비 전체 ${man(inv.opex)}`} />
+          <VsRow k="예상 매출 (이번 작기)" mine={f.finished ? won(sum.revenueWon) : '작기 끝에'} avg={`1년 소득 ${man(inv.income)}`} />
+        </View>
+        <T size={11} color={P.mute} style={{ marginTop: 10, lineHeight: 16 }}>
+          {`실제 평균: 2024 농산물소득조사 시설 ${CROPS[plan.crop].name}(${hydro ? '수경' : '토경'}), 10a. 내 수량 = 농가 평균 × 수확률, 매출 = 수량 × 수확 달 KAMIS 2025 시세`}
+        </T>
+      </Panel>
+    </>
+  );
+}
+
+function VsRow({ k, mine, avg }: { k: string; mine: string; avg: string }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <T size={12.5} color={P.sub} style={{ flex: 1 }}>{k}</T>
+      <T size={12.5}>
+        <T size={12.5} w="bold" color={P.accent}>{mine}</T>
+        <T size={12.5} color={P.dim}>{'  vs  '}</T>
+        <T size={12.5} w="bold">{avg}</T>
+      </T>
     </View>
+  );
+}
+
+function AltTab({ plan, inv }: { plan: FarmPlan; inv: Investment }) {
+  const crop = CROPS[plan.crop];
+  const own = (p: FarmPlan) => { const v = investmentOf(p); return v.rent ? v.opex + 12 : v.own; };
+  const base: FarmPlan = plan.mode === 'rent' ? { ...plan, mode: 'build' } : plan;
+  const alts: { title: string; p: FarmPlan; note: string; rent?: boolean }[] = [{ title: '지금 설계', p: plan, note: planLine(plan).split(' · ').slice(2).join(' · ') }];
+  if (plan.mode === 'rent') alts.push({ title: '직접 짓기 (연동 1,000㎡)', p: { ...base, area: 1000, structure: 'multi' }, note: '온실을 내 돈으로 지음' });
+  alts.push(base.area === 1000
+    ? { title: '3,300㎡로 넓히기', p: { ...base, area: 3300, structure: 'multi' }, note: '온실 신축 지원 받음' }
+    : { title: '1,000㎡로 줄이기', p: { ...base, area: 1000 }, note: '온실 지원은 못 받음' });
+  if (crop.both) alts.push(base.method === 'soil'
+    ? { title: '수경으로 바꾸기', p: { ...base, method: 'hydro' }, note: '배지·베드 값 빠짐' }
+    : { title: '토경으로 바꾸기', p: { ...base, method: 'soil' }, note: '양액기 대신 관수관비기' });
+  if (plan.mode !== 'rent') alts.push({ title: '임대형으로 시작', p: { ...plan, mode: 'rent' }, note: '임대료 + 1년 운영비', rent: true });
+  const rows = alts.map((a) => { const v = investmentOf(a.p); return { ...a, own: own(a.p), pay: v.rent ? null : v.paybackYears }; });
+  const now = rows[0].own;
+  const min = Math.min(...rows.map((r) => r.own));
+  return (
+    <Panel>
+      <T size={14} w="bold">이렇게 바꾸면</T>
+      <T size={11.5} color={P.mute} style={{ marginTop: 2 }}>지금 설계와 비교한 처음 내 돈과 회수 기간</T>
+      <View style={{ gap: 8, marginTop: 12 }}>
+        {rows.map((r, i) => {
+          const best = r.own === min;
+          return (
+            <View key={r.title} style={{ padding: 12, backgroundColor: P.bg, borderRadius: 12, borderWidth: 1, borderColor: best ? '#3A5A3F' : '#1E2B21' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <T size={13.5} w="bold">{r.title}</T>
+                {best ? <View style={{ backgroundColor: P.accent, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}><T size={10} w="bold" color={P.ink}>처음 돈 가장 적음</T></View> : null}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <T size={10.5} color={P.mute}>처음 내 돈</T>
+                  <T size={15} w="bold">{man(r.own)}</T>
+                  <T size={11} color={i === 0 ? P.mute : r.own > now ? P.bad : P.accent}>{i === 0 ? '기준' : `${r.own > now ? '+' : '−'}${man(Math.abs(r.own - now))}`}</T>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T size={10.5} color={P.mute}>회수 (농가 평균)</T>
+                  <T size={15} w="bold">{r.pay == null ? '해당 없음' : `약 ${r.pay.toFixed(1)}년`}</T>
+                  <T size={11} color={P.mute}>{r.note}</T>
+                </View>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+      {inv.rent ? null : <T size={10.5} color={P.dim} style={{ marginTop: 8 }}>임대형의 처음 돈 = 연 임대료 + 1년 운영비(소득조사 경영비)</T>}
+    </Panel>
   );
 }
