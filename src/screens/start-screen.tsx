@@ -5,7 +5,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AppText } from '@/components/ui';
 import { Colors, FarmColors, Spacing } from '@/constants/theme';
 import { loadWeeks } from '@/data';
-import { computeCalendar, type CropSeason, type GreenhouseType } from '@/engine';
+import { computeCalendar, difficultyStars, type CropSeason, type GreenhouseType } from '@/engine';
 
 import { useGame } from './game-store';
 import { ConfirmDialog } from './parts/confirm-dialog';
@@ -30,6 +30,12 @@ export default function StartScreen() {
   const weeksOf = (s: CropSeason) => {
     const settings = { greenhouse, season: s, year };
     return computeCalendar(loadWeeks(settings), settings).totalWeeks;
+  };
+  // 난이도 ★1~3 (12-09): 모범 대응을 해도 상품 수확이 얼마나 나오는 조합인지. 판마다 한 번만 계산해 둠 (engine grade.ts)
+  const starsOf = (s: CropSeason) => {
+    const settings = { greenhouse, season: s, year };
+    const all = loadWeeks(settings);
+    return difficultyStars(all.slice(0, computeCalendar(all, settings).totalWeeks), settings);
   };
 
   const startNew = () => {
@@ -116,6 +122,7 @@ export default function StartScreen() {
               art={<SeasonArt season={s.id} width={110} />}
               title={s.label}
               sub={`${s.desc} (${weeksOf(s.id)}주)`}
+              footer={<DifficultyStars n={starsOf(s.id)} />}
               selected={season === s.id}
               onPress={() => setSeason(s.id)}
             />
@@ -128,6 +135,8 @@ export default function StartScreen() {
 }
 
 const styles = StyleSheet.create({
+  stars: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  star: { fontSize: 16, lineHeight: 20 }, // 난이도 별 크기
   hero: {
     backgroundColor: FarmColors.headerGreen,
     alignItems: 'center',
@@ -141,3 +150,17 @@ const styles = StyleSheet.create({
   links: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.xl, paddingTop: Spacing.xs },
   link: { color: Colors.primary, textDecorationLine: 'underline', fontSize: 15 },
 });
+
+/** 난이도 별 (노란 별 = 어려움 정도, 빈 별은 회색) */
+function DifficultyStars({ n }: { n: number }) {
+  return (
+    <View style={styles.stars} accessibilityLabel={`난이도 별 ${n}개 (3개가 가장 어려움)`}>
+      <AppText variant="caption">난이도</AppText>
+      {[0, 1, 2].map((i) => (
+        <AppText key={i} style={[styles.star, { color: i < n ? FarmColors.grade : Colors.surfaceMuted }]}>
+          ★
+        </AppText>
+      ))}
+    </View>
+  );
+}

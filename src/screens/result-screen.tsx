@@ -57,7 +57,7 @@ export default function ResultScreen() {
             수확 완료!
           </AppText>
           <AppText style={{ color: Colors.onPrimary, fontSize: 17 }}>
-            목표의 <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 17 }}>{summary.harvestPct}%</AppText> 수확 · 상품 비율 {summary.qualityPct}%
+            상품 수확 <AppText weight="bold" style={{ color: Colors.onPrimary, fontSize: 17 }}>{summary.premiumHarvestPct}%</AppText> · 수확 {summary.harvestPct}% · 상품 비율 {summary.qualityPct}%
           </AppText>
         </View>
         <View style={styles.grade}>

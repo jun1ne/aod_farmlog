@@ -11,15 +11,26 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
+// 앱 경로 별칭 '@/…' = src/… (tsconfig paths와 같게, 12/12 budget.ts의 '@/data/price.json' 때문에 추가)
+const SRC = new URL('../src/', import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier.startsWith('@/')) specifier = new URL(specifier.slice(2), SRC).href;
     try {
       return next(specifier, context);
     } catch (error) {
-      if (specifier.startsWith('.')) return next(`${specifier}.ts`, context);
+      if (specifier.startsWith('.') || specifier.startsWith('file:')) return next(`${specifier}.ts`, context);
       throw error;
     }
+  },
+  // 앱(Metro)처럼 JSON을 import 속성 없이 불러오게 함 (scripts/pest/ts-hook.mjs와 같음)
+  load(url, context, next) {
+    if (url.endsWith('.json')) {
+      return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
+    }
+    return next(url, context);
   },
 });
 

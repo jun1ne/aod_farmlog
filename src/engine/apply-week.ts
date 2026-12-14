@@ -1,22 +1,29 @@
-import { adjustEnvironment, adjustTemps } from './actions';
+import { adjustEnvironment } from './actions';
 import { weekMoney, type WeekMoneyCtx } from './budget';
 import { ACTION_CARDS, START_BUDGET } from './cards';
+import { createGrowth, growWeek } from './growth';
 import { assessPests, createPestState, maxPestRisk, pestWeekLog } from './pest';
-import type { CardId, EventChoice, GameState, WeekData } from './types';
+import type { CardId, EventChoice, GameSettings, GameState, WeekData } from './types';
 
 /** 30분 간격 값 1칸 = 0.5시간 */
 const HOURS_PER_SLOT = 0.5;
 
-/** 새 판의 시작 상태 */
-export function createInitialState(): GameState {
+/**
+ * 새 판의 시작 상태 (12-09 로직 합치기)
+ * 생육 상태(작기 달력·화방)를 실측 온도로 만들고, 병해충 상태에도 같은 달력을 넣어
+ * 열매 썩음·균핵병 기간을 화방 날짜로 맞춤.
+ */
+export function createInitialState(weeks: WeekData[], settings: GameSettings): GameState {
+  const growth = createGrowth(weeks, settings);
+  const pest = createPestState(weeks[0]?.startDate ?? null, growth.calendar);
   return {
     week: 1,
     budget: START_BUDGET,
-    vitality: 80,
-    water: 55,
-    growth: 0,
-    fruitSet: 0.85,
-    diseaseRisk: 10,
+    vitality: growth.vitality,
+    water: growth.water,
+    growth,
+    diseaseRisk: maxPestRisk(pest),
+    pest,
     dex: [],
     log: [],
   };
@@ -30,8 +37,11 @@ export function hoursWhere(values: (number | null)[], test: (v: number) => boole
 /**
  * 한 주를 진행한다: 지금 상태 + 그 주 실측값 + 고른 카드 (+ 위기 선택) → 다음 상태
  *
- * ⚠ 뼈대(임시 계산)입니다. 판정 규칙(기획서 6.2)과 카드 효과(6.3)는 박서우가 채웁니다.
- *   화면은 이 함수의 입출력만 믿고 만들면 됩니다.
+ * 순서 (docs/로직합치기분석 v0.3 설계)
+ *  ① 내 온실 환경 = 실측(실제 농부의 관리) + 카드 + 위기 선택 (actions.ts adjustEnvironment)
+ *  ② 병해충 (pest.ts, 담당 최준원): 같은 환경 + 행동 카드(물·곁순·방제) + 생육 달력
+ *  ③ 생육 (growth.ts, 담당 박서우): 같은 환경 + 카드 → 화방별 착과·기형과·열과·활력·수분
+ * 병해충 피해는 지금(1단계) 결과 계산(summary.ts)에서 생육 수확률에 곱함. 화방 단위 연결은 2단계.
  */
 export function applyWeek(
   state: GameState,
@@ -47,41 +57,30 @@ export function applyWeek(
     ? week$.spent - week$.income
     : chosenCards.reduce((sum, id) => sum + ACTION_CARDS[id].cost, 0) + (eventChoice?.cost ?? 0);
 
-  const temps = adjustTemps(weekData.temp, chosenCards, eventChoice);
-  const hotHours = hoursWhere(temps, (t) => t >= 30);
-  const coldHours = hoursWhere(temps, (t) => t <= 10);
-  const goodHours = hoursWhere(temps, (t) => t >= 15 && t <= 28);
-  const humidHours = hoursWhere(weekData.humidity, (h) => h >= 90) * (chosenCards.includes('vent') ? 0.6 : 1);
-
-  // 병해충 (담당: 최준원, src/engine/pest.ts). 생육과 같은 "내 온실" 환경(카드 + 위기 선택)을 넣고,
-  // 환경 카드는 병해충 쪽에서 다시 적용하지 않음(envAdjusted). 광량은 흐린 날 판정용이라 실측 그대로.
-  // 열매·꽃 기간은 판 시작 때 state.pest에 넣은 생육 달력을 따름 (game-store). 달력이 없으면 처음부터 꽃 피는 시기로 봄
+  // ① 내 온실 환경. 광량은 병해충 쪽 흐린 날 판정용이라 실측 그대로 넘김
   const env = adjustEnvironment(weekData, chosenCards, eventChoice);
-  const pestResult = assessPests(state.pest ?? createPestState(weekData.startDate), env.temp, env.humidity, {
-    cards: chosenCards,
-    flowering: true,
+
+  // ② 병해충. 환경 카드는 env에 이미 들어 있어 다시 적용하지 않음(envAdjusted).
+  // 위기 선택의 보온 커튼도 "커튼 친 밤은 잎이 덜 젖음" 판정을 받도록 카드 목록에 넣어 넘김
+  const curtainByChoice = eventChoice?.effects.includes('curtain') && !chosenCards.includes('curtain');
+  const pestCards: CardId[] = curtainByChoice ? [...chosenCards, 'curtain'] : chosenCards;
+  const pestResult = assessPests(state.pest, env.temp, env.humidity, {
+    cards: pestCards,
     light: weekData.light,
     envAdjusted: true,
   });
 
-  // TODO(박서우): 6.2 판정 규칙과 6.3 카드 효과로 바꾸기. 아래는 화면 확인용 임시 계산
-  const watered = chosenCards.includes('water');
-  const water = Math.max(0, Math.min(100, state.water + (watered ? 20 : -8)));
-  const overWatered = watered && water > 80 && weekData.week >= 15;
-  const prune = chosenCards.includes('prune') ? 3 : 0;
-  const light = chosenCards.includes('lighting') ? 1.1 : 1;
-
-  const vitalityChange = goodHours / 40 - hotHours / 12 - coldHours / 12 + prune - Math.abs(water - 55) / 25;
+  // ③ 생육
+  const { growth, report } = growWeek(state.growth, weekData, chosenCards, eventChoice);
 
   return {
     ...state,
     week: state.week + 1,
     budget: state.budget - cost,
     installed: week$ ? week$.installed : state.installed,
-    water,
-    vitality: Math.max(0, Math.min(100, state.vitality + vitalityChange)),
-    growth: state.growth + (goodHours / 10) * light,
-    fruitSet: Math.max(0.2, Math.min(1, state.fruitSet - hotHours / 400 - (overWatered ? 0.03 : 0) + prune / 300)),
+    growth,
+    vitality: growth.vitality,
+    water: growth.water,
     diseaseRisk: maxPestRisk(pestResult.state),
     pest: pestResult.state,
     dex: eventChoice?.dex && !state.dex.includes(eventChoice.dex) ? [...state.dex, eventChoice.dex] : state.dex,
@@ -90,20 +89,15 @@ export function applyWeek(
       {
         week: weekData.week,
         cards: chosenCards,
-        event:
-          weekData.event && eventChoice
-            ? {
-                id: weekData.event.id,
-                kind: weekData.event.kind,
-                title: weekData.event.title,
-                choiceId: eventChoice.id,
-                mitigation: eventChoice.mitigation,
-              }
-            : undefined,
-        hotHours,
-        coldHours,
-        humidHours,
-        overWatered,
+        event: weekData.event
+          ? {
+              id: weekData.event.id,
+              kind: weekData.event.kind,
+              title: weekData.event.title,
+              choiceId: eventChoice?.id ?? 'none',
+            }
+          : undefined,
+        growth: report,
         pest: pestWeekLog(pestResult.state, pestResult.report),
         money: week$?.items,
       },
