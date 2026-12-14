@@ -73,8 +73,6 @@ export default function RootLayout() {
           <Stack.Screen name="replay" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="report" options={{ headerShown: false }} />
           <Stack.Screen name="next" options={{ headerShown: false }} />
-          <Stack.Screen name="lab" options={{ headerShown: false }} />
-          <Stack.Screen name="classic" options={{ headerShown: false }} />
           <Stack.Screen name="play" options={{ headerShown: false }} />
           <Stack.Screen name="event" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
           <Stack.Screen name="result" options={{ headerShown: false, gestureEnabled: false }} />

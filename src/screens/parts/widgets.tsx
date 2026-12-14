@@ -47,7 +47,7 @@ export function HomeButton({ light }: { light?: boolean }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="처음 화면으로"
-      onPress={() => router.dismissTo('/classic')}
+      onPress={() => router.dismissTo('/')}
       hitSlop={8}
       style={({ pressed }) => [styles.home, light && styles.homeLight, pressed && { opacity: 0.7 }]}>
       <AppText weight="semibold" style={{ fontSize: 14, color: light ? Colors.onPrimary : Colors.primary }}>
