@@ -31,6 +31,11 @@ export const CURTAIN_OUT_BELOW = 10;
 
 export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true };
 
+/** 운영을 시작할 때 설정값: 난방기가 없는 장비면 밤 난방은 끔 */
+export function setpointsFor(plan: FarmPlan): Setpoints {
+  return controlsOf(plan).heater ? DEFAULT_SETPOINTS : { ...DEFAULT_SETPOINTS, heatNight: null };
+}
+
 export const SETPOINT_OPTIONS = {
   heatNight: [null, 10, 13, 15] as (number | null)[],
   ventDay: [22, 25, 28],

@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { EventChoice } from '@/engine';
 
 import { DEFAULT_PLAN, investmentOf, type FarmPlan } from './farm-plan';
-import { DEFAULT_SETPOINTS, SETPOINT_OPTIONS, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
+import { DEFAULT_SETPOINTS, SETPOINT_OPTIONS, setpointsFor, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
@@ -111,7 +111,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setWeekIndex(0);
     setCore(newSeason(p));
     setResults([]);
-    setSetpoints(DEFAULT_SETPOINTS);
+    setSetpoints(setpointsFor(p));
     setPestPlan(null);
   }, []);
 

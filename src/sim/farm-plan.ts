@@ -4,7 +4,7 @@
  * 금액 단위는 모두 만 원. 근거:
  * - 소득·경영비: 2024 농산물소득조사 (농촌진흥청, 10a 기준)
  * - 장비 단가: 2025 ICT기자재 단가집 중앙값 (스마트팜코리아), 커튼·스크린은 2024 농식품사업 시행지침서 기준단가(시공 포함)
- * - 비닐온실 시공비: 3.3㎡당 단동 31만·연동 46만 원 (농진청 2025. 9. 발표 보도)
+ * - 온실 시공비: 2026 온실신축 지침 기준단가 (파이프 비닐 7.5만 원/㎡, 철골 유리 30만 원/㎡). 단동도 비닐 기준단가를 씀
  * - 유리온실 시공비·온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 사업단가 (유리 30만 원/㎡, 파이프비닐 7.5만 원/㎡,
  *   국비 20·지방비 30·융자 30·자부담 20%, 연동 0.3ha 이상)
  * - 장비 지원: 2024 시행지침 ICT융복합 (국비 25·지방비 30·융자 25·자부담 20%), 냉난방기(히트펌프)는 지원 제외
@@ -157,9 +157,8 @@ export function investmentOf(plan: FarmPlan): Investment {
       rentYear, rentArea: area, pendingItems: [],
     };
   }
-  const pyeong = plan.area / 3.3058;
   const glass = plan.cover === 'glass';
-  const house = glass ? 30 * plan.area : (plan.structure === 'single' ? 31 : 46) * pyeong;
+  const house = (glass ? 30 : 7.5) * plan.area;
   const items = equipmentOf(plan);
   const equip = items.reduce((s, it) => s + (it.price ?? 0), 0);
   const elig = items.filter((it) => it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);

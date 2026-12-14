@@ -134,7 +134,7 @@ export default function DesignScreen() {
   ];
   if (!rent) {
     rows.push({ label: '면적', opts: [opt('1,000㎡', '약 300평', plan.area === 1000, () => set('area', 1000)), opt('3,300㎡', '약 1,000평', plan.area === 3300, () => set('area', 3300))] });
-    rows.push({ label: '온실', opts: [opt('단동', '평당 약 31만', plan.structure === 'single', () => set('structure', 'single')), opt('연동', '평당 약 46만', plan.structure === 'multi', () => set('structure', 'multi'))] });
+    rows.push({ label: '온실', opts: [opt('단동', '㎡당 7.5만', plan.structure === 'single', () => set('structure', 'single')), opt('연동', '㎡당 7.5만', plan.structure === 'multi', () => set('structure', 'multi'))] });
     rows.push({ label: '피복', opts: [opt('비닐', '아치형', !glass, () => set('cover', 'vinyl')), opt('유리', plan.structure === 'single' ? '연동만 가능' : '㎡당 30만', glass, () => (plan.structure === 'single' ? say('유리온실은 연동으로만 지어요') : set('cover', 'glass')), plan.structure === 'single')] });
   }
   rows.push({
