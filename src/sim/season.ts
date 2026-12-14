@@ -26,6 +26,7 @@ import { RISK_NAME, type RiskId } from '@/engine/pest';
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
 import { weatherOf } from './regions';
+import { rentAreaOf } from './rental';
 
 export const PEST_IDS: RiskId[] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
 export const CAUTION = 40;
@@ -205,7 +206,7 @@ export type SeasonSummary = {
 export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekResult[]): SeasonSummary {
   const o = gameOutcome(core.state);
   const r = { ...o.growth, harvestPct: o.harvestPct, premiumPct: o.premiumPct };
-  const area = plan.mode === 'rent' ? 1500 : plan.area;
+  const area = plan.mode === 'rent' ? rentAreaOf(plan) : plan.area;
   const { calendar } = seasonData(plan);
   const harvestMonth = Number((calendar.firstHarvestDate ?? calendar.harvestEndDate).slice(5, 7));
   const kg = (9800 * area) / 1000 * (r.harvestPct / 100);

@@ -11,6 +11,8 @@
  * - 대수(1,000㎡당 1대, 개폐기 4대)는 게임 설정값
  */
 
+import { rentAreaOf, rentYearOf } from './rental';
+
 export type CropId = 'tomato' | 'cherry' | 'strawberry' | 'paprika' | 'cucumber';
 export type BuildMode = 'build' | 'rent';
 export type Structure = 'multi' | 'single';
@@ -74,6 +76,9 @@ export type FarmPlan = {
   cover: Cover;
   method: Method;
   level: EquipLevel;
+  /** 임대형: 고른 곳 id (src/data/rental-map.ts)와 구획 번호 */
+  rentFarm?: string;
+  rentUnit?: number;
 };
 
 export const DEFAULT_PLAN: FarmPlan = {
@@ -143,13 +148,13 @@ export function investmentOf(plan: FarmPlan): Investment {
   const crop = CROPS[plan.crop];
   const cm = plan.method === 'hydro' ? crop.hydro : crop.soil;
   if (plan.mode === 'rent') {
-    // 임대형 스마트팜 2026 모집 예(보도): 함평 연 12만 원 · 1인 450~500평. 면적은 1,500㎡로 가정
-    const area = 1500;
+    // 임대형: 고른 곳 공고의 구획 면적·연 임대료 (src/sim/rental.ts). 고르기 전에는 1,000㎡·임대료 0
+    const area = rentAreaOf(plan), rentYear = rentYearOf(plan);
     const income = (cm.income * area) / 1000;
     return {
-      rent: true, house: 0, equip: 0, total: 0, houseEligible: false, subsidy: 0, loan: 0, own: 12,
-      opex: Math.round((cm.opex * area) / 1000), income, paybackYears: 12 / income,
-      rentYear: 12, rentArea: area, pendingItems: [],
+      rent: true, house: 0, equip: 0, total: 0, houseEligible: false, subsidy: 0, loan: 0, own: rentYear,
+      opex: Math.round((cm.opex * area) / 1000), income, paybackYears: rentYear / income,
+      rentYear, rentArea: area, pendingItems: [],
     };
   }
   const pyeong = plan.area / 3.3058;

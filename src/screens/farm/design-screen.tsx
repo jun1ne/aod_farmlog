@@ -54,12 +54,6 @@ function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
   );
 }
 
-const RENT_EXAMPLES = [
-  { where: '전남 함평', what: '연 12만 원 · 3년 · 1인 450~500평(딸기)' },
-  { where: '강원 삼척', what: '1년 단위 · 최대 6년 · 토마토·오이' },
-  { where: '충북 영동', what: '3년 · 토마토·오이·가지 등 선택' },
-];
-
 const DOT: Record<string, string> = {
   '단순 제어기': '#9FD27E', '복합 제어기': '#9FD27E', '천창 개폐기': '#F2C94C', '보온커튼': '#ECDCB4', '히트펌프': '#AEBBC2',
   'CO2 발생기': '#C4CEC8', 'AL 스크린': '#7FA27A', '관수관비기': '#6EC1F0', '양액공급기': '#6E9CC0', '배지·베드': '#6E9CC0',
@@ -153,7 +147,7 @@ export default function DesignScreen() {
   rows.push({ label: '작형', opts: crop.seasons.map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
 
   const warns: { text: string; color: string }[] = [
-    { text: `${crop.name} · 밤 적온 ${crop.night} · 농가 평균 1년 소득 ${man(inv.income)}${rent ? ' (1,500㎡)' : ''}${crop.logic ? '' : ' · 생육 계산은 토마토만 있어 돈·난방만 계산'}`, color: P.sub },
+    { text: `${crop.name} · 밤 적온 ${crop.night} · 농가 평균 1년 소득 ${man(inv.income)}${rent ? ' (1,000㎡당)' : ''}${crop.logic ? '' : ' · 생육 계산은 토마토만 있어 돈·난방만 계산'}`, color: P.sub },
   ];
   if (!rent && plan.structure === 'single') warns.push({ text: '단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져요 · 시·군이 작물 보고 판단', color: P.warn });
   else if (!rent && plan.area < 3000) warns.push({ text: '온실 신축 지원은 0.3ha(3,000㎡) 이상부터 · 지금은 온실을 내 돈으로 지어요', color: P.warn });
@@ -172,19 +166,23 @@ export default function DesignScreen() {
         <View style={{ flex: 1, gap: 8 }}>
           <View style={{ paddingVertical: 10, paddingHorizontal: 14, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T size={11} color={P.mute}>{rent ? '처음 투자 (임대 · 약 1,500㎡)' : `초기 투자 (${plan.area.toLocaleString()}㎡)`}</T>
+              <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `초기 투자 (${plan.area.toLocaleString()}㎡)`}</T>
               <T size={22} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
-              <T size={11} color={P.mute}>{rent ? `연 임대료 약 12만 원 · 1년 운영비 약 ${man(inv.opex)}` : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
+              <T size={11} color={P.mute}>{rent ? '면적·연 임대료는 다음 화면에서 고른 곳 공고대로' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
               {!rent ? <T size={11} color={P.accent}>{`지원 받으면 내 돈 ${man(inv.own)}`}</T> : null}
             </View>
           </View>
           <Button
-            label={crop.logic ? (rent ? '빌린 온실로 운영 시작  →' : '이 온실로 운영 시작  →') : '생육 계산은 토마토만 있어요'}
+            label={crop.logic ? (rent ? '지도에서 임대 온실 고르기  →' : '이 온실로 운영 시작  →') : '생육 계산은 토마토만 있어요'}
             disabled={!crop.logic}
             style={{ flex: 0, minHeight: 52 }}
             onPress={() => {
+              if (rent) {
+                f.setPlan(plan);
+                return router.push('/rent-pick');
+              }
               f.startFarm(plan);
               router.replace('/setup');
             }}
@@ -229,14 +227,9 @@ export default function DesignScreen() {
               </T>
             </View>
             <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12 }}>
-              <T size={12} w="bold" style={{ marginBottom: 6 }}>2026년 입주자 모집 예</T>
-              {RENT_EXAMPLES.map((e) => (
-                <View key={e.where} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: P.border }}>
-                  <T size={11.5} w="bold">{e.where}</T>
-                  <T size={11.5} color={P.sub} style={{ flex: 1, textAlign: 'right' }}>{e.what}</T>
-                </View>
-              ))}
-              <T size={10.5} color={P.faint} style={{ marginTop: 6 }}>청년농 대상이 많고, 임대료·기간·작물은 지역마다 달라요. (보도)</T>
+              <T size={12} color={P.sub} style={{ lineHeight: 19 }}>
+                다음 화면 지도에서 전국 임대형 스마트팜 23곳 중 <T size={12} w="bold" style={{ lineHeight: 19 }}>임대료 공고가 나온 곳</T>을 골라요. 면적·임대료는 그곳 공고 값으로 계산해요.
+              </T>
             </View>
           </>
         ) : (

@@ -310,7 +310,7 @@ export default function HomeScreen() {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
               <T size={11} color={P.mute}>{`지금까지 난방비 약 ${won(heat)}`}</T>
-              <T size={11} color={P.mute}>{farm.plan.mode === 'rent' ? `연 임대료 ${inv.rentYear}만` : `처음 투자 ${man(inv.total)}`}</T>
+              <T size={11} color={P.mute}>{farm.plan.mode === 'rent' ? `연 임대료 ${man(inv.rentYear ?? 0)}` : `처음 투자 ${man(inv.total)}`}</T>
             </View>
           </View>
         ) : (

@@ -13,6 +13,7 @@
 import { adjustEnvironment, type EventChoice, type EventKind, type WeekData } from '@/engine';
 
 import type { FarmPlan } from './farm-plan';
+import { rentAreaOf } from './rental';
 
 export type Setpoints = {
   /** 밤 난방 온도 ℃. null = 난방 안 함 */
@@ -53,7 +54,7 @@ export function controlsOf(plan: FarmPlan) {
 }
 
 function heatLossW(plan: FarmPlan) {
-  const area = plan.mode === 'rent' ? 1500 : plan.area;
+  const area = plan.mode === 'rent' ? rentAreaOf(plan) : plan.area;
   return (plan.cover === 'glass' && plan.mode !== 'rent' ? 6.2 : 6.6) * area * 1.4;
 }
 

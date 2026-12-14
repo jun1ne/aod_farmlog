@@ -11,6 +11,7 @@ import Svg, { Path } from 'react-native-svg';
 import { TARGET_KG } from '@/engine/budget';
 import { CROPS, equipmentOf, investmentOf, man, won, type FarmPlan, type Investment } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
+import { rentalOf, rentAreaOf } from '@/sim/rental';
 import { summarizeSeason, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
@@ -23,7 +24,7 @@ const TOMATO_KG = { soil: 6226, hydro: TARGET_KG };
 
 const planLine = (p: FarmPlan) =>
   p.mode === 'rent'
-    ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 연동 · 약 1,500㎡`
+    ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 ${rentalOf(p)?.farm.n ?? ''} · ${rentAreaOf(p).toLocaleString()}㎡`
     : `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · ${p.structure === 'multi' ? '연동' : '단동'} ${p.cover === 'glass' ? '유리' : '비닐'} · ${['기본', '표준', '고급'][p.level]} 장비 · ${p.area.toLocaleString()}㎡`;
 
 /** 주 한 칸: g 순조 · w 주의 · b 피해 */
@@ -52,7 +53,7 @@ export default function ReportScreen() {
   const hp = equipmentOf(plan).filter((it) => !it.eligible).reduce((s, it) => s + (it.price ?? 0), 0);
 
   let reason: React.ReactNode = null;
-  if (inv.rent) reason = <>온실·장비는 지자체 것이라 처음 돈은 <T size={12.5} w="bold">연 임대료 12만 원</T>뿐이고, 1년 운영비 {man(inv.opex)}은 따로 들어요.</>;
+  if (inv.rent) reason = <>온실·장비는 지자체 것이라 처음 돈은 <T size={12.5} w="bold">{`연 임대료 ${man(inv.rentYear ?? 0)} 원`}</T>뿐이고, 1년 운영비 {man(inv.opex)}은 따로 들어요.</>;
   else if (plan.structure === 'single') reason = <>단동 비규격 온실은 시설 현대화 지원에서 원칙적으로 빠져서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
   else if (!inv.houseEligible) reason = <>{plan.area.toLocaleString()}㎡는 온실 신축 지원(0.3ha 이상)에 못 미쳐서 <T size={12.5} w="bold">온실 {man(inv.house)}을 전부 내 돈</T>으로 지어요.</>;
   else if (hp > 0) reason = <>히트펌프 같은 냉난방기는 장비 지원에서 빠져서 <T size={12.5} w="bold">{man(hp)}을 내 돈</T>으로 사요.</>;
@@ -84,7 +85,7 @@ export default function ReportScreen() {
         <T size={21} w="bold" style={{ lineHeight: 28, marginTop: 10, letterSpacing: -0.3 }}>
           {inv.rent ? (
             <>
-              처음엔 <T size={21} w="bold" color={TONE.c}>연 12만 원</T>으로 시작하고,{'\n'}1년 운영비 <T size={21} w="bold" color={TONE.c}>{man(inv.opex)}</T>을 벌어서 내요
+              처음엔 <T size={21} w="bold" color={TONE.c}>{`연 ${man(inv.rentYear ?? 0)} 원`}</T>으로 시작하고,{'\n'}1년 운영비 <T size={21} w="bold" color={TONE.c}>{man(inv.opex)}</T>을 벌어서 내요
             </>
           ) : (
             <>
@@ -97,7 +98,7 @@ export default function ReportScreen() {
 
       <View style={{ marginTop: 10, marginHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
-          inv.rent ? { name: '처음 돈', v: '연 12만', sub: '임대료 (보도)' } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
+          inv.rent ? { name: '처음 돈', v: `연 ${man(inv.rentYear ?? 0)}`, sub: `임대료 (${rentalOf(plan)?.farm.lv ?? '공고'})` } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
           { name: '1년 소득', v: man(inv.income), sub: `농가 평균 · 소득률 ${Math.round((inv.income / (inv.income + inv.opex)) * 100)}%` },
           inv.rent ? { name: '1년 운영비', v: man(inv.opex), sub: '소득조사 경영비' } : { name: '회수 기간', v: `약 ${pay.toFixed(1)}년`, sub: '내 돈 ÷ 1년 소득' },
         ].map((t) => (
@@ -122,7 +123,7 @@ export default function ReportScreen() {
       {tab === 'alt' ? <AltTab plan={plan} inv={inv} /> : null}
 
       <T size={10} color={P.dim} style={{ paddingTop: 10, paddingHorizontal: 20, lineHeight: 15 }}>
-        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 비닐온실: 평당 단동 31만·연동 46만(2025 농진청 보도) · 유리온실·온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 함평 2026 공고(보도)
+        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 비닐온실: 평당 단동 31만·연동 46만(2025 농진청 보도) · 유리온실·온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 고른 곳 시·군 입주자 모집 공고
       </T>
     </Screen>
   );
@@ -144,7 +145,7 @@ function MoneyTab({ plan, inv, hp }: { plan: FarmPlan; inv: Investment; hp: numb
       <Panel>
         <T size={14} w="bold">임대형으로 시작하면</T>
         {[
-          ['연 임대료', '12만 원'],
+          ['연 임대료', `${man(inv.rentYear ?? 0)} 원`],
           ['1년 운영비 (소득조사 경영비)', `${man(inv.opex)} 원`],
           ['농가 평균 1년 소득', `${man(inv.income)} 원`],
         ].map(([k, v]) => (
@@ -242,7 +243,7 @@ function FarmTab() {
     .slice(0, 3);
   const hydro = plan.method === 'hydro';
   const avgKg = plan.crop === 'tomato' ? TOMATO_KG[hydro ? 'hydro' : 'soil'] : null;
-  const area = inv.rent ? 1500 : plan.area;
+  const area = inv.rent ? (inv.rentArea ?? 1000) : plan.area;
   return (
     <>
       <Panel>
@@ -316,7 +317,7 @@ function VsRow({ k, mine, avg }: { k: string; mine: string; avg: string }) {
 function AltTab({ plan, inv }: { plan: FarmPlan; inv: Investment }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const crop = CROPS[plan.crop];
-  const own = (p: FarmPlan) => { const v = investmentOf(p); return v.rent ? v.opex + 12 : v.own; };
+  const own = (p: FarmPlan) => { const v = investmentOf(p); return v.rent ? v.opex + (v.rentYear ?? 0) : v.own; };
   const base: FarmPlan = plan.mode === 'rent' ? { ...plan, mode: 'build' } : plan;
   const alts: { title: string; p: FarmPlan; note: string; rent?: boolean }[] = [{ title: '지금 설계', p: plan, note: planLine(plan).split(' · ').slice(2).join(' · ') }];
   if (plan.mode === 'rent') alts.push({ title: '직접 짓기 (연동 1,000㎡)', p: { ...base, area: 1000, structure: 'multi' }, note: '온실을 내 돈으로 지음' });
