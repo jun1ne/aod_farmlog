@@ -1,7 +1,7 @@
 /**
  * 한 작기 진행 (담당: 최준원). 계산은 엔진(src/engine, 담당: 박서우)에 맡기고 여기서는 이어 붙이기만 함.
- * - 생육: createGrowth / growWeek (화방 달력·착과·기형과·열과·활력)
- * - 병해충: applyWeek 안의 assessPests (위험 점수·발생)
+ * - applyWeek 하나가 내 온실 환경 → 병해충(assessPests) → 생육(growWeek)을 차례로 계산 (12-12 로직 합치기)
+ * - 결과 수확률은 gameOutcome (생육 수확률 × 병해충 피해)
  * - 관리: 엔진의 기본 관리(basicCareCards: 물 주기·곁순 따기)에 설정값의 관수와 고른 방제를 더함
  */
 import { loadWeeks } from '@/data';
@@ -9,11 +9,9 @@ import {
   applyWeek,
   basicCareCards,
   computeCalendar,
-  createGrowth,
   createInitialState,
-  growthResult,
+  gameOutcome,
   growthStageOfWeek,
-  growWeek,
   pestAdvice,
   type CardId,
   type EventChoice,
@@ -23,7 +21,7 @@ import {
   type WeekData,
 } from '@/engine';
 import { priceOf } from '@/engine/budget';
-import { createPestState, RISK_NAME, type RiskId } from '@/engine/pest';
+import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
@@ -60,12 +58,9 @@ export function seasonData(plan: FarmPlan) {
 export type SeasonCore = { state: GameState; growth: GrowthState };
 
 export function newSeason(plan: FarmPlan): SeasonCore {
-  const { settings, weeks, calendar } = seasonData(plan);
-  const fresh = createInitialState();
-  return {
-    state: { ...fresh, pest: createPestState(weeks[0]?.startDate ?? null, calendar) },
-    growth: createGrowth(weeks, settings),
-  };
+  const { settings, weeks } = seasonData(plan);
+  const state = createInitialState(weeks, settings);
+  return { state, growth: state.growth };
 }
 
 export type TrussView = {
@@ -133,9 +128,10 @@ export function runWeek(
   if (pestPlan) cards = [...cards, pestPlan];
 
   const before = core.growth.trusses.map((t) => ({ m: t.malformed, c: t.cracked }));
-  const g = growWeek(core.growth, myData, cards);
+  // 위기 대응 효과는 simulateWeek가 이미 myData에 넣었으므로 applyWeek에는 다시 넘기지 않음
   const state = applyWeek(core.state, myData, cards);
-  const pest = state.pest!;
+  const g = { growth: state.growth, report: state.log[state.log.length - 1].growth };
+  const pest = state.pest;
 
   const endDate = addDays(week.startDate, 6);
   const changes: string[] = [];
@@ -196,7 +192,8 @@ export type SeasonSummary = {
  * 작기 요약. 매출 = 1,000㎡당 목표 수확량 9,800kg(budget.ts TARGET_KG, 수경 소득조사 근거) × 수확률 × 수확 달 시세(KAMIS 2025)
  */
 export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekResult[]): SeasonSummary {
-  const r = growthResult(core.growth);
+  const o = gameOutcome(core.state);
+  const r = { ...o.growth, harvestPct: o.harvestPct, premiumPct: o.premiumPct };
   const area = plan.mode === 'rent' ? 1500 : plan.area;
   const { calendar } = seasonData(plan);
   const harvestMonth = Number((calendar.firstHarvestDate ?? calendar.harvestEndDate).slice(5, 7));

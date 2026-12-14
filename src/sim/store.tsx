@@ -12,7 +12,7 @@ import { DEFAULT_SETPOINTS, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
-const VERSION = 1;
+const VERSION = 2; // 12-12 엔진 합치기로 GameState 모양이 바뀜
 
 type Saved = {
   version: number;
