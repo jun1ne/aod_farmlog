@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import type { EventChoice } from '@/engine';
 
-import { DEFAULT_PLAN, type FarmPlan } from './farm-plan';
+import { DEFAULT_PLAN, investmentOf, type FarmPlan } from './farm-plan';
 import { DEFAULT_SETPOINTS, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
@@ -23,7 +23,11 @@ type Saved = {
   results: WeekResult[];
   setpoints: Setpoints;
   pestPlan: PestPlan;
+  reports?: FarmReport[];
 };
+
+/** 작기를 끝낸 판 하나 (시작 화면 "지난 리포트"·"최저 처음 돈") */
+export type FarmReport = { at: string; plan: FarmPlan; own: number };
 
 type FarmContextValue = {
   /** 저장된 판을 다 불러왔는지 */
@@ -38,6 +42,7 @@ type FarmContextValue = {
   results: WeekResult[];
   setpoints: Setpoints;
   pestPlan: PestPlan;
+  reports: FarmReport[];
   /** 설계 화면에서 고르는 중인 값 (운영 시작 전) */
   setPlan: (plan: FarmPlan) => void;
   startFarm: (plan: FarmPlan) => void;
@@ -59,6 +64,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [results, setResults] = useState<WeekResult[]>([]);
   const [setpoints, setSetpoints] = useState<Setpoints>(DEFAULT_SETPOINTS);
   const [pestPlan, setPestPlan] = useState<PestPlan>(null);
+  const [reports, setReports] = useState<FarmReport[]>([]);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
@@ -73,6 +79,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         setResults(s.results);
         setSetpoints(s.setpoints);
         setPestPlan(s.pestPlan);
+        setReports(s.reports ?? []);
       })
       .catch(() => {})
       .finally(() => setReady(true));
@@ -80,9 +87,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    const s: Saved = { version: VERSION, plan, started, weekIndex, core, results, setpoints, pestPlan };
+    const s: Saved = { version: VERSION, plan, started, weekIndex, core, results, setpoints, pestPlan, reports };
     AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
-  }, [ready, plan, started, weekIndex, core, results, setpoints, pestPlan]);
+  }, [ready, plan, started, weekIndex, core, results, setpoints, pestPlan, reports]);
 
   const totalWeeks = useMemo(() => seasonData(plan).weeks.length, [plan]);
 
@@ -103,9 +110,12 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setResults((r) => [...r, out.result]);
       setWeekIndex((i) => i + 1);
       setPestPlan(null);
+      if (weekIndex + 1 >= totalWeeks) {
+        setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
+      }
       return out.result;
     },
-    [plan, core, weekIndex, setpoints, pestPlan],
+    [plan, core, weekIndex, setpoints, pestPlan, totalWeeks],
   );
 
   const reset = useCallback(() => {
@@ -118,7 +128,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   const value: FarmContextValue = {
     ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
-    core, results, setpoints, pestPlan,
+    core, results, setpoints, pestPlan, reports,
     setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset,
   };
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;

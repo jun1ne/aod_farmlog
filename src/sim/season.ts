@@ -82,6 +82,9 @@ export type WeekResult = {
   choiceLabel?: string;
   issueTitle?: string;
   minTemp: number;
+  /** 주 마지막 칸의 내 온실 온도·습도 (시작 화면 칩) */
+  endTemp: number | null;
+  endHumidity: number | null;
   maxTemp: number;
   coldHours: number;
   hotHours: number;
@@ -159,6 +162,8 @@ export function runWeek(
       choiceLabel: choice?.choice.label,
       issueTitle: choice?.title,
       minTemp: Math.min(...temps),
+      endTemp: lastValue(my.temp),
+      endHumidity: lastValue(my.humidity),
       maxTemp: Math.max(...temps),
       coldHours: g.report.coldHours,
       hotHours: g.report.hotHours,
@@ -171,6 +176,11 @@ export function runWeek(
       changes,
     },
   };
+}
+
+function lastValue(xs: (number | null)[]) {
+  for (let i = xs.length - 1; i >= 0; i--) if (xs[i] !== null) return xs[i];
+  return null;
 }
 
 function pestAdviceText(state: GameState) {

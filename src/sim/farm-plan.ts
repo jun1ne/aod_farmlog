@@ -93,6 +93,11 @@ export type EquipItem = {
 
 /** 장비 수준과 면적에 따라 들어가는 장비 */
 export function equipmentOf(plan: FarmPlan): EquipItem[] {
+  return allEquipment(plan).filter((it) => plan.level >= it.min && plan.level <= it.max);
+}
+
+/** 고를 수 있는 장비 전체 (설계 화면 장비 칩: 들어가는 것은 켜고, 아닌 것은 흐리게) */
+export function allEquipment(plan: FarmPlan): EquipItem[] {
   const s = plan.area / 1000, u = Math.ceil(s), vents = Math.round(4 * s);
   const list: EquipItem[] = [
     { name: '단순 제어기', price: 316, eligible: true, min: 0, max: 1 },
@@ -101,11 +106,11 @@ export function equipmentOf(plan: FarmPlan): EquipItem[] {
     { name: '보온커튼', price: Math.round(1.3 * plan.area), eligible: true, min: 1, max: 2 },
     { name: u > 1 ? `히트펌프 ${u}대` : '히트펌프', price: 2200 * u, eligible: false, min: 1, max: 2 },
     { name: u > 1 ? `CO2 발생기 ${u}대` : 'CO2 발생기', price: 243 * u, eligible: true, min: 2, max: 2 },
-    { name: '알루미늄 스크린', price: Math.round(1.1 * plan.area), eligible: true, min: 2, max: 2 },
+    { name: 'AL 스크린', price: Math.round(1.1 * plan.area), eligible: true, min: 2, max: 2 },
   ];
   if (plan.method === 'soil') list.push({ name: '관수관비기', price: 464, eligible: true, min: 1, max: 2 });
   else list.push({ name: '양액공급기', price: 1100, eligible: true, min: 0, max: 2 }, { name: '배지·베드', price: null, eligible: true, min: 0, max: 2 });
-  return list.filter((it) => plan.level >= it.min && plan.level <= it.max);
+  return list;
 }
 
 export type Investment = {
