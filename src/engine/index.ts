@@ -30,6 +30,8 @@ export {
   ripenRate,
   SEASON_DATES,
   TRUSS_COUNT,
+  TOPPING_MARGIN_DAYS,
+  trussCountOf,
   trussRate,
 } from './growth';
 export {

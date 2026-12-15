@@ -51,6 +51,7 @@
     "test:pest": "node --import ./scripts/pest/reg.mjs scripts/pest/pest-check.ts",
     "validate": "node --import ./scripts/pest/reg.mjs scripts/validate/validate.ts",
     "check:budget": "node --import ./scripts/pest/reg.mjs scripts/budget/budget-check.ts",
+    "check:farm": "node --import ./scripts/pest/reg.mjs scripts/sim/farm-check.ts",
     "check:growth": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-growth.mts",
     "validate:xlsx": "python scripts/validate/make_xlsx.py",
     "validate:all": "npm run validate && npm run validate:xlsx",

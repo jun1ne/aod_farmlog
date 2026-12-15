@@ -43,6 +43,17 @@ export const SEASON_DATES: Record<CropSeason, { plant: string; cap: string }> = 
 export const TRUSS_COUNT = 4;
 
 /**
+ * 자동 적심(GameSettings.autoTopping, 12-15): 온도대로 계속 피는 화방 중 "작기 끝 TOPPING_MARGIN_DAYS일 전까지 다 익는 화방"까지 키움.
+ * 농진청 대표 농가 5개 작기의 실제 화방 기록(2.생육 "화방번호")과 비교: 계산 7·10·29·28·20 vs 실제 6·9·26·33·19화방
+ * (광주 하반기·상반기·사천·김제·철원, 평균 차이 2.2화방). 여유 일수는 게임 설정값 — 0~21일 모두 평균 차이 2.0~2.8로 비슷해
+ * 마지막 주 안에 수확이 끝나도록 7일로 둠
+ */
+export const TOPPING_MARGIN_DAYS = 7;
+
+/** 이 작기에서 키우는 화방 수 (예전 저장본엔 trussCount가 없어 4) */
+export const trussCountOf = (calendar: CropCalendar) => calendar.trussCount ?? TRUSS_COUNT;
+
+/**
  * 하루 화방 출현 속도 (화방/일) = 0.1105 + 0.0067 × (일평균 기온 − 20). 20°C 초과는 20°C로 계산
  * 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2024, 93개 작기)의 4주 구간 406개에서
  * 온실 안 일평균 기온과 화방 수 증가를 맞춘 식. 2022~2023년으로 만든 식이 2024년을 맞히는 오차가
@@ -105,21 +116,38 @@ export const GROWTH_RULES = {
 
   /** 개화 후 며칠 동안 착과 판정을 하나 (꽃가루·수정 시기) */
   setWindowDays: 7,
-  /** 낮 30°C 이상 1시간마다 줄어드는 착과율 (6.2 "낮 30°C 이상 → 착과율 −") */
-  heatSetLossPerHour: 0.008,
-  /** 낮 35°C 이상이면 1시간마다 추가로 줄어드는 착과율 */
-  extremeHeatSetLossPerHour: 0.008,
-  /** 밤 20°C 이상 1시간마다 줄어드는 착과율 (6.2 "밤 20°C 이상 → 착과율 − (작게)") */
-  warmNightSetLossPerHour: 0.002,
+  /**
+   * 고온 착과 피해 (12-15 바꿈): 착과 판정 기간(setWindowDays) 하루 평균 온도의 평균으로 정함.
+   * 평균 heatSetMeanOk℃ 이하면 피해 없음, heatSetMeanSevere℃면 열매 수가 heatSetMaxCut만큼 줄고, 그 사이는 직선.
+   * 근거: Peet·Sato·Gardner(1998, Plant Cell Environ. 21:225–231) — 하루 평균 25℃(낮 28/밤 22) 대비 29℃(32/26)에서
+   * 열매 수 10%. Peet·Willits·Gardner(1997, J. Exp. Bot. 48)도 하루 평균 온도가 착과를 정한다고 봄.
+   * 한계: 온도가 일정한 생육상에서 개화부터 익을 때까지 계속 더운 조건이라, 낮밤이 오가는 실제 온실보다 세게 나올 수 있음.
+   * 예전 규칙(낮 30℃↑ 1시간마다 −0.8%p, 35℃↑ 추가 −0.8%p, 밤 20℃↑ −0.2%p — 크기는 게임 설정값)은 화방이 모두
+   * 한여름에 피는 작기(광주 하반기)에서 실제 농가 착과 기록보다 훨씬 크게 나와 바꿈. 밤 온도는 하루 평균에 들어감
+   */
+  heatSetMeanOk: 25,
+  heatSetMeanSevere: 29,
+  heatSetMaxCut: 0.9,
   /** 개화 무렵 10°C 이하 1시간마다 늘어나는 기형과 비율 (6.2 "10°C 이하 → 기형과 +") */
   coldMalformPerHour: 0.004,
   /** 5°C 이하이면 1시간마다 추가로 늘어나는 기형과 비율 */
   frostMalformPerHour: 0.008,
   maxMalformed: 0.5,
 
-  /** 수확 며칠 전부터 열과 판정을 하나 (6.2 "낮 습도 70% 이상 → 열과 위험 + (수확기)") */
+  /**
+   * 열과 (12-15 바꿈). 익을 무렵(수확 crackWindowDays일 전부터) "열과 날"마다 crackPerDay씩 쌓임.
+   * 열과 날 = 하루 온도차(낮 최고 − 밤 최저)가 crackSwingC 이상이고 낮 습도 70% 이상이 crackHumidHours시간 이상인 날.
+   * 근거: 열과는 열매 속이 껍질보다 빨리 불어날 때 생기며, 낮 고온·고습과 밤 저온(큰 온도차), 마른 뒤 갑자기 물을 많이 줄 때
+   * 잘 생김(제주 농업기술원 "낮 습도 70% 이상이면 열과 우려", 국립원예특작과학원 농사로 영상, McAvoy·Penn State·UMass 자료).
+   * 예전 규칙(낮 습도 70% 이상 시간마다)은 문을 닫아 늘 습한 겨울 온실에서 1년 내내 최대치가 돼(사천 농가 12~2월 낮 98~100%) 바꿈.
+   * 15℃·4시간·3%·10%는 게임 설정값 — 15℃는 농가·파주 기록에서 하루 온도차 상위 10% 정도
+   */
   crackWindowDays: 14,
-  crackPerHumidHour: 0.001,
+  crackSwingC: 15,
+  crackHumidHours: 4,
+  crackPerDay: 0.03,
+  /** 마른 상태(수분 dryBelow 미만)에서 물을 주면 익을 무렵 화방에 한 번에 생기는 열과 */
+  crackOnSurge: 0.1,
   maxCracked: 0.3,
 
   /**
@@ -213,10 +241,13 @@ export function dailyMeans(weeks: WeekData[]) {
  */
 export function computeCalendar(weeks: WeekData[], settings: GameSettings): CropCalendar {
   const plantDate = weeks[0]?.startDate ?? plantDateOf(settings);
-  const capDay = daysBetween(plantDate, `${settings.year}-${SEASON_DATES[settings.season].cap}`);
+  const capDay = daysBetween(plantDate, settings.capDate ?? `${settings.year}-${SEASON_DATES[settings.season].cap}`);
   const means = dailyMeans(weeks);
   const lastDay = Math.min(capDay, means.length - 1);
 
+  // 자동 적심이면 작기 끝까지 계속 피워 본 뒤, 제때 익는 화방까지만 남김
+  const auto = settings.autoTopping === true;
+  const maxTrusses = auto ? Infinity : TRUSS_COUNT;
   const flowerDays = [0];
   const harvestDays: (number | null)[] = [null];
   const ripeness = [0];
@@ -230,7 +261,7 @@ export function computeCalendar(weeks: WeekData[], settings: GameSettings): Crop
         if (ripeness[i] >= 1) harvestDays[i] = day;
       }
     }
-    if (flowerDays.length < TRUSS_COUNT && day > 0) {
+    if (flowerDays.length < maxTrusses && day > 0) {
       trussProgress += trussRate(t);
       if (trussProgress >= 1) {
         trussProgress -= 1;
@@ -239,7 +270,18 @@ export function computeCalendar(weeks: WeekData[], settings: GameSettings): Crop
         ripeness.push(0);
       }
     }
-    if (flowerDays.length === TRUSS_COUNT && harvestDays[TRUSS_COUNT - 1] !== null) break;
+    if (!auto && flowerDays.length === TRUSS_COUNT && harvestDays[TRUSS_COUNT - 1] !== null) break;
+  }
+
+  let trussCount = TRUSS_COUNT;
+  if (auto) {
+    // 화방은 앞에서부터 차례로 익으므로, 제때 익는 화방은 앞쪽 몇 개. 하나도 없으면(아주 짧은 작기) 1화방만
+    const due = lastDay - TOPPING_MARGIN_DAYS;
+    let keep = 0;
+    while (keep < flowerDays.length && harvestDays[keep] !== null && (harvestDays[keep] as number) <= due) keep++;
+    trussCount = Math.max(1, keep);
+    flowerDays.length = trussCount;
+    harvestDays.length = trussCount;
   }
 
   const trusses: TrussCalendar[] = flowerDays.map((flowerDay, i) => {
@@ -253,13 +295,14 @@ export function computeCalendar(weeks: WeekData[], settings: GameSettings): Crop
     };
   });
 
-  const lastTruss = trusses.length === TRUSS_COUNT ? trusses[TRUSS_COUNT - 1] : undefined;
+  const lastTruss = trusses.length === trussCount ? trusses[trussCount - 1] : undefined;
   const endedByCap = lastTruss?.harvestDay == null;
   const endDay = endedByCap ? lastDay : (lastTruss!.harvestDay as number);
 
   return {
     plantDate,
     trusses,
+    trussCount,
     toppingDate: lastTruss?.flowerDate ?? null,
     firstHarvestDate: trusses[0].harvestDate,
     harvestEndDate: addDays(plantDate, endDay),
@@ -272,7 +315,7 @@ export function computeCalendar(weeks: WeekData[], settings: GameSettings): Crop
 export function growthStageOfWeek(calendar: CropCalendar, week: number) {
   const lastDayOfWeek = week * 7 - 1;
   const firstDayOfWeek = lastDayOfWeek - 6;
-  const topping = calendar.trusses[TRUSS_COUNT - 1]?.flowerDay ?? Infinity;
+  const topping = calendar.trusses[trussCountOf(calendar) - 1]?.flowerDay ?? Infinity;
   const firstHarvest = calendar.trusses[0].harvestDay ?? Infinity;
   if (week === 1) return '정식·뿌리 내리기';
   if (lastDayOfWeek >= firstHarvest) return '수확기';
@@ -312,6 +355,10 @@ type DayCounts = {
   frost: number;
   good: number;
   humidDay: number;
+  /** 하루 평균 온도 (값이 하나도 없으면 null) */
+  mean: number | null;
+  /** 하루 온도차(낮 최고 − 밤 최저), 값이 없으면 0 */
+  swing: number;
   lowLight: boolean;
 };
 
@@ -322,7 +369,11 @@ function countDay(
   light: (number | null)[],
 ): DayCounts {
   const r = GROWTH_RULES;
-  const c: DayCounts = { hot: 0, extremeHot: 0, warmNight: 0, coolNight: 0, cold: 0, frost: 0, good: 0, humidDay: 0, lowLight: false };
+  const c: DayCounts = { hot: 0, extremeHot: 0, warmNight: 0, coolNight: 0, cold: 0, frost: 0, good: 0, humidDay: 0, mean: null, swing: 0, lowLight: false };
+  let tempSum = 0;
+  let tempN = 0;
+  let dayMax = -Infinity;
+  let nightMin = Infinity;
   let lightMol = 0;
   let lightSeen = false;
   for (let s = 0; s < temps.length; s++) {
@@ -339,6 +390,10 @@ function countDay(
       if (t <= 10) c.cold += HOURS_PER_SLOT;
       if (t <= 5) c.frost += HOURS_PER_SLOT;
       if ((isDay && t >= 25 && t <= 28) || (!isDay && t >= 15 && t <= 18)) c.good += HOURS_PER_SLOT;
+      tempSum += t;
+      tempN += 1;
+      if (isDay) dayMax = Math.max(dayMax, t);
+      else nightMin = Math.min(nightMin, t);
     }
     if (isDay && h !== null && h !== undefined && h >= 70) c.humidDay += HOURS_PER_SLOT;
     if (l !== null && l !== undefined) {
@@ -347,6 +402,8 @@ function countDay(
     }
   }
   c.lowLight = lightSeen && lightMol < r.lowLightDli;
+  if (dayMax > -Infinity && nightMin < Infinity) c.swing = dayMax - nightMin;
+  if (tempN > 0) c.mean = tempSum / tempN;
   return c;
 }
 
@@ -374,7 +431,8 @@ export function growWeek(
   const env = adjustEnvironment(weekData, cards, choice);
   const temps = env.temp;
 
-  // 주 시작: 물 주기·곁순 따기
+  // 주 시작: 물 주기·곁순 따기. 마른 상태에서 물을 주면 익을 무렵 열매가 한꺼번에 불어나 터짐(급수 열과)
+  const surge = cards.includes('water') && growth.water < r.dryBelow;
   let water = Math.min(100, growth.water + (cards.includes('water') ? r.waterAdd : 0));
   const suckerWeeks = cards.includes('prune') ? 0 : growth.suckerWeeks + 1;
   const suckerPenalty = Math.max(0, Math.min(suckerWeeks, r.suckerMaxWeeks) - r.suckerFreeWeeks) * r.suckerVitalityPerDayPerWeek;
@@ -383,7 +441,7 @@ export function growWeek(
   const dayBase = (weekData.week - 1) * 7;
   const milestones: string[] = [];
   const losses = { heat: 0, warmNight: 0, cold: 0, crack: 0 };
-  const totals = { hot: 0, warmNight: 0, coolNight: 0, cold: 0, good: 0, humidDay: 0, lowLightDays: 0 };
+  const totals = { hot: 0, warmNight: 0, coolNight: 0, cold: 0, good: 0, humidDay: 0, crackDays: 0, lowLightDays: 0 };
 
   for (let d = 0; d < 7; d++) {
     const from = d * SLOTS_PER_DAY;
@@ -405,6 +463,8 @@ export function growWeek(
     totals.cold += c.cold;
     totals.good += c.good;
     totals.humidDay += c.humidDay;
+    const crackDay = c.swing >= r.crackSwingC && c.humidDay >= r.crackHumidHours;
+    if (crackDay) totals.crackDays += 1;
     if (c.lowLight) totals.lowLightDays += 1;
 
     vitality = clamp(
@@ -423,20 +483,23 @@ export function growWeek(
       if (day < t.flowerDay) continue;
       if (t.harvestDay !== null && day > t.harvestDay) continue;
 
-      if (day === t.flowerDay && t.no > 1) milestones.push(t.no === TRUSS_COUNT ? `${t.no}화방 개화 · 적심` : `${t.no}화방 개화`);
+      if (day === t.flowerDay && t.no > 1) milestones.push(t.no === trussCountOf(growth.calendar) ? `${t.no}화방 개화 · 적심` : `${t.no}화방 개화`);
 
-      // 개화·착과 기간: 고온은 착과율을, 저온은 기형과를 바꿈
+      // 개화·착과 기간: 하루 평균 온도가 착과율을, 저온은 기형과를 바꿈
       if (day < t.flowerDay + r.setWindowDays) {
-        const heat = c.hot * r.heatSetLossPerHour + c.extremeHot * r.extremeHeatSetLossPerHour;
-        const warm = c.warmNight * r.warmNightSetLossPerHour;
-        const room = Math.max(0, r.baseSetRate - r.minSetRate - t.heatLoss - t.warmNightLoss);
-        const heatApplied = Math.min(heat, room);
-        const warmApplied = Math.min(warm, room - heatApplied);
-        t.heatLoss += heatApplied;
-        t.warmNightLoss += warmApplied;
-        t.setRate = r.baseSetRate - t.heatLoss - t.warmNightLoss;
-        losses.heat += heatApplied * F;
-        losses.warmNight += warmApplied * F;
+        if (c.mean !== null) {
+          t.setTempSum = (t.setTempSum ?? 0) + c.mean;
+          t.setTempDays = (t.setTempDays ?? 0) + 1;
+        }
+        // 기간 마지막 날 판정 (주를 넘어가는 화방도 있어 합을 화방에 쌓아 둠)
+        if (day === t.flowerDay + r.setWindowDays - 1 && t.setTempDays) {
+          const mean = (t.setTempSum ?? 0) / t.setTempDays;
+          const cut = clamp((mean - r.heatSetMeanOk) / (r.heatSetMeanSevere - r.heatSetMeanOk), 0, 1) * r.heatSetMaxCut;
+          const heatApplied = Math.min(r.baseSetRate * cut, r.baseSetRate - r.minSetRate) - t.heatLoss;
+          t.heatLoss += heatApplied;
+          t.setRate = r.baseSetRate - t.heatLoss - t.warmNightLoss;
+          losses.heat += heatApplied * F;
+        }
 
         const mal = Math.min(c.cold * r.coldMalformPerHour + c.frost * r.frostMalformPerHour, r.maxMalformed - t.malformed);
         t.malformed += mal;
@@ -446,9 +509,10 @@ export function growWeek(
       // 열매가 크는 동안: 빛 부족
       if (day > t.flowerDay && c.lowLight) t.lowLightDays += 1;
 
-      // 익을 무렵: 낮 습도가 높으면 열과
+      // 익을 무렵: 온도차 큰 습한 날과 급수(첫날 한 번)가 열과를 만듦. 흙이 너무 젖어 있으면 두 배
       if (t.harvestDay !== null && t.harvestDay - day < r.crackWindowDays) {
-        const crack = Math.min(c.humidDay * r.crackPerHumidHour * (wet ? r.wetCrackMultiplier : 1), r.maxCracked - t.cracked);
+        const risk = (crackDay ? r.crackPerDay : 0) + (surge && day === dayBase ? r.crackOnSurge : 0);
+        const crack = Math.min(risk * (wet ? r.wetCrackMultiplier : 1), r.maxCracked - t.cracked);
         t.cracked += crack;
         losses.crack += crack * t.setRate * F;
       }
@@ -472,6 +536,7 @@ export function growWeek(
       coldHours: totals.cold,
       goodHours: totals.good,
       humidDayHours: totals.humidDay,
+      crackDays: totals.crackDays,
       lowLightDays: totals.lowLightDays,
       vitalityChange: round1(vitality - startVitality),
       water: Math.round(water),
@@ -527,10 +592,11 @@ export function growthResult(growth: GrowthState): GrowthResult {
   }
 
   // 마지막 화방까지 못 피었으면(작기 상한) 피지 못한 화방도 못 거둔 열매로 셈
-  const missing = TRUSS_COUNT - growth.trusses.length;
+  const count = trussCountOf(growth.calendar);
+  const missing = count - growth.trusses.length;
   lostBy.unripe += missing * r.baseSetRate * F;
 
-  const potential = TRUSS_COUNT * F * r.baseSetRate;
+  const potential = count * F * r.baseSetRate;
   /** 피해가 없고 활력 100일 때 수확량(g) */
   const potentialGrams = potential * r.fruitWeightG;
   const round1 = (v: number) => Math.round(v * 10) / 10;

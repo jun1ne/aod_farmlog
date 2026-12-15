@@ -19,6 +19,16 @@ export type GameSettings = {
   season: CropSeason;
   /** 실제 날씨 연도 (예: 2024) */
   year: number;
+  /**
+   * 작기 상한 날짜 YYYY-MM-DD. 있으면 SEASON_DATES(반촉성 7/31·억제 12/31) 대신 이 날까지만 계산.
+   * 창업 시뮬레이터의 농가 기록(src/data/farm-season.ts)은 농가마다 정식일·기록 끝이 달라서 기록 마지막 날을 넣음
+   */
+  capDate?: string;
+  /**
+   * true면 4화방 고정 적심(TRUSS_COUNT) 대신 "작기 안에 익을 수 있는 화방까지" 키움 (growth.ts computeCalendar).
+   * 창업 시뮬레이터(1년 장기재배 등 작기 길이가 농가마다 다름)에서 씀. 없으면 예전처럼 4화방
+   */
+  autoTopping?: boolean;
 };
 
 /** 위기 종류 (화면 아이콘·색과 원인 분석에 사용) */
@@ -194,13 +204,15 @@ export type TrussCalendar = {
 export type CropCalendar = {
   /** 정식일 YYYY-MM-DD (게임 시작) */
   plantDate: string;
-  /** 1화방(정식일)부터 4화방(TRUSS_COUNT)까지 */
+  /** 1화방(정식일)부터 적심 화방까지 */
   trusses: TrussCalendar[];
-  /** 적심일 = 4화방 개화일 */
+  /** 이 작기에서 키우는 화방 수(적심 화방 번호). 4화방 고정이면 4. 없으면 4 (12-15 전 저장본) */
+  trussCount?: number;
+  /** 적심일 = 마지막 화방 개화일 */
   toppingDate: string | null;
   /** 첫 수확 = 1화방 성숙일 */
   firstHarvestDate: string | null;
-  /** 수확 종료 = 4화방 성숙일, 못 익으면 작기 상한일 */
+  /** 수확 종료 = 마지막 화방 성숙일, 못 익으면 작기 상한일 */
   harvestEndDate: string;
   /** 수확 종료까지의 주 수 (정식 주 = 1주차) */
   totalWeeks: number;
@@ -212,13 +224,16 @@ export type CropCalendar = {
 export type TrussState = TrussCalendar & {
   /** 착과율 0~1: 꽃이 열매로 맺힌 비율 = 기본 착과율 − heatLoss − warmNightLoss */
   setRate: number;
-  /** 개화·착과 기간의 낮 고온(30°C 이상)으로 줄어든 착과율 */
+  /** 개화·착과 기간(꽃 핀 뒤 7일) 하루 평균 온도가 25℃를 넘어 줄어든 착과율 (기간 마지막 날 판정) */
   heatLoss: number;
-  /** 개화·착과 기간의 밤 고온(20°C 이상)으로 줄어든 착과율 */
+  /** 예전 규칙(밤 20°C 이상 시간)으로 줄어든 착과율. 12-15부터 밤 온도는 하루 평균에 들어가 늘 0 (예전 저장본 호환용) */
   warmNightLoss: number;
+  /** 착과 판정 기간 하루 평균 온도의 합·날 수 (주를 넘어가는 화방용) */
+  setTempSum?: number;
+  setTempDays?: number;
   /** 기형과 비율 0~1: 개화 무렵 저온으로 늘어남 */
   malformed: number;
-  /** 열과 비율 0~1: 익을 무렵 낮 습도가 높으면 늘어남 */
+  /** 열과 비율 0~1: 익을 무렵 온도차 크고 습한 날·마른 뒤 물 주기로 늘어남 */
   cracked: number;
   /** 열매가 크는 동안 빛이 부족했던 날 수 (당도·착색 저하) */
   lowLightDays: number;
@@ -256,6 +271,8 @@ export type GrowthWeekReport = {
   goodHours: number;
   /** 낮 습도 70% 이상 시간 */
   humidDayHours: number;
+  /** 열과 날 수: 하루 온도차 15℃ 이상 + 낮 습도 70% 이상 4시간 이상 (익을 무렵 화방에 열과) */
+  crackDays: number;
   /** 빛이 부족한 날 수 */
   lowLightDays: number;
   /** 활력 변화 */

@@ -31,7 +31,7 @@ const GROWTH_CAUSE: Record<GrowthCause, { kind: EventKind; title: string; detail
   heat: { kind: 'heat', title: '한낮 고온', detail: '꽃 필 때 30°C를 넘는 시간이 길어 꽃가루가 약해지고 열매가 덜 맺혔어요.' },
   warmNight: { kind: 'heat', title: '밤 고온', detail: '꽃 필 때 밤에도 20°C를 넘어 열매가 덜 맺혔어요. 따뜻한 밤엔 보온 커튼을 걷어요.' },
   cold: { kind: 'cold', title: '저온 기형과', detail: '꽃 필 때 10°C 아래로 내려가 모양이 나쁜 열매가 늘었어요.' },
-  crack: { kind: 'humid', title: '열과', detail: '익을 무렵 낮 습도가 높아 열매가 터졌어요. 흙이 너무 젖어 있으면 더 잘 터져요.' },
+  crack: { kind: 'humid', title: '열과', detail: '익을 무렵 낮엔 덥고 습하다가 밤에 식는(하루 온도차 15℃↑) 날이나, 마른 뒤 물을 한꺼번에 준 주에 열매가 터졌어요. 흙이 너무 젖어 있으면 더 잘 터져요.' },
 };
 
 function eventLesson(kind: EventKind, choiceId: string, lossPct: number) {

@@ -232,7 +232,7 @@ export default function ReplayScreen() {
       <View style={{ paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
           { name: '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
-          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: `기상청 ${regionOf(plan.region).name.split(' ').at(-1)}`, color: P.mute },
+          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: `${regionOf(plan.region).name.split(' ').at(-1)} 농가 바깥`, color: P.mute },
           { name: '습도', value: `${humNow}%`, state: humNow >= 90 ? '병 주의' : '적정', color: humNow >= 90 ? P.warn : P.accent },
           { name: '난방비', value: won(cost), state: '이번 주 누적', color: P.mute },
         ].map((x) => (

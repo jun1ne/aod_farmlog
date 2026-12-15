@@ -9,8 +9,13 @@ export async function resolve(spec, ctx, next) {
   try {
     return await next(spec, ctx);
   } catch (e) {
-    if (spec.startsWith('.') || spec.startsWith('file:')) return next(spec + '.ts', ctx);
-    throw e;
+    if (!(spec.startsWith('.') || spec.startsWith('file:'))) throw e;
+    // './cards' → './cards.ts', '@/engine' → 'src/engine/index.ts' (폴더 import)
+    try {
+      return await next(spec + '.ts', ctx);
+    } catch {
+      return next(spec + '/index.ts', ctx);
+    }
   }
 }
 

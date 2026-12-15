@@ -3,8 +3,9 @@
  * - applyWeek 하나가 내 온실 환경 → 병해충(assessPests) → 생육(growWeek)을 차례로 계산 (12-12 로직 합치기)
  * - 결과 수확률은 gameOutcome (생육 수확률 × 병해충 피해)
  * - 관리: 엔진의 기본 관리(basicCareCards: 물 주기·곁순 따기)에 설정값의 관수와 고른 방제를 더함
+ * - 온실 기록·바깥 날씨 (12-15 박서우): 고른 지역 대표 농가의 실제 1시간 기록 (src/data/farm-season.ts). 예전 파주 기록은 안 씀
  */
-import { loadWeeks } from '@/data';
+import { farmSeason, farmSeasons } from '@/data/farm-season';
 import {
   applyWeek,
   basicCareCards,
@@ -25,7 +26,7 @@ import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
-import { weatherOf } from './regions';
+import { regionOf } from './regions';
 import { rentAreaOf } from './rental';
 
 export const PEST_IDS: RiskId[] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
@@ -35,25 +36,39 @@ export const DANGER = 70;
 /** 방제 선택: 해충 방제(살충제) / 병 방제(살균제) — 엔진 카드 pestControl·fungicide, 각 39,500원 */
 export type PestPlan = 'pestControl' | 'fungicide' | null;
 
+const structureOf = (plan: FarmPlan) => (plan.structure === 'single' && plan.mode !== 'rent' ? 'single' : 'multi');
+
+/** 고른 지역·작형의 농가 기록 (온실 구조에 따라 단동 보정) */
+function farmOf(plan: FarmPlan) {
+  return farmSeason(regionOf(plan.region).id, plan.season, structureOf(plan));
+}
+
+/** 엔진 시작 조건: 정식일·기록 끝은 농가 기록 그대로 (작기 상한 capDate = 기록 마지막 날) */
 export function settingsOf(plan: FarmPlan): GameSettings {
+  const { crop } = farmOf(plan);
   return {
-    greenhouse: plan.structure === 'single' && plan.mode !== 'rent' ? 'single' : 'multi',
-    season: plan.season === 'autumn' ? 'autumn' : 'spring',
-    year: 2025,
+    greenhouse: structureOf(plan),
+    season: Number(crop.plant.slice(5, 7)) <= 6 ? 'spring' : 'autumn',
+    year: Number(crop.plant.slice(0, 4)),
+    capDate: crop.to,
+    // 4화방 고정 대신 작기 안에 익을 수 있는 화방까지 (농가마다 작기 길이가 달라서)
+    autoTopping: true,
   };
 }
 
-export function seasonKeyOf(plan: FarmPlan) {
-  return `2025_${settingsOf(plan).season}`;
+/** 화면에 보일 작형 이름 (예: "장기재배") */
+export function seasonLabel(plan: FarmPlan) {
+  const opts = farmSeasons(regionOf(plan.region).id);
+  return (opts.find((o) => o.id === plan.season) ?? opts[0]).name;
 }
 
 /** 판 전체에 쓰는 고정 자료 */
 export function seasonData(plan: FarmPlan) {
   const settings = settingsOf(plan);
-  const weeks = loadWeeks(settings);
-  const calendar = computeCalendar(weeks, settings);
-  const total = Math.min(weeks.length, calendar.totalWeeks);
-  return { settings, weeks: weeks.slice(0, total), calendar, weather: weatherOf(plan.region, seasonKeyOf(plan)) };
+  const farm = farmOf(plan);
+  const calendar = computeCalendar(farm.weeks, settings);
+  const total = Math.min(farm.weeks.length, calendar.totalWeeks);
+  return { settings, weeks: farm.weeks.slice(0, total), calendar, weather: farm.weather, crop: farm.crop };
 }
 
 export type SeasonCore = { state: GameState; growth: GrowthState };

@@ -84,7 +84,10 @@ export type FarmData = {
     solar: boolean;
     before: WeatherCheck;
     after: WeatherCheck;
-    corrections: { field: string; method: 'radiation' | 'scale'; factor: number; why: string }[];
+    /** radiation 햇빛에 데워진 센서 기온 보정 / scale 일사 비율 보정 / replace 다른 관측소 값으로 바꿈 */
+    corrections: { field: string; method: 'radiation' | 'scale' | 'replace'; factor: number; why: string }[];
+    /** 일사를 다른 관측소 값으로 바꾼 경우(광주 ← 수원 119): 그 관측소와 바꾸기 전 농장 센서를 비교한 값 */
+    solarFrom?: { station: string; stationId: number; check: WeatherCheck };
   };
   /** 농가의 밤 난방 온도 추정 ℃ (바깥 0℃ 이하 새벽 0~4시 온실 안 중간값) */
   nightHeatSet: number | null;

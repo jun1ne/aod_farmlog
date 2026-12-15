@@ -12,7 +12,7 @@ import { DEFAULT_SETPOINTS, fitSetpoints, SETPOINT_OPTIONS, setpointsFor, simula
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
-const VERSION = 2; // 12-12 엔진 합치기로 GameState 모양이 바뀜
+const VERSION = 3; // 12-12 엔진 합치기로 GameState 모양이 바뀜(2) · 12-15 파주 기록 → 지역 농가 기록으로 바뀌어 예전 판·리포트와 맞지 않음(3)
 
 type Saved = {
   version: number;

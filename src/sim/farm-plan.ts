@@ -99,7 +99,7 @@ export type FarmPlan = {
 };
 
 export const DEFAULT_PLAN: FarmPlan = {
-  region: 'paju', crop: 'tomato', season: 'spring', mode: 'build', area: 1000,
+  region: 'gwangju', crop: 'tomato', season: 'autumn', mode: 'build', area: 1000,
   structure: 'multi', cover: 'vinyl', method: 'soil', ctl: 'simple',
   equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false, curtain: false, screen: false },
   heat: null,

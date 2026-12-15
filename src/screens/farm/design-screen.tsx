@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROP_ORDER, CROPS, DEFAULT_PLAN, equipInfo, investmentOf, man, type EquipKey, type FarmPlan } from '@/sim/farm-plan';
-import { REGIONS, regionOf } from '@/sim/regions';
+import { REGIONS, regionOf, regionSeasons } from '@/sim/regions';
 import { useFarm } from '@/sim/store';
 import { useGame } from '@/screens/game-store';
 
@@ -59,6 +59,11 @@ function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
 
 const target0 = (p: FarmPlan) => (p.mode === 'rent' ? 0 : investmentOf(p).total);
 
+/** 작형 목록: 토마토(생육 로직이 있는 작물)는 고른 지역 농가의 작기, 다른 작물은 작물 표의 작형 */
+function seasonsOf(plan: FarmPlan): { id: string; name: string; note: string }[] {
+  return CROPS[plan.crop].logic ? regionSeasons(plan.region) : CROPS[plan.crop].seasons;
+}
+
 export default function DesignScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
@@ -84,7 +89,7 @@ export default function DesignScreen() {
     const next = { ...plan, [key]: val } as FarmPlan;
     if (key === 'crop') {
       const c = CROPS[val as FarmPlan['crop']];
-      next.season = c.seasons[0].id;
+      next.season = (c.logic ? regionSeasons(plan.region) : c.seasons)[0].id;
       if (!c.both) next.method = 'soil';
       setPlanState(next);
       return say(`${c.name} · 밤 적온 ${c.night}`);
@@ -100,11 +105,17 @@ export default function DesignScreen() {
     if (key === 'ctl') { setPlanState(next); return say(val === 'simple' ? '단순 제어 · 센서 하나가 장비 하나를' : '복합 환경관리 · 여러 센서를 함께 판단'); }
     if (key === 'heat') { setPlanState(next); return say(val === 'none' ? '난방 없이 키워요' : val === 'oil' ? '등유 온풍기' : '공기열 히트펌프 + 보조 온풍기'); }
     if (key === 'season') {
-      const sn = CROPS[plan.crop].seasons.find((x) => x.id === val);
+      const sn = seasonsOf(plan).find((x) => x.id === val);
       setPlanState(next);
       return say(`${sn?.name} 작형 · ${sn?.note}`);
     }
-    if (key === 'region') { setPlanState(next); return say(`${regionOf(val as string).name} · 기상청 시간자료`); }
+    if (key === 'region') {
+      // 지역마다 농가 작형이 다름 → 없는 작형이면 그 지역 첫 작형으로
+      const opts = seasonsOf(next);
+      if (!opts.some((x) => x.id === next.season)) next.season = opts[0].id;
+      setPlanState(next);
+      return say(`${regionOf(val as string).name} · 농진청 대표 농가 1시간 기록`);
+    }
     setPlanState(next);
   };
 
@@ -130,7 +141,7 @@ export default function DesignScreen() {
 
   const opt = (label: string, sub: string, on: boolean, pick: () => void, off?: boolean): Opt => ({ label, sub, on, off, pick });
   const rows: { label: string; opts: Opt[] }[] = [
-    { label: '지역', opts: REGIONS.map((r) => opt(r.name.split(' ').at(-1) ?? r.name, r.ready ? '기상청 자료' : '준비 중', plan.region === r.id, () => (r.ready ? set('region', r.id) : say(`${r.name} 기상 자료는 준비 중이에요`)), !r.ready)) },
+    { label: '지역', opts: REGIONS.map((r) => opt(r.name.split(' ').at(-1) ?? r.name, r.ready ? '농가 기록' : '준비 중', plan.region === r.id, () => (r.ready ? set('region', r.id) : say(`${r.name} 기상 자료는 준비 중이에요`)), !r.ready)) },
     { label: '방식', opts: [opt('직접 짓기', '내 땅에 새로', !rent, () => set('mode', 'build')), opt('임대형', '지자체 온실 빌리기', rent, () => set('mode', 'rent'))] },
     { label: '작물', opts: CROP_ORDER.map((id) => opt(CROPS[id].name.replace('방울토마토', '방울'), CROPS[id].logic ? '생육 계산' : '돈·난방', plan.crop === id, () => set('crop', id))) },
   ];
@@ -145,7 +156,7 @@ export default function DesignScreen() {
       ? [opt('토경', '흙에 심기', !hydro, () => set('method', 'soil')), opt('수경', '배지 + 양액', hydro, () => set('method', 'hydro'))]
       : [opt('구분 없음', '소득조사에 토경·수경 구분 없음', true, () => {})],
   });
-  rows.push({ label: '작형', opts: crop.seasons.map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
+  rows.push({ label: '작형', opts: seasonsOf(plan).map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
 
   const warns: { text: string; color: string }[] = [
     { text: `${crop.name} · 밤 적온 ${crop.night} · 농가 평균 1년 소득 ${man(inv.income)}${rent ? ' (1,000㎡당)' : ''}${crop.logic ? '' : ' · 생육 계산은 토마토만 있어 돈·난방만 계산'}`, color: P.sub },

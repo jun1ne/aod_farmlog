@@ -15,7 +15,7 @@ import { useGame } from '@/screens/game-store';
 import { CROPS, DEFAULT_PLAN, investmentOf, man, won, type FarmPlan } from '@/sim/farm-plan';
 import { DEFAULT_SETPOINTS, simulateWeek } from '@/sim/greenhouse';
 import { regionOf } from '@/sim/regions';
-import { newSeason, runWeek, seasonData, type TrussView, type WeekResult } from '@/sim/season';
+import { newSeason, runWeek, seasonData, seasonLabel, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
@@ -129,7 +129,7 @@ function demoFarm(): { plan: FarmPlan; results: WeekResult[]; weekIndex: number;
 
 function planLine(plan: FarmPlan) {
   if (plan.mode === 'rent') return `임대형 · ${CROPS[plan.crop].name} · ${regionOf(plan.region).name}`;
-  const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
+  const season = CROPS[plan.crop].logic ? seasonLabel(plan) : (CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '');
   return [
     plan.structure === 'multi' ? '연동' : '단동',
     plan.cover === 'glass' ? '유리' : '비닐',

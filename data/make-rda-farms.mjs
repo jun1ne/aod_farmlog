@@ -19,7 +19,9 @@
  *  작기 사이 휴작 기간은 채우지 않고 null. CO2는 화면 표시용이라 빌리지 않음(철원은 기록 없음 → null)
  * 기상청 비교·보정 (12-14, 기상청 ASOS 시간자료, 가까운 관측소: 광주←이천 203, 사천←진주 192, 김제←전주 146, 철원 95):
  *  - 모든 농가: 바깥 센서와 기상청의 평균 차이·평균 절대 오차·상관을 weather.check에 남김(보정 전·후)
- *  - 광주: 낮에만 기상청보다 최대 +3.9℃ → 햇빛에 데워진 센서로 봄. 농장 기온 − b × 농장 일사(b는 기상청과 차이를 일사로 회귀)
+ *  - 광주 일사(12-15): 농장 센서가 기상청과 맞지 않아(2024-01 하루 평균 24.5MJ, 수원 대비 달마다 1.1~2.5배, 상관 0.77)
+ *    이천엔 일사 관측이 없어 가장 가까운 일사 관측소 수원(119) 값으로 바꿈. 같은 거리의 김제–전주 상관 0.99 → 거리 영향은 작음
+ *  - 광주 기온: 낮에만 기상청보다 최대 +3.9℃ → 햇빛에 데워진 센서로 봄. 농장 기온 − b × 수원 일사(b는 이천 기상청과 차이를 일사로 회귀)
  *  - 사천: 농장 일사가 진주의 약 0.67배로 매달 비슷 → 센서 그늘·오염으로 봄. 농장 일사 ÷ 비율 (시각 모양은 농장 그대로)
  *  - 사천 밤 +1~3℃(겨울에 큼)·김제 −0.9℃는 해안·도심 차이로 볼 수 있어 고치지 않음(농장 자리의 실제 기온)
  * 단위: 온도 ℃, 습도 %, CO2 ppm, 일사 MJ/㎡(1시간 합, 원본 W/㎡ × 0.0036 — 기상청 날씨 JSON과 같은 단위)
@@ -56,6 +58,10 @@ const FARMS = [
         house: '비닐 연동', areaPyeong: 350, density: 9 },
     ],
     asos: { dir: '이천(광주 대체)', station: '이천', stationId: 203, solar: false },
+    // 12-15: 농장 일사 센서가 기상청과 맞지 않음(2024-01 하루 평균 24.5MJ — 맑은 날만 이어져도 나올 수 없는 값,
+    // 수원 대비 달마다 1.1~2.5배, 하루 상관 0.77). 같은 거리의 김제–전주는 상관 0.99라 거리 탓이 아님
+    // → 일사를 관측하는 가장 가까운 관측소 수원(119) 값으로 바꿈
+    solarFrom: { dir: '수원(광주 대체)', station: '수원', stationId: 119 },
     radiationFix: true,
   },
   {
@@ -285,8 +291,23 @@ for (const F of FARMS) {
   const wxAt = (h) => wx.get(start + h * H);
   const before = checkWeather(s.tOut, s.solar, wxAt);
   const corrections = [];
+  let solarFrom;
+  if (F.solarFrom) {
+    // 농장 일사를 다른 관측소 일사로 바꿈 (작기 기간만, 휴작은 그대로 null). 바꾸기 전 농장 센서와 비교한 값을 남김
+    const sw = readAsos(F.solarFrom.dir, true);
+    const swAt = (h) => sw.get(start + h * H);
+    solarFrom = { station: F.solarFrom.station, stationId: F.solarFrom.stationId, check: checkWeather(s.tOut, s.solar, swAt) };
+    const ratio = solarFrom.check.solarRatio, r = solarFrom.check.solarR;
+    const why = `농장 일사 센서가 기상청과 맞지 않음(하루 합 ${F.solarFrom.station}의 ${ratio}배, 달마다 1.1~2.5배로 들쭉날쭉, 상관 ${r}) → ${F.solarFrom.station} 기상청(${F.solarFrom.stationId}) 일사 그대로`;
+    for (const c of F.crops) {
+      const i = hourOf(dayMs(c.from)), j = hourOf(cropEnd(c)) + 1;
+      for (let h = i; h < j; h++) { const a = swAt(h); s.solar[h] = a?.s == null ? null : fix('solar', a.s); }
+      note('solar', i, j, 'asos', why);
+    }
+    corrections.push({ field: 'outside.solar', method: 'replace', factor: 1, why });
+  }
   if (F.radiationFix) {
-    // 농장 − 기상청 = a + b × 농장 일사 → 햇빛에 데워진 몫 b × 일사를 뺌
+    // 농장 − 기상청 = a + b × 일사 → 햇빛에 데워진 몫 b × 일사를 뺌 (광주는 위에서 바꾼 수원 일사로 구함)
     const xs = [], ys = [];
     for (let h = 0; h < n; h++) { const a = wxAt(h); if (s.tOut[h] !== null && s.solar[h] !== null && a?.t != null) { xs.push(s.solar[h]); ys.push(s.tOut[h] - a.t); } }
     const mx = mean(xs), my = mean(ys);
@@ -295,7 +316,7 @@ for (const F of FARMS) {
     const b = sxy / sxx;
     for (let h = 0; h < n; h++) if (s.tOut[h] !== null && s.solar[h] !== null) s.tOut[h] = fix('tOut', s.tOut[h] - b * s.solar[h]);
     corrections.push({ field: 'outside.temp', method: 'radiation', factor: r2(b),
-      why: `낮에만 ${F.asos.station} 기상청보다 최대 +3.9℃ 높아 햇빛에 데워진 센서로 봄 → 농장 기온 − ${r2(b)} × 농장 일사(MJ/㎡)` });
+      why: `낮에만 ${F.asos.station} 기상청보다 최대 +3.9℃ 높아 햇빛에 데워진 센서로 봄 → 농장 기온 − ${r2(b)} × ${F.solarFrom ? F.solarFrom.station + ' 기상청' : '농장'} 일사(MJ/㎡)` });
   }
   if (F.solarScale) {
     const ratio = before.solarRatio;
@@ -422,7 +443,8 @@ for (const F of FARMS) {
     })),
     ...(F.crops.some((c) => c.recordFrom) ? { recordFrom: F.crops.find((c) => c.recordFrom).recordFrom } : {}),
     filled, missing, estimated, nightHeatSet, nightHeatSetHours: cold.length,
-    weather: { station: F.asos.station, stationId: F.asos.stationId, source: WX_SOURCE, solar: F.asos.solar, before, after, corrections },
+    weather: { station: F.asos.station, stationId: F.asos.stationId, source: WX_SOURCE, solar: F.asos.solar, before, after, corrections,
+      ...(solarFrom ? { solarFrom } : {}) },
     inside: { temp: s.tIn, humidity: s.hum, co2: s.co2 },
     outside: { temp: s.tOut, solar: s.solar },
   };

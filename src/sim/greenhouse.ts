@@ -152,7 +152,8 @@ export function simulateWeek(
         if (t > at) {
           pre = sunny && t <= sp.ventDay;
           open = Math.min(1, 0.3 + (t - at) / 6);
-          t = Math.max(out + 2, at + (t - at) * 0.4);
+          // 환기로는 바깥 + 2℃ 아래로 못 내림. 단, 실제 농부 기록(이미 환기한 온실)보다 덥게 만들지는 않음 (12-15 고침: 바깥이 더운 날 기록보다 최대 4℃ 높아지던 문제)
+          t = Math.min(t, Math.max(out + 2, at + (t - at) * 0.4));
         }
       }
       t = Math.round(t * 10) / 10;

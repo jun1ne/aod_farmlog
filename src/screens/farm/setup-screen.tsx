@@ -9,7 +9,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROPS, won } from '@/sim/farm-plan';
 import { controlsOf, CURTAIN_OUT_BELOW, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
-import { seasonData } from '@/sim/season';
+import { seasonData, seasonLabel } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
@@ -136,7 +136,7 @@ export default function SetupScreen() {
 
   const rent = plan.mode === 'rent';
   const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
-  const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
+  const season = CROPS[plan.crop].logic ? seasonLabel(plan) : (CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '');
   const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
   const mm = Math.floor((hour - h) * 6) * 10;
   const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
