@@ -262,7 +262,12 @@ for (const folder of readdirSync(DOCS_DIR)) {
         log(`이전 판 보관: ${relative('.', target)}`);
         changed.push(relative('.', target));
       }
-      unlinkSync(from);
+      try {
+        unlinkSync(from);
+      } catch (e) {
+        // 한글에서 열어 둔 파일은 지울 수 없음: 보관본은 이미 있으니 경고만 남기고 계속
+        log(`⚠ ${relative('.', from)}을(를) 지우지 못함 (${e.code}). 한글을 닫고 지우거나 npm run docs를 다시 실행하세요.`);
+      }
     }
     hwpx = hwpx.slice(-1);
   }

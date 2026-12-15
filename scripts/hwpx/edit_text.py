@@ -3,6 +3,7 @@
 #   바꿀 목록 모듈: EDITS = [(찾을 글, 바꿀 글), ...]  — 찾을 글은 문서 안에서 한 번만 나와야 함
 #   새 문단: ('before'|'after', 기준 글, 새 글[, 모양 글]) — 기준 글이 든 문단 앞/뒤에 새 문단을 넣음.
 #   새 표 줄(hwpx만): ('row_after', 기준 글, '칸1|칸2|…') — 기준 글이 든 표 줄을 복사해 바로 아래에 넣음
+#   표 줄 바꾸기(hwpx만): ('row_set', 기준 글, '칸1|칸2|…') — 기준 글이 든 표 줄의 칸 글을 모두 바꿈 (모양은 그대로)
 #            모양은 '모양 글'이 든 문단(없으면 기준 문단)을 복사해 따르고 글만 바꿈. 새 글의 '|'는 조각 나눔(굵은 앞머리 등)
 # 한 문장이 여러 조각(run)으로 나뉘어 있어도 찾음. 바꾼 글은 첫 조각의 글꼴을 따름. 문단을 넘는 찾기는 하지 않음
 # 못 찾거나 두 번 이상 나오면 그 줄을 알려 주고, 하나라도 실패하면 파일을 만들지 않음
@@ -36,7 +37,8 @@ def apply(xml, old, new, tag, para_end):
     pos, spans = 0, []
     for i, t in enumerate(texts):
         a, b = pos, pos + len(t)
-        if b > start and a < end or (a == b == start):
+        # 빈 조각은 찾은 글 안쪽에 있을 때만 (바로 앞 문단 끝의 빈 조각을 잡으면 '문단을 넘음'이 됨)
+        if b > start and a < end or (a == b and start < a < end):
             spans.append((i, max(start, a) - a, min(end, b) - a))
         pos = b
     first, last = spans[0][0], spans[-1][0]
@@ -139,6 +141,32 @@ def insert_row(xml, anchor, new):
     return xml[:ts] + head + xml[rs:re_] + new_row + tail + xml[te:], 1
 
 
+def set_row(xml, anchor, new):
+    at, n = find_once(xml, anchor, 'hp:t')
+    if at is None:
+        return xml, n
+    rs = xml.rfind('<hp:tr>', 0, at)
+    re_ = xml.find('</hp:tr>', at) + len('</hp:tr>')
+    row = xml[rs:re_]
+    if row.count('<hp:tr>') != 1:
+        return xml, -1  # 표 안의 표
+    cells = new.split('|')
+    out, prev, ci = [], 0, 0
+    for cm in re.finditer(r'<hp:tc\b.*?</hp:tc>', row, flags=re.S):
+        cell = cm.group(0)
+        first = [True]
+        def fill(m, text=cells[ci] if ci < len(cells) else ''):
+            t = escape(text) if first[0] else ''
+            first[0] = False
+            return f'<hp:t{m.group(1) or ""}>{t}</hp:t>'
+        out.append(row[prev:cm.start()])
+        out.append(re.sub(r'<hp:t(\s[^>]*)?>([^<]*)</hp:t>', fill, cell))
+        prev = cm.end()
+        ci += 1
+    out.append(row[prev:])
+    return xml[:rs] + ''.join(out) + xml[re_:], 1
+
+
 def main():
     src, dst, mod_path = sys.argv[1:4]
     spec = importlib.util.spec_from_file_location('edits', mod_path)
@@ -157,6 +185,8 @@ def main():
         for i in targets:
             if edit[0] == 'row_after':
                 x, n = insert_row(xmls[i], edit[1], edit[2])
+            elif edit[0] == 'row_set':
+                x, n = set_row(xmls[i], edit[1], edit[2])
             elif len(edit) >= 3:
                 x, n = insert_para(xmls[i], edit[0], edit[1], edit[2], tag, para_end, edit[3] if len(edit) > 3 else None)
             else:

@@ -14,8 +14,20 @@
   greenhouse   'multi' | 'single'        연동온실 / 단동온실
   season       'spring' | 'autumn'       반촉성(봄, 3/16 정식) / 억제(가을, 9/9 정식)
   year         number                    실제 날씨 연도 (예: 2024)
+  capDate?     string (YYYY-MM-DD)       (12-15 추가) 작기 상한일. 없으면 반촉성 7/31·억제 12/31.
+                                         창업 시뮬레이터는 농가 기록 마지막 날을 넣음 (src/sim/season.ts settingsOf)
+  autoTopping? boolean                   (12-15 추가) true면 4화방 고정 대신 "작기 끝 7일 전까지 익는 화방까지"
+                                         (자동 적심, growth.ts computeCalendar). 창업 시뮬레이터에서 켬
 
-  이 세 값이 JSON 파일 이름이 된다: src/data/{greenhouse}_{year}_{season}.json
+  이 세 값(greenhouse·year·season)이 JSON 파일 이름이 된다: src/data/{greenhouse}_{year}_{season}.json
+  (이전 게임 화면만. 창업 시뮬레이터는 src/data/farm-season.ts가 지역 농가 기록으로 주 데이터를 만듦)
+
+  12-15에 함께 바뀐 생육 타입 (자세한 설명: docs/생육로직/ 설명서 v0.8)
+  - CropCalendar.trussCount?   이 작기에서 키우는 화방 수 (없으면 4)
+  - TrussState.heatLoss        꽃 핀 뒤 7일 하루 평균 온도가 25℃를 넘어 줄어든 착과율 (7일째 판정)
+  - TrussState.warmNightLoss   예전 밤 고온 감점. 이제 늘 0 (예전 저장본 호환용)
+  - TrussState.setTempSum?, setTempDays?   착과 판정 기간 하루 평균 온도의 합·날 수
+  - GrowthWeekReport.crackDays 열과 날 수 (하루 온도차 15℃↑ + 낮 습도 70%↑ 4시간↑)
 
 
 ==================================================
