@@ -1,14 +1,14 @@
 /**
  * 2 이번 주 설정값 (담당: 최준원) — 화면 시안 "2 이번 주 설정값" 그대로
  * 하루가 흐르는 온실(해·달·별, 천창·커튼·히트펌프·관수가 설정대로 움직임) + 센서 4칸 + 설정값 4줄 + 이번 주 요약.
- * 숫자는 이번 주 첫날의 내 온실 계산(simulateWeek)·기상청 바깥 기온·일사·온실 CO2 기록에서 가져옴.
+ * 숫자는 이번 주 첫날의 내 온실 계산(simulateWeek)·농가 바깥 센서 기온·일사·온실 CO2 기록에서 가져옴.
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROPS, won } from '@/sim/farm-plan';
-import { controlsOf, CURTAIN_OUT_BELOW, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
+import { controlsOf, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
@@ -74,6 +74,7 @@ export default function SetupScreen() {
   const data = useMemo(() => seasonData(f.plan), [f.plan]);
   const [hour, setHour] = useState(19);
   const [running, setRunning] = useState(true);
+  const [skipped, setSkipped] = useState(0);
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => setHour((h) => (h + 0.12) % 24), 120);
@@ -138,6 +139,8 @@ export default function SetupScreen() {
   const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
   const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
   const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
+  // 위기 없는 주는 지금 설정값 그대로 건너뛸 수 있음 (1년 작기 40~50주, 12-15 결정: 주 단위 + 건너뛰기)
+  const quiet = !findIssue(my);
   const mm = Math.floor((hour - h) * 6) * 10;
   const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
 
@@ -145,17 +148,17 @@ export default function SetupScreen() {
     <Screen
       footer={
         <>
-          {__DEV__ ? (
-            <Button
-              kind="ghost"
-              label="개발용: 결과 바로 보기"
-              onPress={() => {
-                f.skipToEnd();
-                router.replace('/report');
-              }}
-              style={{ minHeight: 52 }}
-            />
-          ) : null}
+          <Button
+            kind="ghost"
+            label={quiet ? '조용한 주 건너뛰기' : '이번 주는 위기가 있어요'}
+            disabled={!quiet}
+            onPress={() => {
+              const n = f.skipQuiet();
+              setSkipped(n);
+              if (f.weekIndex + n >= f.totalWeeks) router.replace('/report');
+            }}
+            style={{ minHeight: 52 }}
+          />
           <Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ minHeight: 52, flex: 1.6 }} />
         </>
       }>
@@ -185,7 +188,7 @@ export default function SetupScreen() {
         />
         <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
           <View style={{ backgroundColor: P.overlay, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
-            <T size={11} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}`}</T>
+            <T size={11} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}${data.estimated[f.weekIndex]?.[h] ? ' · 추정 구간' : ''}`}</T>
           </View>
           {acts.map((a) => (
             <View key={a.text} style={{ backgroundColor: a.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
@@ -212,6 +215,9 @@ export default function SetupScreen() {
 
       <View style={{ paddingTop: 12, paddingHorizontal: 20, gap: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          {skipped > 0 ? (
+            <T size={12} color={P.accent} style={{ marginBottom: 6 }}>{`조용한 ${skipped}주를 지금 설정값으로 지나왔어요`}</T>
+          ) : null}
           <T size={13} w="bold">이번 주 설정값</T>
           <T size={11} color={P.mute}>설정하면 장비가 알아서 움직여요</T>
         </View>

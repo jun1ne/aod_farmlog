@@ -3,8 +3,10 @@
  * - applyWeek 하나가 내 온실 환경 → 병해충(assessPests) → 생육(growWeek)을 차례로 계산 (12-12 로직 합치기)
  * - 결과 수확률은 gameOutcome (생육 수확률 × 병해충 피해)
  * - 관리: 엔진의 기본 관리(basicCareCards: 물 주기·곁순 따기)에 설정값의 관수와 고른 방제를 더함
+ * - 12-15: 주 자료는 지역 대표 농가 기록(FARM_DATA, 1시간 간격)의 고른 작기에서 만듦. 엔진은 30분 칸(336)을 받으므로
+ *   한 시간 값을 두 칸에 똑같이 넣음. 작기 길이는 엔진 달력(computeCalendar)이 정함 — 1년 작기는 엔진 쪽 맞춤(박서우) 뒤 늘어남
  */
-import { loadWeeks } from '@/data';
+import type { FarmData } from '@/data/farms';
 import {
   applyWeek,
   basicCareCards,
@@ -25,7 +27,7 @@ import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
-import { weatherOf } from './regions';
+import { cropOf, dateAtHour, estimatedHours, farmOf } from './regions';
 import { rentAreaOf } from './rental';
 
 export const PEST_IDS: RiskId[] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
@@ -36,24 +38,76 @@ export const DANGER = 70;
 export type PestPlan = 'pestControl' | 'fungicide' | null;
 
 export function settingsOf(plan: FarmPlan): GameSettings {
+  const crop = cropOf(plan.region, plan.season);
+  const month = Number(crop.plant.slice(5, 7));
   return {
     greenhouse: plan.structure === 'single' && plan.mode !== 'rent' ? 'single' : 'multi',
-    season: plan.season === 'autumn' ? 'autumn' : 'spring',
-    year: 2025,
+    season: month >= 7 ? 'autumn' : 'spring',
+    year: Number(crop.plant.slice(0, 4)),
   };
 }
 
-export function seasonKeyOf(plan: FarmPlan) {
-  return `2025_${settingsOf(plan).season}`;
+/**
+ * 바깥 일사(MJ/㎡·h) → 온실 안 광량(PPFD μmol/㎡/s). 농가 기록에 안쪽 광량이 없어 바깥 일사로 어림함 (게임 설정값):
+ * W/㎡ = MJ × 10⁶ ÷ 3600, 광합성 유효광 45%, 1 W = 4.57 μmol, 피복 투과율 70%
+ */
+const solarToPpfd = (mj: number | null) => (mj === null ? null : ((mj * 1e6) / 3600) * 0.45 * 4.57 * 0.7);
+
+const twice = <V,>(xs: V[]) => xs.flatMap((v) => [v, v]);
+
+function buildWeeks(farm: FarmData, hourFrom: number, hourTo: number): { weeks: WeekData[]; est: boolean[][] } {
+  const estSet = estimatedHours(farm);
+  const weeks: WeekData[] = [];
+  const est: boolean[][] = [];
+  for (let h0 = hourFrom, w = 1; h0 + 168 <= hourTo + 1; h0 += 168, w++) {
+    const sl = <V,>(xs: V[]) => twice(xs.slice(h0, h0 + 168));
+    const e = Array.from({ length: 168 }, (_, i) => estSet.has(h0 + i));
+    weeks.push({
+      week: w,
+      startDate: dateAtHour(farm, h0),
+      temp: sl(farm.inside.temp),
+      humidity: sl(farm.inside.humidity),
+      co2: sl(farm.inside.co2),
+      light: sl(farm.outside.solar.map(solarToPpfd)),
+      filled: e.flatMap((v, i) => (v ? [i * 2, i * 2 + 1] : [])),
+    });
+    est.push(e);
+  }
+  return { weeks, est };
 }
 
-/** 판 전체에 쓰는 고정 자료 */
-export function seasonData(plan: FarmPlan) {
+const cache = new Map<string, ReturnType<typeof makeSeasonData>>();
+
+function makeSeasonData(plan: FarmPlan) {
   const settings = settingsOf(plan);
-  const weeks = loadWeeks(settings);
+  const farm = farmOf(plan.region);
+  const crop = cropOf(plan.region, plan.season);
+  const { weeks, est } = buildWeeks(farm, crop.hourFrom, crop.hourTo);
   const calendar = computeCalendar(weeks, settings);
   const total = Math.min(weeks.length, calendar.totalWeeks);
-  return { settings, weeks: weeks.slice(0, total), calendar, weather: weatherOf(plan.region, seasonKeyOf(plan)) };
+  const slice = <V,>(xs: V[]) => xs.slice(crop.hourFrom, crop.hourFrom + total * 168);
+  return {
+    settings,
+    farm,
+    crop,
+    weeks: weeks.slice(0, total),
+    calendar,
+    /** 주마다 168시간: 추정 구간인 시각 */
+    estimated: est.slice(0, total),
+    /** 작기 첫 주부터 시간별 바깥 기온·일사 (농가 바깥 센서) */
+    weather: { temp: slice(farm.outside.temp), solar: slice(farm.outside.solar) },
+  };
+}
+
+/** 판 전체에 쓰는 고정 자료 (지역·작기·온실 구조가 같으면 다시 만들지 않음) */
+export function seasonData(plan: FarmPlan) {
+  const key = `${plan.region}|${plan.season}|${plan.structure}|${plan.mode}`;
+  let d = cache.get(key);
+  if (!d) {
+    d = makeSeasonData(plan);
+    cache.set(key, d);
+  }
+  return d;
 }
 
 export type SeasonCore = { state: GameState; growth: GrowthState };

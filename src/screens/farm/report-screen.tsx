@@ -12,6 +12,7 @@ import Svg, { Path } from 'react-native-svg';
 import { TARGET_KG } from '@/engine/budget';
 import { CROPS, equipmentOf, investmentOf, man, PROGRAMS, supportOf, won, type FarmPlan, type Investment, type Program } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
+import { regionOf } from '@/sim/regions';
 import { rentalOf, rentAreaOf } from '@/sim/rental';
 import { summarizeSeason, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
@@ -126,7 +127,7 @@ export default function ReportScreen() {
       {tab === 'alt' ? <AltTab plan={plan} inv={inv} /> : null}
 
       <T size={10} color={P.dim} style={{ paddingTop: 10, paddingHorizontal: 20, lineHeight: 15 }}>
-        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 온풍기: 정부융자지원 농업기계 목록집(2024. 7.) 융자한도 + 부가세 · 온실: 2026 온실신축 지침 기준단가(비닐 ㎡당 7.5만·유리 30만) · 온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 소득: 2024 농산물소득조사 · 임대료: 고른 곳 시·군 입주자 모집 공고
+        장비: 2025 ICT기자재 단가집 중앙값 · 커튼: 2024 시행지침 기준단가 · 온풍기: 정부융자지원 농업기계 목록집(2024. 7.) 융자한도 + 부가세 · 온실: 2026 온실신축 지침 기준단가(비닐 ㎡당 7.5만·유리 30만) · 온실 신축 지원: 2026 스마트팜 온실 신·개축 공모 · 온실 기록: 농촌진흥청 스마트팜 현장 농가 대표 4곳(2023~24 따뜻한 겨울 기준) · 난방부하계수: 농사로 피복자재별 열절감 표 · 소득: 2024 농산물소득조사 · 임대료: 고른 곳 시·군 입주자 모집 공고
       </T>
     </Screen>
   );
@@ -288,6 +289,7 @@ function FarmTab() {
           <T size={14} w="bold">{`${f.totalWeeks}주 운영 한눈에`}</T>
           <T size={10.5} color={P.mute}>{f.finished ? '작기 끝' : `${f.results.length}주까지 진행`}</T>
         </View>
+        <T size={11} color={P.warn} style={{ marginTop: 4 }}>{`${regionOf(plan.region).name} 농가 2023~24 기록 · 세 해 중 가장 따뜻한 겨울 기준이라 난방비가 평년보다 적게 나올 수 있어요`}</T>
         <View style={{ flexDirection: 'row', gap: 3, marginTop: 12 }}>
           {Array.from({ length: f.totalWeeks }, (_, i) => {
             const m = marks[i];
