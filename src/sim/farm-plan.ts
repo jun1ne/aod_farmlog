@@ -99,7 +99,7 @@ export type FarmPlan = {
   curtain: CurtainKind;
   /** 운영 중 위기 선택지에서 들인 장비 (지원 없이 내 돈) */
   bought?: BuyKey[];
-  /** 임대형: 고른 곳 id (src/data/rental-map.ts)와 구획 번호 */
+  /** (예전) 임대형 지도에서 고른 곳 id·구획 번호. 12-15부터 임대료는 지역·면적으로 계산(src/sim/rental.ts) */
   rentFarm?: string;
   rentUnit?: number;
 };
@@ -282,7 +282,7 @@ export function investmentOf(plan: FarmPlan): Investment {
   const crop = CROPS[plan.crop];
   const cm = plan.method === 'hydro' ? crop.hydro : crop.soil;
   if (plan.mode === 'rent') {
-    // 임대형: 고른 곳 공고의 구획 면적·연 임대료 (src/sim/rental.ts). 고르기 전에는 1,000㎡·임대료 0
+    // 임대형: 고른 면적 · 연 임대료 = 도 ㎡당 농작물수입 × 1/10 × 면적 (src/sim/rental.ts)
     const area = rentAreaOf(plan), rentYear = rentYearOf(plan);
     const income = (cm.income * area) / 1000;
     return {

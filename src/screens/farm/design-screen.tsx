@@ -180,7 +180,7 @@ export default function DesignScreen() {
               <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `전부 내 돈으로 지으면 (${plan.area.toLocaleString()}㎡)`}</T>
               <T size={22} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
             </View>
-            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 고른 곳 공고대로' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
+            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 계산' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
             {!rent ? (
               <>
                 <View style={{ height: 1, backgroundColor: P.border, marginVertical: 8 }} />
@@ -200,7 +200,7 @@ export default function DesignScreen() {
             ) : null}
           </View>
           <Button
-            label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '지도에서 임대 온실 고르기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
+            label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '임대료 계산·공고 보기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
             disabled={!crop.logic || needHeat}
             style={{ flex: 0, minHeight: 52 }}
             onPress={() => {
@@ -254,7 +254,7 @@ export default function DesignScreen() {
             </View>
             <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12 }}>
               <T size={12} color={P.sub} style={{ lineHeight: 19 }}>
-                다음 화면 지도에서 전국 임대형 스마트팜 23곳 중 <T size={12} w="bold" style={{ lineHeight: 19 }}>임대료 공고가 나온 곳</T>을 골라요. 면적·임대료는 그곳 공고 값으로 계산해요.
+                다음 화면에서 지역·면적을 고르면 <T size={12} w="bold" style={{ lineHeight: 19 }}>시행지침 식으로 임대료를 계산</T>하고, 실제 모집 공고와 견줘 보여 줘요.
               </T>
             </View>
           </>

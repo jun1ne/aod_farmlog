@@ -13,7 +13,7 @@ import { TARGET_KG } from '@/engine/budget';
 import { CROPS, equipmentOf, investmentOf, man, PROGRAMS, supportOf, won, type FarmPlan, type Investment, type Program } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
 import { regionOf } from '@/sim/regions';
-import { rentalOf, rentAreaOf } from '@/sim/rental';
+import { rentAreaOf, rentRateOf } from '@/sim/rental';
 import { summarizeSeason, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
@@ -26,7 +26,7 @@ const TOMATO_KG = { soil: 6226, hydro: TARGET_KG };
 
 const planLine = (p: FarmPlan) =>
   p.mode === 'rent'
-    ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 ${rentalOf(p)?.farm.n ?? ''} · ${rentAreaOf(p).toLocaleString()}㎡`
+    ? `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · 임대형 ${rentRateOf(p.region).sido} · ${rentAreaOf(p).toLocaleString()}㎡`
     : `${CROPS[p.crop].name} · ${p.method === 'hydro' ? '수경' : '토경'} · ${p.structure === 'multi' ? '연동' : '단동'} ${p.cover === 'glass' ? '유리' : '비닐'} · ${p.ctl === 'complex' ? '복합' : '단순'} 제어${p.heat === 'oil' ? ' + 온풍기' : p.heat === 'hp' ? ' + 히트펌프' : ''} · ${p.area.toLocaleString()}㎡`;
 
 /** 주 한 칸: g 순조 · w 주의 · b 피해 */
@@ -102,7 +102,7 @@ export default function ReportScreen() {
 
       <View style={{ marginTop: 10, marginHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
-          inv.rent ? { name: '처음 돈', v: `연 ${man(inv.rentYear ?? 0)}`, sub: `임대료 (${rentalOf(plan)?.farm.lv ?? '공고'})` } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
+          inv.rent ? { name: '처음 돈', v: `연 ${man(inv.rentYear ?? 0)}`, sub: '임대료 (경작특례 계산)' } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
           { name: '1년 소득', v: man(inv.income), sub: `농가 평균 · 소득률 ${Math.round((inv.income / (inv.income + inv.opex)) * 100)}%` },
           inv.rent ? { name: '1년 운영비', v: man(inv.opex), sub: '소득조사 경영비' } : { name: '회수 기간', v: `약 ${pay.toFixed(1)}년`, sub: '내 돈 ÷ 1년 소득' },
         ].map((t) => (
