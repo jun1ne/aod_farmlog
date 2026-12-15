@@ -1,0 +1,823 @@
+{
+ "updatedAt": "2026-12-14",
+ "note": "임대형 스마트팜 위치·임대료. 임대료는 공고 원문·공식 누리집 값이 우선이며 source.level로 근거 수준을 표시. 좌표는 OpenStreetMap 검색으로 구한 리·읍면 중심(coordLevel).",
+ "rentRule": {
+  "title": "2026년 지역특화 임대형 스마트팜 사업시행지침(농식품부)",
+  "summary": "공유재산법에 따라 토지와 시설평가액의 1% 이상 또는 경작특례(단위면적당 농작물 수입의 1/10) 방식, 지자체 자율 결정, 최대 50% 감면 가능. 1팀 5,000㎡ 기준, 기본 3년(1년씩 3회 연장, 최대 6년)"
+ },
+ "farms": [
+  {
+   "id": "pyeongchang",
+   "name": "평창 지역특화 임대형 스마트팜",
+   "sido": "강원",
+   "sigungu": "평창군",
+   "address": "강원특별자치도 평창군 대관령면 횡계리 192-4 일원",
+   "kind": "지역특화",
+   "selected": 2020,
+   "status": "모집 중",
+   "crops": [
+    "딸기"
+   ],
+   "units": [
+    {
+     "label": "A동",
+     "teamArea": 4214,
+     "rentTeam": 2031990,
+     "rentPerM2": 482
+    }
+   ],
+   "teamSize": "3~4명(2명 1팀 가능)",
+   "rentMethod": "경작특례",
+   "rentNote": "강원 단위면적당 농작물 수입의 10%(241.1원) × 임대면적 × 2(토지·온실). 2026. 3. 공고는 재산가액 1% 방식(A동 팀당 2,956만 원)이었음",
+   "deposit": 10000000,
+   "lease": "2년 + 우선재계약 1년",
+   "age": "만 18~40세 미만",
+   "apply": "2026. 12. 7.~2027. 1. 22.",
+   "contact": "강원특별자치도 농정과 033-249-3551",
+   "source": {
+    "level": "공고 원문",
+    "title": "강원특별자치도 평창 지역특화 임대형 스마트팜 입주자 추가모집 공고",
+    "date": "2026-12-07",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4573"
+   },
+   "lat": 37.7038,
+   "lng": 128.7115,
+   "coordLevel": "리"
+  },
+  {
+   "id": "samcheok",
+   "name": "삼척 지역특화 임대형 스마트팜",
+   "sido": "강원",
+   "sigungu": "삼척시",
+   "address": "강원특별자치도 삼척시 원덕읍 산양리 664 일원",
+   "kind": "지역특화",
+   "selected": 2023,
+   "status": "모집 중",
+   "crops": [
+    "딸기",
+    "오이",
+    "토마토"
+   ],
+   "units": [
+    {
+     "label": "A동 딸기",
+     "teamArea": 4308,
+     "rentTeam": 6516620,
+     "rentPerson": 2172200,
+     "rentPerM2": 1513
+    },
+    {
+     "label": "B동 오이",
+     "teamArea": 4629,
+     "rentTeam": 7000570,
+     "rentPerson": 2333520,
+     "rentPerM2": 1512
+    },
+    {
+     "label": "C동 토마토",
+     "teamArea": 4629,
+     "rentTeam": 7000570,
+     "rentPerson": 2333520,
+     "rentPerM2": 1512
+    }
+   ],
+   "teamSize": "2~3명",
+   "rentMethod": "재산가액 1%",
+   "rentNote": "토지와 시설평가액의 1%(예상 임대료, 해마다 재산정). 임대면적은 1인 기준(딸기 1,436㎡, 오이·토마토 1,543㎡) × 3명",
+   "deposit": 4500000,
+   "lease": "1년 단위 재계약(우선권 2회, 3년)",
+   "age": "만 18~40세 미만",
+   "apply": "2026. 12. 8.~12. 31.",
+   "contact": "삼척시 기술보급과 스마트팜팀 033-570-4219",
+   "source": {
+    "level": "공고 원문",
+    "title": "2026년 삼척시 지역특화 임대형 스마트팜 입주자 모집 공고(3차)",
+    "date": "2026-12-09",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4574"
+   },
+   "lat": 37.1758,
+   "lng": 129.3352,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "yanggu",
+   "name": "양구 지역특화 임대형 스마트팜",
+   "sido": "강원",
+   "sigungu": "양구군",
+   "address": "강원특별자치도 양구군 해안면 이현리 388-4 일원",
+   "kind": "지역특화",
+   "selected": 2022,
+   "status": "운영 중",
+   "crops": [
+    "딸기",
+    "토마토"
+   ],
+   "units": [
+    {
+     "label": "A동 딸기",
+     "teamArea": 4575.2,
+     "rentTeam": 31958790,
+     "rentPerM2": 6985
+    },
+    {
+     "label": "B-1동 토마토 등",
+     "teamArea": 4322.8,
+     "rentTeam": 30635160,
+     "rentPerM2": 7087
+    },
+    {
+     "label": "B-2동 토마토 등",
+     "teamArea": 4106.8,
+     "rentTeam": 31141920,
+     "rentPerM2": 7583
+    }
+   ],
+   "teamSize": "2~3명",
+   "rentMethod": "재산가액 1% + 매출연동 3%",
+   "rentNote": "기본임대료(2024 공시지가 반영) + 매출액 3% 연동",
+   "deposit": 5000000,
+   "lease": "1년 단위 재계약",
+   "age": "만 18~40세 미만",
+   "apply": "2025. 11. 공고(2026. 2. 입주)",
+   "contact": "양구군 농업지원과 스마트농업TF",
+   "source": {
+    "level": "공고 원문",
+    "title": "2026년도 양구군 지역특화 임대형 스마트팜 청년농업인 모집 공고",
+    "date": "2025-11-07",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4297"
+   },
+   "lat": 38.3122,
+   "lng": 128.1155,
+   "coordLevel": "리"
+  },
+  {
+   "id": "yeongdong-special",
+   "name": "영동 지역특화 임대형 스마트팜",
+   "sido": "충북",
+   "sigungu": "영동군",
+   "address": "충청북도 영동군 양산면 가곡리 715 일원",
+   "kind": "지역특화",
+   "selected": 2024,
+   "status": "모집 마감",
+   "crops": [
+    "토마토",
+    "오이",
+    "가지",
+    "멜론",
+    "딸기"
+   ],
+   "units": [
+    {
+     "label": "A·B·C동",
+     "teamArea": 4611,
+     "rentTeam": 6500000,
+     "rentPerM2": 1410
+    }
+   ],
+   "teamSize": "3명",
+   "rentMethod": "재산가액 1%",
+   "rentNote": "공시지가 및 시가표준액의 1%(1팀당 650만 원 내외). 지열 히트펌프 전기요금은 팀별 분할",
+   "deposit": 4500000,
+   "lease": "3년(2027. 4. 1.~2030. 3. 31.)",
+   "age": "만 18~40세 미만",
+   "apply": "2026. 11.~12. 10.(마감)",
+   "contact": "영동군 스마트농업과",
+   "source": {
+    "level": "공고 원문",
+    "title": "영동군 지역특화 임대형 스마트팜 청년농업인 모집 공고",
+    "date": "2026-11-12",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4558"
+   },
+   "lat": 36.144,
+   "lng": 127.6423,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "yeongdong-illite",
+   "name": "영동 청년임대 일라이트 스마트팜",
+   "sido": "충북",
+   "sigungu": "영동군",
+   "address": "충청북도 영동군 양산면 가곡리 694 일원",
+   "kind": "지자체",
+   "selected": null,
+   "status": "모집 마감",
+   "crops": [
+    "토마토",
+    "오이",
+    "가지",
+    "멜론",
+    "딸기"
+   ],
+   "units": [
+    {
+     "label": "청년임대동",
+     "teamArea": 4349,
+     "rentTeam": 6500000,
+     "rentPerM2": 1495
+    }
+   ],
+   "teamSize": "3명",
+   "rentMethod": "재산가액 1%",
+   "rentNote": "공시지가 및 시가표준액의 1%(1팀당 650만 원 내외)",
+   "deposit": 4500000,
+   "lease": "3년(2027. 4. 1.~2030. 3. 31.)",
+   "age": "만 18~45세(관내 거주자 65세 미만)",
+   "apply": "2026. 11.~12. 10.(마감)",
+   "contact": "영동군 스마트농업과",
+   "source": {
+    "level": "공고 원문",
+    "title": "영동군 청년임대 일라이트 스마트팜 청년농업인 모집 공고",
+    "date": "2026-11-12",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4556"
+   },
+   "lat": 36.148,
+   "lng": 127.6483,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "yeongdong-alcheon",
+   "name": "영동 알천터 스마트팜",
+   "sido": "충북",
+   "sigungu": "영동군",
+   "address": "충청북도 영동군 학산면 봉소리 1055 일원",
+   "kind": "지자체",
+   "selected": null,
+   "status": "모집 마감",
+   "crops": [
+    "토마토"
+   ],
+   "units": [
+    {
+     "label": "1인 1동",
+     "teamArea": 1513,
+     "rentTeam": 2437660,
+     "rentPerM2": 1611
+    }
+   ],
+   "teamSize": "1명(1인 1동)",
+   "rentMethod": "재산가액 1%",
+   "rentNote": "연 243만 7,660원 정도, 재해복구 공제회비 별도. 영동군 거주 요건 충족 시 만 65세 미만까지",
+   "deposit": null,
+   "lease": "계약일~2029. 6. 30.(3년)",
+   "age": "만 18~45세 미만(관내 거주자 65세 미만)",
+   "apply": "2026. 3. 재공고(마감)",
+   "contact": "영동군",
+   "source": {
+    "level": "공고 원문",
+    "title": "2026년 영동 알천터 스마트팜 임대농업인 모집 재공고",
+    "date": "2026-03-16",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4352"
+   },
+   "lat": 36.0876,
+   "lng": 127.6852,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "buyeo",
+   "name": "부여 임대형 스마트팜",
+   "sido": "충남",
+   "sigungu": "부여군",
+   "address": "충청남도 부여군 규암면 합송리 2-9 일원",
+   "kind": "지자체",
+   "selected": null,
+   "status": "모집 마감",
+   "crops": [
+    "토마토"
+   ],
+   "units": [
+    {
+     "label": "토마토 3구획",
+     "teamArea": 3675,
+     "rentTeam": 1782760,
+     "rentPerM2": 485
+    }
+   ],
+   "teamSize": "2~3명",
+   "rentMethod": "경작특례",
+   "rentNote": "충남 경지면적당 농작물 수입의 10%(213.3원) × (임대 3,675㎡ + 공용 504㎡) × 2(토지·온실)",
+   "deposit": 5000000,
+   "lease": "1년 + 1년씩 2회 연장(최대 3년)",
+   "age": "만 18~45세 미만",
+   "apply": "2026. 9. 재공고(마감)",
+   "contact": "부여군 농업정책과 스마트농업팀",
+   "source": {
+    "level": "공고 원문",
+    "title": "부여군 임대형 스마트팜 청년농업인 모집 재공고",
+    "date": "2026-09-22",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4532"
+   },
+   "lat": 36.2848,
+   "lng": 126.877,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "ongjin",
+   "name": "옹진 청년임대형 스마트팜",
+   "sido": "인천",
+   "sigungu": "옹진군",
+   "address": "인천광역시 옹진군 영흥면 내리 496-129",
+   "kind": "지자체",
+   "selected": null,
+   "status": "운영 중",
+   "crops": [
+    "작물 자유(신청 시 제출)"
+   ],
+   "units": [
+    {
+     "label": "1인 1동",
+     "teamArea": 1248,
+     "rentTeam": 273811,
+     "rentPerM2": 219
+    }
+   ],
+   "teamSize": "1명(1인 1동)",
+   "rentMethod": "경작특례",
+   "rentNote": "경기 농가별 단위면적당 농작물 수입(2,194원) × 1,248㎡ × 0.1, 약 27만 원",
+   "deposit": null,
+   "lease": "5년 + 5년 연장 가능",
+   "age": "만 18~49세",
+   "apply": "2025. 7. 24.~8. 8.(마감)",
+   "contact": "옹진군 농정과",
+   "source": {
+    "level": "공고 원문",
+    "title": "옹진군 미래산업 청년임대형 스마트팜 청년농업인 모집공고",
+    "date": "2025-07-25",
+    "url": "https://www.smartfarmkorea.net/board/view.do?menuId=M110502&searchBbsId=BBSMSTR_000000000021&searchNttId=4247"
+   },
+   "lat": 37.2714,
+   "lng": 126.4933,
+   "coordLevel": "리"
+  },
+  {
+   "id": "goheung",
+   "name": "고흥 스마트팜 혁신밸리 청년임대온실",
+   "sido": "전남",
+   "sigungu": "고흥군",
+   "address": "전라남도 고흥군 도덕면 스마트팜길 74",
+   "kind": "혁신밸리",
+   "selected": null,
+   "status": "운영 중",
+   "crops": [
+    "토마토",
+    "딸기",
+    "멜론"
+   ],
+   "units": [
+    {
+     "label": "팀(3명)",
+     "teamArea": 4800,
+     "rentPersonMin": 430000,
+     "rentPersonMax": 570000,
+     "rentPerM2": [
+      269,
+      356
+     ]
+    }
+   ],
+   "teamSize": "3명",
+   "rentMethod": "경작특례",
+   "rentNote": "전남 농가별 단위면적당 농작물 수입의 1/10, 1인당 약 43~57만 원/년('25년 기준). 1인 약 1,600㎡(공용 포함)",
+   "deposit": null,
+   "lease": "3년 이내",
+   "age": "만 18~39세",
+   "apply": "보육센터 수료생 우선(매년 4팀 12명)",
+   "contact": "고흥군 스마트팜사업소 061-830-5049",
+   "source": {
+    "level": "공식 누리집",
+    "title": "전남 스마트팜 혁신밸리 > 청년임대온실",
+    "date": "2025",
+    "url": "https://innovalley.smartfarmkorea.net/goheung/con/contents.do?cmsSeq=26"
+   },
+   "lat": 34.5766,
+   "lng": 127.1841,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "gimje",
+   "name": "김제 스마트팜 혁신밸리 임대형 스마트팜",
+   "sido": "전북",
+   "sigungu": "김제시",
+   "address": "전북특별자치도 김제시 백구면 황토로 1079",
+   "kind": "혁신밸리",
+   "selected": null,
+   "status": "운영 중",
+   "crops": [
+    "과채류"
+   ],
+   "units": [
+    {
+     "label": "팀(3명)",
+     "teamArea": 3967,
+     "rentPerson": 350000,
+     "rentPerM2": 265
+    }
+   ],
+   "teamSize": "3명",
+   "rentMethod": "경작특례",
+   "rentNote": "보도: 공유재산 경작용 대부료 기준 1인당 연 약 35만 원, 팀당 약 1,200평. 공고 원문 미확인",
+   "deposit": null,
+   "lease": "최대 3년",
+   "age": "만 18~40세 미만",
+   "apply": "2026. 3. 공고(마감)",
+   "contact": "김제시 스마트유통과 063-540-3348",
+   "source": {
+    "level": "보도",
+    "title": "김제시 '스마트팜 혁신밸리' 임대형 스마트팜 입주 청년농 모집(프레시안)",
+    "date": "2026-03-09",
+    "url": "https://www.pressian.com/pages/articles/2026030910071638182"
+   },
+   "lat": 35.8919,
+   "lng": 126.9662,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "hampyeong",
+   "name": "함평 청년 임대형 스마트팜",
+   "sido": "전남",
+   "sigungu": "함평군",
+   "address": "전라남도 함평군 함평읍 수호리 1048 일원",
+   "kind": "지자체",
+   "selected": null,
+   "status": "모집 마감",
+   "crops": [
+    "딸기"
+   ],
+   "units": [
+    {
+     "label": "1인",
+     "teamArea": 1570,
+     "rentPerson": 120000,
+     "rentPerM2": 76
+    }
+   ],
+   "teamSize": "1명",
+   "rentMethod": "확인 안 됨",
+   "rentNote": "보도: 월 1만 원(연 12만 원), 1명당 약 450~500평, 전체 6,140.8㎡ 4구역. 공고 원문 미확인",
+   "deposit": null,
+   "lease": "3년",
+   "age": "공고 참조",
+   "apply": "2026. 12. 4. 마감",
+   "contact": "함평군 농업정책실 스마트농업팀 061-320-1872",
+   "source": {
+    "level": "보도",
+    "title": "함평군, 연 12만 원 '임대형 스마트팜' 청년농 모집(CNB뉴스 등)",
+    "date": "2026-11",
+    "url": "https://www.cnbnews.com/news/articleView.html?idxno=1024492"
+   },
+   "lat": 35.0464,
+   "lng": 126.5041,
+   "coordLevel": "리"
+  },
+  {
+   "id": "sangju",
+   "name": "상주 스마트팜 혁신밸리 임대형 스마트팜",
+   "sido": "경북",
+   "sigungu": "상주시",
+   "address": "경상북도 상주시 사벌국면 상풍로 604-61",
+   "kind": "혁신밸리",
+   "selected": null,
+   "status": "운영 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 보육센터 수료생 우선 선발",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "공식 누리집(임대료 없음)",
+    "title": "상주 스마트팜 혁신밸리 임대형 스마트팜",
+    "date": null,
+    "url": "https://innovalley.smartfarmkorea.net/sangju/con/contents.do?cmsSeq=25"
+   },
+   "lat": 36.4799,
+   "lng": 128.223,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "miryang-valley",
+   "name": "밀양 스마트팜 혁신밸리 임대형 스마트팜",
+   "sido": "경남",
+   "sigungu": "밀양시",
+   "address": "경상남도 밀양시 삼랑진읍 임천리 1285",
+   "kind": "혁신밸리",
+   "selected": null,
+   "status": "운영 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 보육센터 수료생 우선 선발",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "밀양 스마트팜 혁신밸리 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 35.432,
+   "lng": 128.8308,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "miryang",
+   "name": "밀양 지역특화 임대형 스마트팜",
+   "sido": "경남",
+   "sigungu": "밀양시",
+   "address": "경상남도 밀양시 삼랑진읍 임천리 일원",
+   "kind": "지역특화",
+   "selected": 2023,
+   "status": "운영 중",
+   "crops": [
+    "토마토",
+    "파프리카"
+   ],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 2026. 12. 준공, 4ha 온실 2동, 5팀 15명 입주(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "밀양 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 35.426,
+   "lng": 128.8368,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "yeongcheon",
+   "name": "영천 지역특화 임대형 스마트팜",
+   "sido": "경북",
+   "sigungu": "영천시",
+   "address": "경상북도 영천시 금호읍 구암리 706 일원",
+   "kind": "지역특화",
+   "selected": 2022,
+   "status": "운영 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 유리온실 7동, 7팀 20명, 1인 약 500~600평, 3년(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "영천 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 35.9236,
+   "lng": 128.8964,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "sinan",
+   "name": "신안 지역특화 임대형 스마트팜",
+   "sido": "전남",
+   "sigungu": "신안군",
+   "address": "전라남도 신안군 도초면 발매리 일원",
+   "kind": "지역특화",
+   "selected": 2022,
+   "status": "운영 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 약 4만㎡, 10팀, 팀당 약 1,200평(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "신안 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 34.7034,
+   "lng": 125.9255,
+   "coordLevel": "리"
+  },
+  {
+   "id": "jangsu",
+   "name": "장수 지역특화 임대형 스마트팜",
+   "sido": "전북",
+   "sigungu": "장수군",
+   "address": "전북특별자치도 장수군 장수읍 두산리 834-1 일원",
+   "kind": "지역특화",
+   "selected": 2022,
+   "status": "확인 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 온실 3동(4ha), 보육센터 수료생 우선(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "장수 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 35.6291,
+   "lng": 127.5136,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "jecheon",
+   "name": "제천 지역특화 임대형 스마트팜",
+   "sido": "충북",
+   "sigungu": "제천시",
+   "address": "충청북도 제천시 천남동 일원",
+   "kind": "지역특화",
+   "selected": 2020,
+   "status": "확인 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 스마트온실 4.4ha 계획(2019 보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "제천 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 37.1266,
+   "lng": 128.185,
+   "coordLevel": "리"
+  },
+  {
+   "id": "yecheon",
+   "name": "예천 지역특화 임대형 스마트팜",
+   "sido": "경북",
+   "sigungu": "예천군",
+   "address": "경상북도 예천군 지보면 매창리 182 일원",
+   "kind": "지역특화",
+   "selected": 2024,
+   "status": "조성 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 공사 2025. 9.~2026. 12., 8팀(팀당 3명) 예정(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "예천 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 36.5522,
+   "lng": 128.3956,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "yeongam",
+   "name": "영암 지역특화 임대형 스마트팜",
+   "sido": "전남",
+   "sigungu": "영암군",
+   "address": "전라남도 영암군 덕진면 장선리 일원",
+   "kind": "지역특화",
+   "selected": 2024,
+   "status": "조성 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 철골 유리온실 4ha, 1인 300~500평 예정(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "영암 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 34.8289,
+   "lng": 126.7045,
+   "coordLevel": "읍면"
+  },
+  {
+   "id": "seosan",
+   "name": "서산 지역특화 임대형 스마트팜",
+   "sido": "충남",
+   "sigungu": "서산시",
+   "address": "충청남도 서산시(정확한 위치 미공개)",
+   "kind": "지역특화",
+   "selected": 2024,
+   "status": "조성 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 위치 미확인, 시 단위로 표시",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "서산 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 36.7845,
+   "lng": 126.4503,
+   "coordLevel": "시군"
+  },
+  {
+   "id": "yangyang",
+   "name": "양양 지역특화 임대형 스마트팜",
+   "sido": "강원",
+   "sigungu": "양양군",
+   "address": "강원특별자치도 양양군 손양면 학포리 일원",
+   "kind": "지역특화",
+   "selected": 2025,
+   "status": "조성 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 4ha, 2029년까지 조성(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "양양 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 38.0714,
+   "lng": 128.6578,
+   "coordLevel": "리"
+  },
+  {
+   "id": "jeju",
+   "name": "제주 지역특화 임대형 스마트팜",
+   "sido": "제주",
+   "sigungu": "제주시",
+   "address": "제주특별자치도 제주시 애월읍 봉성리 일원",
+   "kind": "지역특화",
+   "selected": 2025,
+   "status": "조성 중",
+   "crops": [],
+   "units": [],
+   "teamSize": null,
+   "rentMethod": "확인 안 됨",
+   "rentNote": "임대료 공고 원문 미확인. 4ha, 2027 준공 목표, 1인 약 1,500㎡ 24명 예정(보도)",
+   "deposit": null,
+   "lease": null,
+   "age": null,
+   "apply": null,
+   "contact": null,
+   "source": {
+    "level": "확인 안 됨",
+    "title": "제주 지역특화 임대형 스마트팜",
+    "date": null,
+    "url": null
+   },
+   "lat": 33.3971,
+   "lng": 126.3297,
+   "coordLevel": "리"
+  }
+ ]
+}

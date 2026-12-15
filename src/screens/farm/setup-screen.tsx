@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROPS, won } from '@/sim/farm-plan';
-import { controlsOf, CURTAIN_OUT_BELOW, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
+import { controlsOf, CURTAIN_OUT_BELOW, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
@@ -39,6 +39,16 @@ function Choice<V extends number | null>({ opts, value, onPick }: { opts: { v: V
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** 설계에서 안 고른 장비의 설정 자리 (눌리지 않음) */
+function NoEquip({ text }: { text: string }) {
+  'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
+  return (
+    <View accessibilityState={{ disabled: true }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.surface, opacity: 0.55 }}>
+      <T size={12} color={P.sub}>{text}</T>
     </View>
   );
 }
@@ -102,15 +112,15 @@ export default function SetupScreen() {
   const solarW = Math.round(((my.solar[h] ?? 0) * 1e6) / 3600);
   const co2 = week.co2[slot];
   const raw = week.temp[slot] ?? 0;
-  const ventOpen = !night && raw > sp.ventDay ? Math.min(1, 0.3 + (raw - sp.ventDay) / 6) : 0;
+  const ventOpen = my.vent[slot] ?? 0;
   const heatOn = ctl.heater && sp.heatNight !== null && raw < sp.heatNight;
   const curtainOn = night && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
   const watering = hour >= 8 && hour < 16;
   const acts: { text: string; bg: string }[] = [];
   if (ventOpen) acts.push({ text: `천창 ${Math.round(ventOpen * 100)}% 열림`, bg: P.warnFill });
   if (curtainOn) acts.push({ text: '보온커튼 닫힘', bg: '#ECDCB4' });
-  if (heatOn) acts.push({ text: `히트펌프 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
-  if (watering) acts.push({ text: `관수 중 · ${['적게', '보통', '많이'][sp.waterPerDay]}`, bg: '#6EC1F0' });
+  if (heatOn) acts.push({ text: `${heaterName(plan)} 가동 · 목표 ${sp.heatNight}℃`, bg: P.heatFill });
+  if (watering) acts.push({ text: ctl.irr ? `관수 중 · ${['적게', '보통', '많이'][sp.waterPerDay]}` : '손으로 물 주는 중', bg: '#6EC1F0' });
 
   const tState = inT < 10 ? ['저온', P.bad] : inT < 13 ? ['조금 낮음', P.warn] : inT > 28 ? ['고온', P.bad] : ['적정', P.accent];
   const hState = hum >= 90 ? ['높음 · 병 주의', P.bad] : hum >= 84 ? ['조금 높음', P.warn] : ['적정', P.accent];
@@ -127,7 +137,7 @@ export default function SetupScreen() {
   const rent = plan.mode === 'rent';
   const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
   const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
-  const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${['기본', '표준', '고급'][plan.level]} 장비 · ${season}`;
+  const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
   const mm = Math.floor((hour - h) * 6) * 10;
   const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
 
@@ -171,7 +181,7 @@ export default function SetupScreen() {
         <GreenhouseArt
           width={artW}
           height={(artW * 230) / 390}
-          state={{ hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
+          state={{ heater: ctl.heater, hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
         />
         <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
           <View style={{ backgroundColor: P.overlay, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
@@ -206,17 +216,25 @@ export default function SetupScreen() {
           <T size={11} color={P.mute}>설정하면 장비가 알아서 움직여요</T>
         </View>
         <SetRow label={'밤 난방\n목표 온도'}>
-          <Choice
-            value={sp.heatNight}
-            onPick={(v) => update({ heatNight: v })}
-            opts={SETPOINT_OPTIONS.heatNight.map((v) => ({ v, label: v === null ? '끔' : `${v}℃`, off: v !== null && !ctl.heater }))}
-          />
+          {ctl.heater ? (
+            <Choice value={sp.heatNight} onPick={(v) => update({ heatNight: v })} opts={SETPOINT_OPTIONS.heatNight.map((v) => ({ v, label: v === null ? '끔' : `${v}℃` }))} />
+          ) : (
+            <NoEquip text="난방기 없음 · 설계에서 안 고른 장비예요" />
+          )}
         </SetRow>
         <SetRow label={'천창\n여는 온도'}>
-          <Choice value={sp.ventDay} onPick={(v) => update({ ventDay: v })} opts={SETPOINT_OPTIONS.ventDay.map((v) => ({ v, label: `${v}℃` }))} />
+          {ctl.vent ? (
+            <Choice value={sp.ventDay} onPick={(v) => update({ ventDay: v })} opts={SETPOINT_OPTIONS.ventDay.map((v) => ({ v, label: `${v}℃` }))} />
+          ) : (
+            <NoEquip text="천창 개폐기 없음 · 설계에서 안 고른 장비예요" />
+          )}
         </SetRow>
         <SetRow label="관수량">
-          <Choice value={sp.waterPerDay} onPick={(v) => update({ waterPerDay: v })} opts={SETPOINT_OPTIONS.waterPerDay.map((v) => ({ v, label: ['적게', '보통', '많이'][v] }))} />
+          {ctl.irr ? (
+            <Choice value={sp.waterPerDay} onPick={(v) => update({ waterPerDay: v })} opts={SETPOINT_OPTIONS.waterPerDay.map((v) => ({ v, label: ['적게', '보통', '많이'][v] }))} />
+          ) : (
+            <NoEquip text="관수 장비 없음 · 손으로 보통만큼 줘요" />
+          )}
         </SetRow>
         <SetRow label={'보온커튼\n밤 자동'}>
           <Pressable
@@ -224,7 +242,7 @@ export default function SetupScreen() {
             accessibilityState={{ checked: sp.curtainAuto, disabled: !ctl.curtain }}
             onPress={ctl.curtain ? () => update({ curtainAuto: !sp.curtainAuto }) : undefined}
             style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.surface, opacity: ctl.curtain ? 1 : 0.4 }}>
-            <T size={12} color={P.sub}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘` : '기본 장비엔 보온커튼이 없어요'}</T>
+            <T size={12} color={P.sub}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘` : '보온커튼 없음 · 설계에서 안 고른 장비예요'}</T>
             <View style={{ width: 44, height: 24, borderRadius: 999, backgroundColor: sp.curtainAuto && ctl.curtain ? P.accent : P.off }}>
               <View style={{ position: 'absolute', top: 3, left: sp.curtainAuto && ctl.curtain ? 23 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: P.surface }} />
             </View>
@@ -232,7 +250,7 @@ export default function SetupScreen() {
         </SetRow>
         <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <T size={13} color={P.sub}>이번 주 전기 난방비</T>
+            <T size={13} color={P.sub}>{ctl.heaterKind === 'oil' ? '이번 주 등유 난방비' : '이번 주 전기 난방비'}</T>
             <T size={13} w="bold">{`약 ${won(sumHeat(my))}`}</T>
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -244,7 +262,7 @@ export default function SetupScreen() {
             <T size={13} w="bold" color={risk[1]}>{risk[0]}</T>
           </View>
           <T size={10} color={P.faint} style={{ lineHeight: 14 }}>
-            게임 계산 · 비닐 1겹 난방부하계수 5.7kcal(6.6W)/㎡·h·℃, 다겹 보온 피복 열절감 60%(시설원예 에너지절감 가이드북 기준값), 농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값
+            {`게임 계산 · 비닐 1겹 난방부하계수 5.7kcal(6.6W)/㎡·h·℃, 다겹 보온 피복 열절감 60%(시설원예 에너지절감 가이드북 기준값), ${ctl.heaterKind === 'oil' ? '등유 8,740kcal/L(에너지열량 환산기준)·면세 실내등유 1,143원/L(오피넷 2025 경기) · 온풍기 효율 85%는 게임 설정값' : '농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값'}`}
           </T>
         </View>
       </View>

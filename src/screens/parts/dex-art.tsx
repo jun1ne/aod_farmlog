@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Svg, { Circle, Ellipse, Line, Path, Rect } from 'react-native-svg';
 
 import { FarmColors } from '@/constants/theme';
@@ -329,6 +330,29 @@ const ART: Record<DexArtKind, (c: string) => React.ReactNode> = {
     </>
   ),
   // 환기의 기본: 열린 천창 + 위로 빠지는 열기, 들어오는 바깥 공기
+  // 단순 제어와 복합 환경제어: 왼쪽은 센서 하나 → 장비 하나 선 둘, 오른쪽은 센서 셋이 가운데 판단으로 모였다가 장비 셋으로
+  control: (c) => (
+    <>
+      <Line x1="58" y1="14" x2="58" y2="78" stroke={c} strokeWidth="1.5" strokeDasharray="3 4" opacity={0.5} />
+      {[30, 60].map((y) => (
+        <Fragment key={y}>
+          <Circle cx="12" cy={y} r="6" fill="#FFFFFF" stroke={c} strokeWidth="2.5" />
+          <Line x1="18" y1={y} x2="38" y2={y} stroke={c} strokeWidth="2.5" strokeLinecap="round" />
+          <Path d={`M38 ${y - 4} l6 4 l-6 4`} stroke={c} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <Rect x="44" y={y - 6} width="10" height="12" rx="2" fill="#F2C94C" stroke={c} strokeWidth="2" />
+        </Fragment>
+      ))}
+      {[22, 45, 68].map((y) => (
+        <Fragment key={y}>
+          <Circle cx="68" cy={y} r="5" fill="#FFFFFF" stroke={c} strokeWidth="2.5" />
+          <Path d={`M73 ${y} Q80 ${y} 84 45`} stroke={c} strokeWidth="2" fill="none" />
+          <Path d={`M96 45 Q100 ${y} 106 ${y}`} stroke={c} strokeWidth="2" fill="none" />
+          <Rect x="106" y={y - 5} width="9" height="10" rx="2" fill="#F2C94C" stroke={c} strokeWidth="2" />
+        </Fragment>
+      ))}
+      <Rect x="83" y="37" width="14" height="16" rx="4" fill={c} />
+    </>
+  ),
   ventBasic: (c) => (
     <>
       <House color={c} />

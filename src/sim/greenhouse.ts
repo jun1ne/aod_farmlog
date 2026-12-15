@@ -9,10 +9,15 @@
  * 난방비 근거: 난방부하계수 비닐 1겹 5.7 kcal/㎡·h·℃(= 6.6 W), 유리 1겹 5.3 kcal(= 6.2 W), 보온커튼 열절감 60%
  * (농진청 시설원예 에너지절감 가이드북, 김동선·정용현 2017 재인용). 피복 면적 = 바닥 × 1.4, 히트펌프 효율 3은 게임 설정값,
  * 농사용 전기 65.9원/kWh.
+ * 온풍기(등유): 등유 총발열량 8,740 kcal/L (에너지법 시행규칙 별표 에너지열량 환산기준), 면세 실내등유 1,143원/L
+ * (오피넷 면세유 평균판매가격 2025년 연간 · 경기), 온풍기 효율 85%는 게임 설정값.
+ *
+ * 설계에서 사지 않은 장비는 쓸 수 없음 (12-14 결정): 천창 없으면 환기 안 됨, 관수 장비 없으면 손으로 보통만큼,
+ * 보온커튼·난방기 없으면 커튼·난방 안 됨. 복합 제어기는 햇빛이 강하면 환기 온도보다 3℃ 먼저 천창을 엶 (게임 설정값).
  */
 import { adjustEnvironment, type EventChoice, type EventKind, type WeekData } from '@/engine';
 
-import type { FarmPlan } from './farm-plan';
+import type { FarmPlan, HeaterKind } from './farm-plan';
 import { rentAreaOf } from './rental';
 
 export type Setpoints = {
@@ -31,9 +36,20 @@ export const CURTAIN_OUT_BELOW = 10;
 
 export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true };
 
-/** 운영을 시작할 때 설정값: 난방기가 없는 장비면 밤 난방은 끔 */
+/** 운영을 시작할 때 설정값: 난방기가 없으면 밤 난방 끔, 보온커튼이 없으면 커튼 자동 끔 */
 export function setpointsFor(plan: FarmPlan): Setpoints {
-  return controlsOf(plan).heater ? DEFAULT_SETPOINTS : { ...DEFAULT_SETPOINTS, heatNight: null };
+  return fitSetpoints(plan, DEFAULT_SETPOINTS);
+}
+
+/** 없는 장비의 설정은 끄거나 보통으로 */
+export function fitSetpoints(plan: FarmPlan, sp: Setpoints): Setpoints {
+  const c = controlsOf(plan);
+  return {
+    ...sp,
+    heatNight: c.heater ? sp.heatNight : null,
+    curtainAuto: c.curtain ? sp.curtainAuto : false,
+    waterPerDay: c.irr ? sp.waterPerDay : 1,
+  };
 }
 
 export const SETPOINT_OPTIONS = {
@@ -46,17 +62,29 @@ export const SETPOINT_OPTIONS = {
 const SLOTS = 336;
 const ELECTRIC_WON_KWH = 65.9;
 const HEAT_PUMP_COP = 3;
+const KEROSENE_KCAL_L = 8740;
+const KEROSENE_WON_L = 1143;
+const OIL_HEATER_EFF = 0.85;
+/** 복합 제어기: 바깥 일사가 이 값(MJ/㎡·h, 약 560 W/㎡) 이상이면 미리 환기 (게임 설정값) */
+const STRONG_SUN_MJ = 2;
+const EARLY_VENT_C = 3;
 
 export function isNightSlot(slot: number) {
   const hr = Math.floor(slot / 2) % 24;
   return hr >= 18 || hr < 7;
 }
 
-/** 장비 수준으로 쓸 수 있는 제어 */
+/** 산 장비로 쓸 수 있는 제어 (임대형은 다 갖춘 온실) */
 export function controlsOf(plan: FarmPlan) {
-  const rent = plan.mode === 'rent';
-  return { heater: rent || plan.level >= 1, curtain: rent || plan.level >= 1 };
+  if (plan.mode === 'rent') return { vent: true, irr: true, curtain: true, heater: true, heaterKind: 'hp' as HeaterKind, complex: false };
+  const b = plan.bought ?? [];
+  const has = (k: 'vent' | 'irr' | 'curtain') => plan.equip[k] || b.includes(k);
+  const heaterKind: HeaterKind = plan.heat === 'hp' ? 'hp' : plan.heat === 'oil' || b.includes('oil') ? 'oil' : 'none';
+  return { vent: has('vent'), irr: has('irr'), curtain: has('curtain'), heater: heaterKind !== 'none', heaterKind, complex: plan.ctl === 'complex' };
 }
+
+/** 난방기 이름 (재생 기록·배지) */
+export const heaterName = (plan: FarmPlan) => (controlsOf(plan).heaterKind === 'oil' ? '온풍기' : '히트펌프');
 
 function heatLossW(plan: FarmPlan) {
   const area = plan.mode === 'rent' ? rentAreaOf(plan) : plan.area;
@@ -73,6 +101,10 @@ export type MyWeek = {
   outside: number[];
   /** 그 주 일사 (MJ/㎡, 1시간 168개) */
   solar: number[];
+  /** 칸별 천창 열림 (0~1) */
+  vent: number[];
+  /** 칸별: 복합 제어기가 햇빛 때문에 미리 연 칸 */
+  early: boolean[];
 };
 
 /**
@@ -95,11 +127,13 @@ export function simulateWeek(
   const lossW = heatLossW(plan);
   const temp: (number | null)[] = [];
   const heatWon: number[] = [];
+  const vent: number[] = [];
+  const early: boolean[] = [];
   for (let i = 0; i < SLOTS; i++) {
     const raw = week.temp[i];
     const out = outside[Math.floor(i / 2)] ?? raw ?? 10;
     let t = raw;
-    let cost = 0;
+    let cost = 0, open = 0, pre = false;
     if (t !== null) {
       // 보온커튼: 밤에 바깥이 10℃ 아래면 자동으로 닫힘 (화면 시안)
       const curtain = isNightSlot(i) && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
@@ -107,24 +141,35 @@ export function simulateWeek(
       // 난방은 시각과 상관없이 설정 온도 아래로 내려가면 켜짐 (늦가을엔 해 뜬 직후가 가장 추움)
       if (ctl.heater && sp.heatNight !== null && t < sp.heatNight) {
         const kw = (lossW * Math.max(0, sp.heatNight - out) * (curtain ? 0.4 : 1)) / 1000;
-        cost = (kw / HEAT_PUMP_COP) * ELECTRIC_WON_KWH * 0.5;
+        cost = ctl.heaterKind === 'oil'
+          ? ((kw * 860 * 0.5) / (KEROSENE_KCAL_L * OIL_HEATER_EFF)) * KEROSENE_WON_L
+          : (kw / HEAT_PUMP_COP) * ELECTRIC_WON_KWH * 0.5;
         t = sp.heatNight;
-      } else if (!isNightSlot(i) && t > sp.ventDay) {
-        t = Math.max(out + 2, sp.ventDay + (t - sp.ventDay) * 0.4);
+      } else if (ctl.vent && !isNightSlot(i)) {
+        // 복합 제어기: 햇빛이 강하면 환기 온도보다 먼저 엶
+        const sunny = ctl.complex && (solar[Math.floor(i / 2)] ?? 0) >= STRONG_SUN_MJ;
+        const at = sunny ? sp.ventDay - EARLY_VENT_C : sp.ventDay;
+        if (t > at) {
+          pre = sunny && t <= sp.ventDay;
+          open = Math.min(1, 0.3 + (t - at) / 6);
+          t = Math.max(out + 2, at + (t - at) * 0.4);
+        }
       }
       t = Math.round(t * 10) / 10;
     }
     temp.push(t);
     heatWon.push(cost);
+    vent.push(open);
+    early.push(pre);
   }
   // 관수량: 보통보다 많이 주면 습도 +5%p, 적게 주면 −5%p (게임 설정값, 화면 시안)
-  let humidity = week.humidity.map((h) => (h === null ? null : Math.max(0, Math.min(100, h + (sp.waterPerDay - 1) * 5))));
+  let humidity = week.humidity.map((h) => (h === null ? null : Math.max(0, Math.min(100, h + ((ctl.irr ? sp.waterPerDay : 1) - 1) * 5))));
   if (choice) {
     const env = adjustEnvironment({ temp, humidity, light: week.light }, [], choice.choice);
     for (let i = choice.fromSlot; i < SLOTS; i++) temp[i] = env.temp[i];
     humidity = humidity.map((h, i) => (i >= choice.fromSlot ? env.humidity[i] : h));
   }
-  return { temp, humidity, heatWon, outside, solar };
+  return { temp, humidity, heatWon, outside, solar, vent, early };
 }
 
 /** 그 주에 처음 생기는 이슈 (재생을 멈출 곳) */

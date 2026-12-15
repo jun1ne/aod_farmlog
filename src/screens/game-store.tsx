@@ -57,6 +57,8 @@ type GameContextValue = {
   devFinish: () => void;
   /** 지금까지 모든 판에서 모은 도감 카드 이름 */
   collected: string[];
+  /** 진행 밖에서 얻는 도감 카드 (예: 설계에서 제어기를 고르면 '단순 제어와 복합 환경제어') */
+  collect: (names: string[]) => void;
   /** 조합별 최고 기록 */
   records: RecordBook;
   /** 방금 끝난 판이 기록에 어떻게 반영됐는지 (결과 화면용) */
@@ -231,6 +233,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       commit(next);
     },
     collected,
+    collect: (names: string[]) => {
+      const merged = union(collected, names);
+      if (merged.length === collected.length) return;
+      setCollected(merged);
+      save(KEY.dex, merged);
+    },
     records,
     lastResult,
   };

@@ -134,7 +134,7 @@ function planLine(plan: FarmPlan) {
     plan.structure === 'multi' ? '연동' : '단동',
     plan.cover === 'glass' ? '유리' : '비닐',
     plan.method === 'hydro' ? '수경' : '토경',
-    ['기본', '표준', '고급'][plan.level] + ' 장비',
+    `${plan.ctl === 'complex' ? '복합' : '단순'} 제어`,
     season,
     `${plan.area.toLocaleString()}㎡`,
   ].join(' · ');
