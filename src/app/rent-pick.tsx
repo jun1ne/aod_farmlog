@@ -1,1 +1,1 @@
-export { default } from '@/screens/farm/rent-map-screen';
+export { default } from '@/screens/farm/rent-calc-screen';

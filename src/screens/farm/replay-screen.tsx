@@ -87,6 +87,8 @@ export default function ReplayScreen() {
   }
 
   const slot = h * 2;
+  // 농가 기록이 비어 이웃 농가·기상청 등으로 채운 시각 (서우님 데이터 estimated[])
+  const estNow = !!data.estimated[idx]?.[h];
   const day = Math.floor(h / 24), hr = h % 24;
   const night = isNightSlot(slot);
   const date = addDays(week.startDate, day);
@@ -231,8 +233,8 @@ export default function ReplayScreen() {
 
       <View style={{ paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
-          { name: '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
-          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: `${regionOf(plan.region).name.split(' ').at(-1)} 농가 바깥`, color: P.mute },
+          { name: estNow ? '내 온실 · 추정' : '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
+          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: estNow ? '추정 구간' : `${regionOf(plan.region).name.split(' ').at(-1)} 농가 센서`, color: estNow ? P.warn : P.mute },
           { name: '습도', value: `${humNow}%`, state: humNow >= 90 ? '병 주의' : '적정', color: humNow >= 90 ? P.warn : P.accent },
           { name: '난방비', value: won(cost), state: '이번 주 누적', color: P.mute },
         ].map((x) => (
@@ -248,7 +250,7 @@ export default function ReplayScreen() {
         <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingBottom: 2 }}>
           <Legend color={C_MINE} label="내 온실" />
           <Legend color={C_REAL} label="실제 농부 기록" dashed />
-          <Legend color={C_OUT} label="바깥(기상청)" />
+          <Legend color={C_OUT} label="바깥(농가 센서)" />
         </View>
         <TempChart my={my.temp} record={week.temp} outside={my.outside} upto={h} startDate={week.startDate} />
       </View>
@@ -277,7 +279,7 @@ export default function ReplayScreen() {
               <View style={{ backgroundColor: P.badFill, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
                 <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
               </View>
-              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (기상청 실측)`}</T>
+              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (농가 바깥 센서${estNow ? ' · 추정' : ''})`}</T>
             </View>
             <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
             <View style={{ gap: 5, marginTop: 8 }}>

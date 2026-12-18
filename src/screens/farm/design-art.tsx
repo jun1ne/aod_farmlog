@@ -151,7 +151,8 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
   const g = designGeometry(plan);
   const rent = plan.mode === 'rent';
   // 고른 장비만 그림 (임대형은 다 갖춘 온실)
-  const has = (k: 'vent' | 'irr' | 'curtain' | 'co2' | 'screen') => rent || plan.equip[k];
+  const has = (k: 'vent' | 'irr' | 'curtain' | 'co2' | 'screen') =>
+    rent || (k === 'curtain' ? plan.curtain !== 'none' : k === 'screen' ? plan.curtain === 'peAl2' : plan.equip[k]);
   const heater = rent || plan.heat === 'oil' || plan.heat === 'hp';
   const warm = plan.season === 'spring' || plan.season === 'summer';
   const spring = plan.season === 'spring';

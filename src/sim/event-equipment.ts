@@ -3,7 +3,8 @@
  *
  * 선택지 표(src/engine/event-choices.ts, 담당: 박서우)는 그대로 두고, 여기서 "이 선택지는 이 장비가 있어야 함"만 이어 줌.
  * 장비가 없는 온실이 그 선택지를 고르면 장비를 함께 들임 (지원 없이 내 돈, 다음 주부터 설정에서 씀).
- * 이어 준 것: 커튼 치기 → 보온커튼, 난방 더 하기 → 온풍기, 환기 → 천창 개폐기, 차광막 → AL 스크린.
+ * 이어 준 것: 커튼 치기 → 보온커튼(1층), 난방 더 하기 → 온풍기, 환기 → 천창 개폐기.
+ * (12-15 난방기는 설계에서 꼭 고르게 돼서 '난방 더 하기'는 실제로는 안 붙음. 차광막은 선택지 비용에 든 차광망이라 뺌)
  */
 import type { EventKind } from '@/engine';
 
@@ -12,7 +13,7 @@ import { controlsOf } from './greenhouse';
 
 const NEED: Partial<Record<EventKind, Record<string, BuyKey[]>>> = {
   cold: { curtain: ['curtain'], heat: ['oil'] },
-  heat: { 'vent-max': ['vent'], 'vent-shade': ['vent', 'screen'] },
+  heat: { 'vent-max': ['vent'], 'vent-shade': ['vent'] },
   humid: { 'vent-time': ['vent'], leaf: ['vent'] },
 };
 

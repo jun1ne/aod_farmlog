@@ -8,11 +8,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { EventChoice } from '@/engine';
 
 import { DEFAULT_PLAN, investmentOf, migratePlan, type BuyKey, type FarmPlan } from './farm-plan';
-import { DEFAULT_SETPOINTS, fitSetpoints, SETPOINT_OPTIONS, setpointsFor, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
+import { DEFAULT_SETPOINTS, findIssue, fitSetpoints, SETPOINT_OPTIONS, setpointsFor, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
-const VERSION = 3; // 12-12 엔진 합치기로 GameState 모양이 바뀜(2) · 12-15 파주 기록 → 지역 농가 기록으로 바뀌어 예전 판·리포트와 맞지 않음(3)
+const VERSION = 3; // 12-12 엔진 합치기로 GameState 모양이 바뀜(2) · 12-15 파주 → 농진청 대표 농가 기록(3)
 
 type Saved = {
   version: number;
@@ -56,6 +56,8 @@ type FarmContextValue = {
   saveReport: () => void;
   /** 개발용: 남은 주를 지금 설정값 그대로(이슈 대응·방제 없이) 한 번에 돌림 */
   skipToEnd: () => void;
+  /** 위기(이슈)나 병해충 발생이 없는 주를 지금 설정값 그대로 진행. 진행한 주 수를 돌려줌 */
+  skipQuiet: () => number;
 };
 
 const FarmContext = createContext<FarmContextValue | null>(null);
@@ -76,7 +78,14 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .then((raw) => {
         if (!raw) return;
         const s = JSON.parse(raw) as Saved;
-        if (s.version !== VERSION) return;
+        if (s.version !== VERSION) {
+          // 예전 판은 온실 기록이 달라 이어 할 수 없음 → 설계·지난 리포트만 살리고 처음부터
+          if (s.version === 2) {
+            setPlan(migratePlan(s.plan));
+            setReports(s.reports ?? []);
+          }
+          return;
+        }
         const plan0 = migratePlan(s.plan);
         setPlan(plan0);
         setStarted(s.started);
@@ -153,6 +162,29 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
   }, [plan, core, weekIndex, setpoints, pestPlan, totalWeeks]);
 
+  const skipQuiet = useCallback(() => {
+    const data = seasonData(plan);
+    let c = core, pp = pestPlan;
+    const out: WeekResult[] = [];
+    for (let i = weekIndex; i < totalWeeks; i++) {
+      const my = simulateWeek(data.weeks[i], i, plan, setpoints, data.weather);
+      if (findIssue(my)) break; // 위기가 있는 주는 직접 재생해서 대응
+      const r = runWeek(plan, c, i, my, setpoints, pp);
+      c = r.core;
+      out.push(r.result);
+      pp = null;
+      if (r.result.outbreaks.length) break; // 병해충이 생기면 멈춰서 방제를 고르게
+    }
+    if (!out.length) return 0;
+    const end = weekIndex + out.length;
+    setCore(c);
+    setResults((r) => [...r, ...out]);
+    setWeekIndex(end);
+    setPestPlan(null);
+    if (end >= totalWeeks) setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
+    return out.length;
+  }, [plan, core, weekIndex, setpoints, pestPlan, totalWeeks]);
+
   const saveReport = useCallback(() => {
     const at = new Date().toISOString().slice(0, 10);
     setReports((r) => (r.some((x) => x.at === at && JSON.stringify(x.plan) === JSON.stringify(plan)) ? r : [...r, { at, plan, own: investmentOf(plan).own }]));
@@ -169,7 +201,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const value: FarmContextValue = {
     ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
     core, results, setpoints, pestPlan, reports,
-    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport, skipToEnd,
+    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport, skipToEnd, skipQuiet,
   };
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;
 }

@@ -26,12 +26,17 @@ export type Cover = 'vinyl' | 'glass';
 export type Method = 'soil' | 'hydro';
 /** 제어기: 단순(간편제어관리) · 복합 환경관리 */
 export type Controller = 'simple' | 'complex';
-/** 난방기: 없음 · 온풍기(등유) · 히트펌프(+보조 온풍기) */
+/**
+ * 난방기: 온풍기(등유) · 히트펌프(+보조 온풍기). 12-15: 토마토는 겨울에 난방 없이는 얼어 죽어서 '없음'을 뺌 (서우님 요청).
+ * 'none'은 예전 저장본·난방기 없는 상태 표시에만 씀
+ */
 export type HeaterKind = 'none' | 'oil' | 'hp';
-/** 넣고 뺄 수 있는 장비 (현대화 장비 · 보온·차광) */
-export type EquipKey = 'vent' | 'fan' | 'irr' | 'co2' | 'spray' | 'cart' | 'curtain' | 'screen';
-/** 운영 중에 들일 수 있는 것: 장비 또는 온풍기 */
-export type BuyKey = EquipKey | 'oil';
+/** 보온커튼: 없음 · 1층(PE) · 2층(PE+알루미늄) — 난방부하계수는 src/engine/house.ts HEAT_LOSS_KCAL (12-15) */
+export type CurtainKind = 'none' | 'pe1' | 'peAl2';
+/** 넣고 뺄 수 있는 장비 (현대화 장비) */
+export type EquipKey = 'vent' | 'fan' | 'irr' | 'co2' | 'spray' | 'cart';
+/** 운영 중에 들일 수 있는 것: 장비 · 보온커튼(1층) · 온풍기 */
+export type BuyKey = EquipKey | 'curtain' | 'oil';
 
 export type CropInfo = {
   name: string;
@@ -91,30 +96,51 @@ export type FarmPlan = {
   equip: Record<EquipKey, boolean>;
   /** null = 아직 안 고름 (고르기 전엔 운영 시작 못 함) */
   heat: HeaterKind | null;
+  curtain: CurtainKind;
   /** 운영 중 위기 선택지에서 들인 장비 (지원 없이 내 돈) */
   bought?: BuyKey[];
-  /** 임대형: 고른 곳 id (src/data/rental-map.ts)와 구획 번호 */
+  /** (예전) 임대형 지도에서 고른 곳 id·구획 번호. 12-15부터 임대료는 지역·면적으로 계산(src/sim/rental.ts) */
   rentFarm?: string;
   rentUnit?: number;
 };
 
 export const DEFAULT_PLAN: FarmPlan = {
-  region: 'gwangju', crop: 'tomato', season: 'autumn', mode: 'build', area: 1000,
+  region: 'gwangju', crop: 'tomato', season: '0', mode: 'build', area: 1000,
   structure: 'multi', cover: 'vinyl', method: 'soil', ctl: 'simple',
-  equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false, curtain: false, screen: false },
+  equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false },
   heat: null,
+  curtain: 'none',
 };
 
-/** 예전 저장본(장비 수준 level 0·1·2)을 새 고르기로 옮김 */
-export function migratePlan(p: FarmPlan & { level?: number }): FarmPlan {
-  if (p.equip && p.ctl) return p;
-  const lv = p.level ?? 1, hydro = p.method === 'hydro';
-  const { level: _drop, ...rest } = p;
+type OldPlan = Omit<FarmPlan, 'equip' | 'curtain'> & {
+  level?: number;
+  equip?: Partial<Record<EquipKey | 'curtain' | 'screen', boolean>>;
+  curtain?: CurtainKind;
+};
+
+/** 예전 저장본을 지금 고르기로 옮김: 장비 수준(level) → 장비별, 보온커튼·AL 스크린 켜고 끄기 → 커튼 종류, 파주·봄/가을 → 지역 4곳·작기 */
+export function migratePlan(p: OldPlan): FarmPlan {
+  let q: OldPlan = p;
+  if (!q.equip || !q.ctl) {
+    const lv = q.level ?? 1, hydro = q.method === 'hydro';
+    q = {
+      ...q,
+      ctl: lv >= 2 ? 'complex' : 'simple',
+      equip: { vent: true, fan: false, irr: hydro || lv >= 1, co2: lv >= 2, spray: false, cart: false, curtain: lv >= 1, screen: lv >= 2 },
+      heat: 'hp',
+    };
+  }
+  const e = q.equip ?? {};
+  const curtain: CurtainKind = q.curtain ?? (e.curtain ? (e.screen ? 'peAl2' : 'pe1') : 'none');
+  const { level: _l, ...rest } = q;
   return {
     ...rest,
-    ctl: lv >= 2 ? 'complex' : 'simple',
-    equip: { vent: true, fan: false, irr: hydro || lv >= 1, co2: lv >= 2, spray: false, cart: false, curtain: lv >= 1, screen: lv >= 2 },
-    heat: lv >= 1 ? 'hp' : 'none',
+    region: ['gwangju', 'sacheon', 'gimje', 'cheorwon'].includes(q.region) ? q.region : 'gwangju',
+    season: /^\d+$/.test(q.season) ? q.season : '0',
+    equip: { vent: !!e.vent, fan: !!e.fan, irr: !!e.irr, co2: !!e.co2, spray: !!e.spray, cart: !!e.cart },
+    heat: q.heat === 'none' ? null : q.heat,
+    curtain,
+    bought: q.bought?.filter((b) => (b as string) !== 'screen'),
   };
 }
 
@@ -132,7 +158,7 @@ export const PROGRAMS: Record<Program, { tag: string; sub: number; loan: number 
 };
 
 export type EquipItem = {
-  key: EquipKey | 'ctl' | 'oil' | 'hp' | 'aux' | 'media';
+  key: EquipKey | 'ctl' | 'oil' | 'hp' | 'aux' | 'media' | 'curtain';
   name: string;
   /** 가격 근거 한 줄 */
   src: string;
@@ -145,7 +171,7 @@ export type EquipItem = {
   note?: string;
 };
 
-export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart', 'curtain', 'screen'];
+export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart'];
 
 const units = (plan: FarmPlan) => {
   const s = plan.area / 1000;
@@ -165,8 +191,6 @@ export function equipInfo(plan: FarmPlan, key: EquipKey): EquipItem {
     case 'co2': return { key, name: u > 1 ? `CO2 발생기 ${u}대` : 'CO2 발생기', src: '단가집 중앙값', price: 243 * u, program: 'mod' };
     case 'spray': return { key, name: '무인 방제기', src: '단가집 중앙값', price: 1000, program: 'mod' };
     case 'cart': return { key, name: '운반차', src: '단가집 중앙값', price: 490, program: 'mod' };
-    case 'curtain': return { key, name: '보온커튼', src: '㎡당 1.3만', price: Math.round(1.3 * plan.area), program: 'eng' };
-    case 'screen': return { key, name: 'AL 스크린', src: '㎡당 1.1만', price: Math.round(1.1 * plan.area), program: 'eng' };
   }
 }
 
@@ -176,12 +200,21 @@ export function oilHeaterInfo(plan: FarmPlan, name = '온풍기'): EquipItem {
   return { key: 'oil', name: u > 1 ? `${name} ${u}대` : name, src: '등유 25만 kcal/h · 농기계 융자 목록집', price: 625 * u, program: 'loan', loanCap: 568 * u };
 }
 
-/** 히트펌프 지원 조건: 온실 1,000㎡ 이상 + 2중 보온(보온커튼) */
-export const hpSupported = (plan: FarmPlan) => plan.area >= 1000 && plan.equip.curtain;
+/**
+ * 보온커튼 (에너지 절감시설). 가격 = 2024 시행지침 기준단가(시공 포함): 다겹보온커튼 ㎡당 1.3만, 2층은 + 알루미늄스크린 1.1만
+ */
+export function curtainInfo(plan: FarmPlan, kind: Exclude<CurtainKind, 'none'>): EquipItem {
+  return kind === 'pe1'
+    ? { key: 'curtain', name: '보온커튼 1층', src: '㎡당 1.3만 · 열 절감 30%', price: Math.round(1.3 * plan.area), program: 'eng' }
+    : { key: 'curtain', name: '보온커튼 2층 (+알루미늄)', src: '㎡당 2.4만 · 열 절감 65%', price: Math.round(2.4 * plan.area), program: 'eng' };
+}
+
+/** 히트펌프 지원 조건: 온실 1,000㎡ 이상 + 보온(보온커튼) */
+export const hpSupported = (plan: FarmPlan) => plan.area >= 1000 && plan.curtain !== 'none';
 
 /** 운영 중 들인 것의 가격 (지원 없이 내 돈) */
 export function buyInfo(plan: FarmPlan, key: BuyKey): EquipItem {
-  return key === 'oil' ? oilHeaterInfo(plan) : equipInfo(plan, key);
+  return key === 'oil' ? oilHeaterInfo(plan) : key === 'curtain' ? curtainInfo(plan, 'pe1') : equipInfo(plan, key);
 }
 
 /** 설계에서 고른 장비 + 운영 중 들인 장비 (임대형은 없음) */
@@ -198,6 +231,7 @@ export function equipmentOf(plan: FarmPlan): EquipItem[] {
     list.push(equipInfo(plan, k));
     if (k === 'irr' && plan.method === 'hydro') list.push({ key: 'media', name: '배지·베드', src: '근거 확인 중', price: null, program: 'mod' });
   }
+  if (plan.curtain !== 'none') list.push(curtainInfo(plan, plan.curtain));
   if (plan.heat === 'oil') list.push(oilHeaterInfo(plan));
   if (plan.heat === 'hp') {
     const ok = hpSupported(plan);
@@ -248,7 +282,7 @@ export function investmentOf(plan: FarmPlan): Investment {
   const crop = CROPS[plan.crop];
   const cm = plan.method === 'hydro' ? crop.hydro : crop.soil;
   if (plan.mode === 'rent') {
-    // 임대형: 고른 곳 공고의 구획 면적·연 임대료 (src/sim/rental.ts). 고르기 전에는 1,000㎡·임대료 0
+    // 임대형: 고른 면적 · 연 임대료 = 도 ㎡당 농작물수입 × 1/10 × 면적 (src/sim/rental.ts)
     const area = rentAreaOf(plan), rentYear = rentYearOf(plan);
     const income = (cm.income * area) / 1000;
     return {

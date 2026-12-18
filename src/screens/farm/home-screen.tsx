@@ -1,6 +1,6 @@
 /**
  * 0 시작 화면 (담당: 최준원) — 화면 시안 "0 시작" 그대로
- * - 처음: 빈 땅(풀·말뚝·깃발·"빈 땅 · 1,000㎡ / 경기 파주" 팻말)과 안내 글
+ * - 처음: 빈 땅(풀·말뚝·깃발·"빈 땅 · 1,000㎡ / 지역" 팻말)과 안내 글
  * - 진행 중: 온실 3동이 땅에서 솟아오르고, 히트펌프·센서, 지금 온실 칩 3개, "내 첫 스마트팜" 카드
  * - 아래 칸 3개: 지난 리포트 · 최저 처음 돈 · 농사 도감
  * - 개발 모드(__DEV__)에서만 "시안 전환" 버튼으로 두 모습을 바꿔 봄 (저장 데이터는 안 바뀜)
@@ -15,7 +15,7 @@ import { useGame } from '@/screens/game-store';
 import { CROPS, DEFAULT_PLAN, investmentOf, man, won, type FarmPlan } from '@/sim/farm-plan';
 import { DEFAULT_SETPOINTS, simulateWeek } from '@/sim/greenhouse';
 import { regionOf } from '@/sim/regions';
-import { newSeason, runWeek, seasonData, seasonLabel, type TrussView, type WeekResult } from '@/sim/season';
+import { newSeason, runWeek, seasonData, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
@@ -129,7 +129,7 @@ function demoFarm(): { plan: FarmPlan; results: WeekResult[]; weekIndex: number;
 
 function planLine(plan: FarmPlan) {
   if (plan.mode === 'rent') return `임대형 · ${CROPS[plan.crop].name} · ${regionOf(plan.region).name}`;
-  const season = CROPS[plan.crop].logic ? seasonLabel(plan) : (CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '');
+  const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
   return [
     plan.structure === 'multi' ? '연동' : '단동',
     plan.cover === 'glass' ? '유리' : '비닐',
@@ -278,7 +278,7 @@ export default function HomeScreen() {
             <View style={{ position: 'absolute', left: GEO.signX * s - 60, top: GEO.signY * s - 18, width: 120, alignItems: 'center' }}>
               <View style={{ backgroundColor: '#E8DFC6', borderWidth: 2, borderColor: '#8C7B5A', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center' }}>
                 <T size={11} w="bold" color="#4A3F2A" style={{ lineHeight: 14 }}>빈 땅 · 1,000㎡</T>
-                <T size={10} w="medium" color="#4A3F2A" style={{ lineHeight: 13 }}>경기 파주</T>
+                <T size={10} w="medium" color="#4A3F2A" style={{ lineHeight: 13 }}>{regionOf(farm.plan.region).name}</T>
               </View>
             </View>
             <View style={{ position: 'absolute', left: 0, right: 0, bottom: 18 }}>
@@ -316,7 +316,7 @@ export default function HomeScreen() {
         ) : (
           <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 16, padding: 14 }}>
             <T size={13} color={P.sub} style={{ lineHeight: 21 }}>
-              온실 종류·면적·장비를 골라 직접 짓거나 빌려 보고, 실제 파주 온실 날씨로 한 작기를 운영해 봐요. 끝나면{' '}
+              온실 종류·면적·장비를 골라 직접 짓거나 빌려 보고, 농촌진흥청 대표 농가의 실제 온실 기록으로 한 작기를 운영해 봐요. 끝나면{' '}
               <T size={13} w="bold" style={{ lineHeight: 21 }}>처음에 필요한 돈과 회수 기간</T>을 알려 드려요.
             </T>
           </View>

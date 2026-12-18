@@ -3,15 +3,16 @@
 // 주 데이터가 제대로 만들어지는지(칸 수·빈 칸), 작기 달력, 난방비, 수확률을 봄. 화면 없이 src/sim 함수를 그대로 씀
 import { DEFAULT_PLAN, type FarmPlan } from '../../src/sim/farm-plan';
 import { DEFAULT_SETPOINTS, setpointsFor, simulateWeek } from '../../src/sim/greenhouse';
-import { REGIONS, regionSeasons } from '../../src/sim/regions';
+import { farmOf, REGIONS } from '../../src/sim/regions';
 import { newSeason, runWeek, seasonData, summarizeSeason, type WeekResult } from '../../src/sim/season';
 
 const won = (v: number) => `${Math.round(v / 10_000).toLocaleString()}만`;
 
 for (const r of REGIONS) {
-  for (const s of regionSeasons(r.id)) {
+  for (const [ci, c0] of farmOf(r.id).crops.entries()) {
+    const s = { id: String(ci), name: c0.label, note: `${c0.plant.slice(5)} 정식 ~ ${c0.to.slice(5)}` };
     for (const structure of ['multi', 'single'] as const) {
-      const plan: FarmPlan = { ...DEFAULT_PLAN, region: r.id, season: s.id, structure, heat: 'hp', equip: { ...DEFAULT_PLAN.equip, curtain: true } };
+      const plan: FarmPlan = { ...DEFAULT_PLAN, region: r.id, season: s.id, structure, heat: 'hp', curtain: 'pe1' };
       const sp = { ...setpointsFor(plan), ...DEFAULT_SETPOINTS };
       const data = seasonData(plan);
       const bad = data.weeks.filter((w) => w.temp.length !== 336 || w.temp.some((t) => t === null)).length;
