@@ -31,12 +31,21 @@ export type Setpoints = {
   waterPerDay: number;
   /** 밤에 바깥이 10℃ 아래면 보온커튼 자동으로 닫기 */
   curtainAuto: boolean;
+  /** 낮에 온실이 이 온도(℃)보다 더우면 차광 스크린 자동으로 침. null = 안 씀 (12-18) */
+  shadeAbove: number | null;
 };
 
 /** 보온커튼이 닫히는 바깥 기온 (℃) */
 export const CURTAIN_OUT_BELOW = 10;
 
-export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true };
+export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28 };
+
+/**
+ * 차광 스크린 (12-18). 닫힌 칸은 엔진 차광 카드와 같은 값: 30℃ 이상 −4℃, 25℃ 이상 −2℃, 그 아래 −1℃, 빛 절반.
+ * 근거: 농진청 — 차광막으로 온실 온도 최대 4℃ 낮춤(외부 차광 최대 6℃), 차광률 50% 스크린+환기 −1.7℃.
+ * 바깥보다 낮게는 못 내림. 해가 있을 때(일사 > 0)만 침
+ */
+const SHADE = { coolHot: 4, coolWarm: 2, coolMild: 1, lightKeep: 0.5 };
 
 /** 운영을 시작할 때 설정값: 보온커튼이 없으면 커튼 자동 끔 */
 export function setpointsFor(plan: FarmPlan): Setpoints {
@@ -52,6 +61,8 @@ export function fitSetpoints(plan: FarmPlan, sp: Setpoints): Setpoints {
     heatNight: sp.heatNight ?? 10,
     curtainAuto: c.curtain ? sp.curtainAuto : false,
     waterPerDay: c.irr ? sp.waterPerDay : 1,
+    // 예전 저장본엔 없음 → 기본값
+    shadeAbove: sp.shadeAbove === undefined ? DEFAULT_SETPOINTS.shadeAbove : sp.shadeAbove,
   };
 }
 
@@ -59,6 +70,7 @@ export const SETPOINT_OPTIONS = {
   heatNight: [10, 13, 15] as (number | null)[],
   ventDay: [22, 25, 28],
   waterPerDay: [0, 1, 2],
+  shadeAbove: [null, 28, 30] as (number | null)[],
 };
 
 /** 30분 칸 하나 = 0.5시간 */
@@ -79,12 +91,12 @@ export function isNightSlot(slot: number) {
 
 /** 산 장비로 쓸 수 있는 제어 (임대형은 다 갖춘 온실 · 커튼 1층으로 봄) */
 export function controlsOf(plan: FarmPlan) {
-  if (plan.mode === 'rent') return { vent: true, irr: true, curtain: true, curtainKind: 'pe1' as Curtain, heater: true, heaterKind: 'hp' as HeaterKind, complex: false };
+  if (plan.mode === 'rent') return { vent: true, irr: true, curtain: true, curtainKind: 'pe1' as Curtain, heater: true, heaterKind: 'hp' as HeaterKind, complex: false, shade: false };
   const b = plan.bought ?? [];
-  const has = (k: 'vent' | 'irr') => plan.equip[k] || b.includes(k);
+  const has = (k: 'vent' | 'irr' | 'shade') => plan.equip[k] || b.includes(k);
   const curtainKind: Curtain = plan.curtain !== 'none' ? plan.curtain : b.includes('curtain') ? 'pe1' : 'none';
   const heaterKind: HeaterKind = plan.heat === 'hp' ? 'hp' : plan.heat === 'oil' || b.includes('oil') ? 'oil' : 'none';
-  return { vent: has('vent'), irr: has('irr'), curtain: curtainKind !== 'none', curtainKind, heater: heaterKind !== 'none', heaterKind, complex: plan.ctl === 'complex' };
+  return { vent: has('vent'), irr: has('irr'), curtain: curtainKind !== 'none', curtainKind, heater: heaterKind !== 'none', heaterKind, complex: plan.ctl === 'complex', shade: has('shade') };
 }
 
 /** 난방기 이름 (재생 기록·배지) */
@@ -114,6 +126,10 @@ export type MyWeek = {
   vent: number[];
   /** 칸별: 복합 제어기가 햇빛 때문에 미리 연 칸 */
   early: boolean[];
+  /** 칸별 광량 (차광 스크린을 친 칸은 줄어듦) */
+  light: (number | null)[];
+  /** 칸별: 차광 스크린이 닫힌 칸 */
+  shade: boolean[];
 };
 
 /**
@@ -141,6 +157,8 @@ export function simulateWeek(
   const heatWon: number[] = [];
   const vent: number[] = [];
   const early: boolean[] = [];
+  const light: (number | null)[] = [];
+  const shade: boolean[] = [];
   const water = ctl.irr ? sp.waterPerDay : 1;
   for (let i = 0; i < SLOTS; i++) {
     const hr = Math.floor(i / 2);
@@ -148,7 +166,8 @@ export function simulateWeek(
     const night = isNightSlot(i);
     let t = week.temp[i];
     let h = week.humidity[i];
-    let cost = 0, open = 0, pre = false;
+    let cost = 0, open = 0, pre = false, shut = false;
+    let l = week.light[i] ?? null;
     if (t !== null && single) ({ temp: t, humidity: h } = singleSpanAdjust(t, h, solar[hr] > 0));
     // 관수량: 보통보다 많이 주면 습도 +5%p, 적게 주면 −5%p (게임 설정값, 화면 시안)
     if (h !== null) h = Math.max(0, Math.min(100, h + (water - 1) * 5));
@@ -177,6 +196,12 @@ export function simulateWeek(
           t = Math.min(t, Math.max(out + 2, at + (t - at) * 0.4));
         }
       }
+      if (ctl.shade && sp.shadeAbove !== null && !night && solar[hr] > 0 && t > sp.shadeAbove) {
+        shut = true;
+        const cool = t >= 30 ? SHADE.coolHot : t >= 25 ? SHADE.coolWarm : SHADE.coolMild;
+        t = Math.max(t - cool, Math.min(t, out));
+        if (l !== null) l *= SHADE.lightKeep;
+      }
       t = Math.round(t * 10) / 10;
     }
     temp.push(t);
@@ -184,6 +209,8 @@ export function simulateWeek(
     heatWon.push(cost);
     vent.push(open);
     early.push(pre);
+    light.push(l);
+    shade.push(shut);
   }
   if (choice) {
     const env = adjustEnvironment({ temp, humidity, light: week.light }, [], choice.choice);
@@ -192,7 +219,7 @@ export function simulateWeek(
       humidity[i] = env.humidity[i];
     }
   }
-  return { temp, humidity, heatWon, outside, solar, vent, early };
+  return { temp, humidity, heatWon, outside, solar, vent, early, light, shade };
 }
 
 /** 그 주에 처음 생기는 이슈 (재생을 멈출 곳) */

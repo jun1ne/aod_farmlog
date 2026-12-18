@@ -121,6 +121,7 @@ export default function ReplayScreen() {
     const s = i * 2, out = my.outside[i] ?? 99;
     const r0 = week.temp[s] ?? 0, r1 = i > 0 ? (week.temp[s - 2] ?? 0) : 0;
     if (my.vent[s] > 0 && !(i > 0 && my.vent[s - 2] > 0)) log.push({ t: stamp(i), text: my.early[s] ? `햇빛이 강해 미리 환기 · 실내 ${r0.toFixed(1)}℃` : `천창 자동 열림 · 실내 ${r0.toFixed(1)}℃`, c: P.warn });
+    if (my.shade?.[s] && !(i > 0 && my.shade[s - 2])) log.push({ t: stamp(i), text: `차광 스크린 자동으로 침 · ${sp.shadeAbove}℃ 넘음`, c: P.warn });
     if (ctl.curtain && sp.curtainAuto && isNightSlot(s) && out < CURTAIN_OUT_BELOW && !(i > 0 && isNightSlot(s - 2) && (my.outside[i - 1] ?? 99) < CURTAIN_OUT_BELOW)) log.push({ t: stamp(i), text: '보온커튼 자동으로 닫힘', c: '#ECDCB4' });
     if (ctl.heater && sp.heatNight !== null && r0 < sp.heatNight && !(i > 0 && r1 < sp.heatNight)) log.push({ t: stamp(i), text: `${hName} 가동 · 목표 ${sp.heatNight}℃ (실측 ${r0.toFixed(1)}℃)`, c: P.heat });
     if (i % 24 === 9) trussesNow.forEach((t) => { if (t.flowerDate === addDays(week.startDate, Math.floor(i / 24))) log.push({ t: stamp(i), text: `${t.no}화방 꽃이 피기 시작했어요`, c: P.warn }); });

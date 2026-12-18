@@ -187,7 +187,7 @@ export function runWeek(
 ): { core: SeasonCore; result: WeekResult } {
   const { weeks, calendar } = seasonData(plan);
   const week = weeks[weekIndex];
-  const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, event: undefined };
+  const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, light: my.light ?? week.light, event: undefined };
   // 관수량: 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통·많이 = 매주 물 주기
   // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"(흙 수분 +30). 전에는 보통도 매주 넣어 흙이 과습해짐
   // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌

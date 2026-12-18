@@ -8,7 +8,7 @@ import { Pressable, View } from 'react-native';
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { FontFamily } from '@/constants/theme';
-import { curtainInfo, equipInfo, hpSupported, man, oilHeaterInfo, type Controller, type CurtainKind, type EquipKey, type FarmPlan, type HeaterKind } from '@/sim/farm-plan';
+import { curtainInfo, EQUIP_ORDER, equipInfo, hpSupported, man, oilHeaterInfo, type Controller, type CurtainKind, type EquipKey, type FarmPlan, type HeaterKind } from '@/sim/farm-plan';
 
 import { P, T } from './ui';
 
@@ -174,7 +174,7 @@ export function EquipCards({ plan, setCtl, toggle, setHeat, setCurtain }: {
       </Section>
       <Section
         title="현대화 장비" tag="시설원예 현대화 · 보조 55%" tagC={P.accent} cols={3}
-        opts={(['vent', 'fan', 'irr', 'co2', 'spray', 'cart'] as EquipKey[]).map(chip)}
+        opts={EQUIP_ORDER.map(chip)}
         noteC={P.mute}
         note={`유동팬 대수는 [근거 확인 중] · 유동팬·CO2·방제기·운반차는 아직 게임 효과 없이 비용만 계산해요${plan.method === 'hydro' && plan.equip.irr ? ' · 배지·베드 가격은 근거 확인 중' : ''}`}
       />

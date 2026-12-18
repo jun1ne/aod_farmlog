@@ -13,6 +13,7 @@
  * - 온풍기(등유): 장비 지원 제외. 가격은 정부융자지원 농업기계 목록집(2024. 7.) 25만 kcal/h 융자한도 568만 + 부가세 = 625만
  *   (판매가 자료가 없어 융자한도를 씀 · 실제 값은 더 들 수 있음). 농기계 구입 융자로 568만까지
  * - 무인 방제기·운반차·관수관비기·양액공급기: 2025 단가집 중앙값. 유동팬 대당 17만(단가집 중앙값)
+ * - 차광 스크린(차광률 45~55%): 2025 단가집 '차광스크린' 4개 모델 중앙값 ㎡당 3,340원(자재값, 시공 별도) — 시설원예 현대화 '차광·차열시설' (2024 시행지침)
  * - 대수(1,000㎡당 난방기·CO2 1대, 개폐기 4대, 유동팬 8대)는 게임 설정값 (유동팬 대수 근거 확인 중)
  * - 운영 중 위기 선택지에서 들인 장비(bought)는 지원 없이 내 돈
  */
@@ -34,7 +35,7 @@ export type HeaterKind = 'none' | 'oil' | 'hp';
 /** 보온커튼: 없음 · 1층(PE) · 2층(PE+알루미늄) — 난방부하계수는 src/engine/house.ts HEAT_LOSS_KCAL (12-15) */
 export type CurtainKind = 'none' | 'pe1' | 'peAl2';
 /** 넣고 뺄 수 있는 장비 (현대화 장비) */
-export type EquipKey = 'vent' | 'fan' | 'irr' | 'co2' | 'spray' | 'cart';
+export type EquipKey = 'vent' | 'fan' | 'irr' | 'co2' | 'spray' | 'cart' | 'shade';
 /** 운영 중에 들일 수 있는 것: 장비 · 보온커튼(1층) · 온풍기 */
 export type BuyKey = EquipKey | 'curtain' | 'oil';
 
@@ -107,7 +108,7 @@ export type FarmPlan = {
 export const DEFAULT_PLAN: FarmPlan = {
   region: 'gwangju', crop: 'tomato', season: '0', mode: 'build', area: 1000,
   structure: 'multi', cover: 'vinyl', method: 'soil', ctl: 'simple',
-  equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false },
+  equip: { vent: true, fan: true, irr: true, co2: false, spray: false, cart: false, shade: false },
   heat: null,
   curtain: 'none',
 };
@@ -126,7 +127,7 @@ export function migratePlan(p: OldPlan): FarmPlan {
     q = {
       ...q,
       ctl: lv >= 2 ? 'complex' : 'simple',
-      equip: { vent: true, fan: false, irr: hydro || lv >= 1, co2: lv >= 2, spray: false, cart: false, curtain: lv >= 1, screen: lv >= 2 },
+      equip: { vent: true, fan: false, irr: hydro || lv >= 1, co2: lv >= 2, spray: false, cart: false, shade: false, curtain: lv >= 1, screen: lv >= 2 },
       heat: 'hp',
     };
   }
@@ -137,7 +138,7 @@ export function migratePlan(p: OldPlan): FarmPlan {
     ...rest,
     region: ['gwangju', 'sacheon', 'gimje', 'cheorwon'].includes(q.region) ? q.region : 'gwangju',
     season: /^\d+$/.test(q.season) ? q.season : '0',
-    equip: { vent: !!e.vent, fan: !!e.fan, irr: !!e.irr, co2: !!e.co2, spray: !!e.spray, cart: !!e.cart },
+    equip: { vent: !!e.vent, fan: !!e.fan, irr: !!e.irr, co2: !!e.co2, spray: !!e.spray, cart: !!e.cart, shade: !!e.shade },
     heat: q.heat === 'none' ? null : q.heat,
     curtain,
     bought: q.bought?.filter((b) => (b as string) !== 'screen'),
@@ -171,7 +172,7 @@ export type EquipItem = {
   note?: string;
 };
 
-export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart'];
+export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart', 'shade'];
 
 const units = (plan: FarmPlan) => {
   const s = plan.area / 1000;
@@ -191,6 +192,7 @@ export function equipInfo(plan: FarmPlan, key: EquipKey): EquipItem {
     case 'co2': return { key, name: u > 1 ? `CO2 발생기 ${u}대` : 'CO2 발생기', src: '단가집 중앙값', price: 243 * u, program: 'mod' };
     case 'spray': return { key, name: '무인 방제기', src: '단가집 중앙값', price: 1000, program: 'mod' };
     case 'cart': return { key, name: '운반차', src: '단가집 중앙값', price: 490, program: 'mod' };
+    case 'shade': return { key, name: '차광 스크린', src: '㎡당 0.33만 · 차광 50% · 단가집 중앙값(자재값)', price: Math.round(0.334 * plan.area), program: 'mod' };
   }
 }
 

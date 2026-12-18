@@ -242,6 +242,13 @@ export default function SetupScreen() {
             <NoEquip text="관수 장비 없음 · 손으로 보통만큼 줘요" />
           )}
         </SetRow>
+        <SetRow label={'차광 스크린\n치는 온도'}>
+          {ctl.shade ? (
+            <Choice value={sp.shadeAbove} onPick={(v) => update({ shadeAbove: v })} opts={SETPOINT_OPTIONS.shadeAbove.map((v) => ({ v, label: v === null ? '끔' : `${v}℃` }))} />
+          ) : (
+            <NoEquip text="차광 스크린 없음 · 설계에서 안 고른 장비예요" />
+          )}
+        </SetRow>
         <SetRow label={'보온커튼\n밤 자동'}>
           <Pressable
             accessibilityRole="switch"
