@@ -10,6 +10,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROP_ORDER, CROPS, DEFAULT_PLAN, equipInfo, investmentOf, man, type EquipKey, type FarmPlan } from '@/sim/farm-plan';
 import { farmOf, REGIONS, regionOf } from '@/sim/regions';
+import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 import { useGame } from '@/screens/game-store';
 
@@ -63,7 +64,8 @@ const seasonsOf = (p: FarmPlan) =>
     ? farmOf(p.region).crops.map((c, i) => ({
         id: String(i),
         name: c.label,
-        note: `${Number(c.plant.slice(5, 7))}/${Number(c.plant.slice(8, 10))} 정식 · ${Math.round((c.hourTo - c.hourFrom + 1) / 168)}주`,
+        // 주 수 = 실제로 진행하는 주(엔진 작기 달력, 기록 끝에서 자름). 12-18: 전엔 기록 길이로 세서 하반기 21주·상반기 24주로 나옴
+        note: `${Number(c.plant.slice(5, 7))}/${Number(c.plant.slice(8, 10))} 정식 · ${seasonData({ ...p, season: String(i) }).weeks.length}주`,
       }))
     : CROPS[p.crop].seasons;
 

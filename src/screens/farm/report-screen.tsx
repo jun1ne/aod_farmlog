@@ -31,8 +31,9 @@ const planLine = (p: FarmPlan) =>
 
 /** 주 한 칸: g 순조 · w 주의 · b 피해 */
 function weekMark(w: WeekResult): 'g' | 'w' | 'b' {
-  if (w.coldHours > 0 || w.outbreaks.length || w.changes.some((c) => c.includes('+'))) return 'b';
-  if (w.issueTitle || w.hotHours > 0 || (w.risks[0]?.value ?? 0) >= 40) return 'w';
+  // 12-18: 병해충은 "이번 주 새로 위험 단계에 든 것"만 피해로 (전엔 계속 위험인 병도 매주 피해로 세서 습한 작기는 전부 ×)
+  if (w.coldHours > 0 || (w.newOutbreaks ?? []).length || w.changes.some((c) => c.includes('+'))) return 'b';
+  if (w.issueTitle || w.hotHours > 0 || w.outbreaks.length || (w.risks[0]?.value ?? 0) >= 40) return 'w';
   return 'g';
 }
 const MARK_C = { g: '#6FAE48', w: '#E2B33C', b: '#D9654A' };
@@ -270,7 +271,8 @@ function FarmTab() {
       const m = weekMark(w);
       const title = w.issueTitle
         ? `${w.issueTitle} · ${w.choiceLabel ?? '대응 안 함'}`
-        : w.outbreaks.length ? `${w.outbreaks.join('·')} 발생`
+        : (w.newOutbreaks ?? []).length ? `${(w.newOutbreaks ?? []).join('·')} 발생`
+        : w.outbreaks.length ? `${w.outbreaks.join('·')} 계속 위험`
         : w.coldHours > 0 ? `밤 저온 · ${w.coldHours}시간 생육 멈춤`
         : w.changes.length ? w.changes.join(' · ')
         : w.hotHours > 0 ? `낮 고온 ${w.hotHours}시간` : `${w.risks[0]?.name ?? '병해충'} 위험 ${w.risks[0]?.value ?? ''}`;

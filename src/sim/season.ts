@@ -154,6 +154,8 @@ export type WeekResult = {
   /** 위험 점수 높은 순 (상위 3개) */
   risks: { id: RiskId; name: string; value: number; pest: boolean }[];
   outbreaks: string[];
+  /** 이번 주에 새로 위험 단계에 든 병해충 (12-18, 리포트 "피해" 칸 판정용) */
+  newOutbreaks: string[];
   pestText: string | null;
   /** 이번 주 바뀐 것 (화방별 기형과·열과 증가) */
   changes: string[];
@@ -195,6 +197,7 @@ export function runWeek(
   if (pestPlan) cards = [...cards, pestPlan];
 
   const before = core.growth.trusses.map((t) => ({ m: t.malformed, c: t.cracked }));
+  const outbreaksBefore = new Set(core.state.pest.outbreaks);
   // 위기 대응 효과는 simulateWeek가 이미 myData에 넣었으므로 applyWeek에는 다시 넘기지 않음
   const state = applyWeek(core.state, myData, cards);
   const g = { growth: state.growth, report: state.log[state.log.length - 1].growth };
@@ -236,6 +239,7 @@ export function runWeek(
       trusses: trussViews(g.growth, endDate),
       risks,
       outbreaks: pest.outbreaks.map((id) => RISK_NAME[id]),
+      newOutbreaks: pest.outbreaks.filter((id) => !outbreaksBefore.has(id)).map((id) => RISK_NAME[id]),
       pestText: pestAdviceText(state),
       changes,
     },
