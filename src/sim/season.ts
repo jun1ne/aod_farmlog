@@ -32,6 +32,8 @@ import { rentAreaOf } from './rental';
 export const PEST_IDS: RiskId[] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
 export const CAUTION = 40;
 export const DANGER = 70;
+/** 관수 "보통": 주 시작 때 흙 수분이 이 아래면 그 주에 물을 더 줌 (엔진 마름 기준 dryBelow 30 + 한 주 마르는 양 여유, 게임 설정값) */
+const WATER_TOP_UP_BELOW = 50;
 
 /** 방제 선택: 해충 방제(살충제) / 병 방제(살균제) — 엔진 카드 pestControl·fungicide, 각 39,500원 */
 export type PestPlan = 'pestControl' | 'fungicide' | null;
@@ -142,9 +144,12 @@ export function runWeek(
   const { weeks, calendar } = seasonData(plan);
   const week = weeks[weekIndex];
   const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, event: undefined };
-  // 관수량: 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통·많이 = 매주 물 주기
+  // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"라 풋마름병(더운 날 + 물 더 준 주)·뿌리역병(2주 연속)을 부름.
+  // 전에는 보통도 매주 넣어서, 여름에 정식하는 작기(사천·김제·광주 하반기·철원)에 풋마름병이 거의 매일 걸렸음.
+  // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌
   let cards: CardId[] = basicCareCards(week.week);
-  if (sp.waterPerDay > 0 && !cards.includes('water')) cards = [...cards, 'water'];
+  const needsWater = core.growth.water < WATER_TOP_UP_BELOW;
+  if (!cards.includes('water') && (sp.waterPerDay >= 2 || (sp.waterPerDay === 1 && needsWater))) cards = [...cards, 'water'];
   if (pestPlan) cards = [...cards, pestPlan];
 
   const before = core.growth.trusses.map((t) => ({ m: t.malformed, c: t.cracked }));

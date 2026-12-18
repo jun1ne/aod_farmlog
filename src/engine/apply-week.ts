@@ -64,14 +64,16 @@ export function applyWeek(
   // 위기 선택의 보온 커튼도 "커튼 친 밤은 잎이 덜 젖음" 판정을 받도록 카드 목록에 넣어 넘김
   const curtainByChoice = eventChoice?.effects.includes('curtain') && !chosenCards.includes('curtain');
   const pestCards: CardId[] = curtainByChoice ? [...chosenCards, 'curtain'] : chosenCards;
+  // ③ 생육 (병해충과 서로 안 기대서 먼저 계산 — 흙이 과습한 날 수를 병해충에 넘기려고, 12-17 최준원)
+  const { growth, report } = growWeek(state.growth, weekData, chosenCards, eventChoice);
+
   const pestResult = assessPests(state.pest, env.temp, env.humidity, {
     cards: pestCards,
     light: weekData.light,
     envAdjusted: true,
+    // 풋마름병·뿌리역병의 "흙이 젖음"은 생육의 흙 수분으로 판정 (12-17)
+    soilWetDays: report.wetDays,
   });
-
-  // ③ 생육
-  const { growth, report } = growWeek(state.growth, weekData, chosenCards, eventChoice);
 
   return {
     ...state,

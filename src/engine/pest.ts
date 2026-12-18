@@ -205,7 +205,15 @@ export type PestOptions = {
   humidityMode?: HumidityMode;
   /** 30분 간격 광량 (temp와 같은 칸). 주면 잎마름역병 "흐린 날" 조건을 판정, 없으면 판정 안 함 */
   light?: (number | null)[];
+  /**
+   * 이 묶음에서 흙이 과습했던 날 수 (생육 계산의 흙 수분이 wetAbove를 넘은 날, growWeek report.wetDays).
+   * 주면 풋마름병·뿌리역병의 "흙이 젖음"을 이 값으로 판정(SOIL_WET_DAYS일 이상), 없으면 예전처럼 물 더 주기 2주 연속 (12-17)
+   */
+  soilWetDays?: number;
 };
+
+/** 한 주에 흙 과습한 날이 이만큼이면 "흙이 젖은 주"로 봄 (게임 설정값, 12-17) */
+const SOIL_WET_DAYS = 3;
 
 /** 습도 처리 방식: 원래 값 그대로 / 정확히 100%인 칸은 센서 포화로 보고 빈 칸 처리 */
 export type HumidityMode = 'raw' | 'drop100';
@@ -536,7 +544,9 @@ export function assessPests(
     for (const id of Object.keys(s.damage.leafBy) as RiskId[]) s.damage.leafBy[id] = (s.damage.leafBy[id] ?? 0) * (1 - PRUNE_LEAF_REMOVE);
   }
   s.waterStreak = cards.includes('water') ? s.waterStreak + 1 : 0;
-  if (s.waterStreak >= 2) {
+  // 흙이 젖은 주: 생육의 흙 수분을 받으면 그 값으로, 없으면 물 더 주기 2주 연속 (12-17)
+  const soilWet = options.soilWetDays != null ? options.soilWetDays >= SOIL_WET_DAYS : s.waterStreak >= 2;
+  if (soilWet) {
     // 뿌리역병: 흙에 물이 고일 때 (UC IPM, 경상국립대 — 연달아 2번은 GAME)
     infect('rootRot');
   }
@@ -651,7 +661,7 @@ export function assessPests(
     }
 
     s.slot++;
-    if (s.slot % SLOTS_PER_DAY === 0) endOfDay(s, cards, infect, protect('earlyBlight'));
+    if (s.slot % SLOTS_PER_DAY === 0) endOfDay(s, cards, infect, protect('earlyBlight'), soilWet);
   }
 
   // ── 보고 ──
@@ -686,7 +696,7 @@ export function assessPests(
 }
 
 /** 자정 정산: 하루 단위 병(겹무늬·잎곰팡이·흰가루·풋마름·궤양), 점수 감소, 발생 판정 */
-function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void, blightProtect = 1) {
+function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?: number) => void, blightProtect = 1, soilWet = false) {
   const d = s.day;
   const todayInfected = new Set<RiskId>();
   const mark = (id: DiseaseId, times = 1) => {
@@ -712,9 +722,11 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
     // 균핵병 자낭반 조건: 밤 최저 9~15°C
     s.daysSinceCoolNight = d.nightMin >= 9 && d.nightMin <= 15 ? 0 : s.daysSinceCoolNight + 1;
 
-    // 풋마름병: 하루 평균 25°C 이상이 3일 이어지고 물을 더 준 주 (경상국립대 적온 25~30°C, 흙 수분 많을 때)
+    // 풋마름병: 하루 평균 25°C 이상이 3일 이어지고 흙이 젖은 주 (경상국립대 적온 25~30°C, 흙 수분 많을 때)
+    // 12-17 고침: 전에는 물 준 주면 다 걸려서, 평소 물 주기만 해도 여름 정식 작기(사천·김제 장기재배 등)에
+    // 포기 절반이 6주 만에 시들었음 → 흙이 실제로 과습한 주(soilWet, 뿌리역병과 같은 기준)만
     s.hotDayStreak = mean >= 25 ? s.hotDayStreak + 1 : 0;
-    if (s.hotDayStreak >= 3 && cards.includes('water')) mark('bacterialWilt');
+    if (s.hotDayStreak >= 3 && soilWet) mark('bacterialWilt');
 
     // 궤양병: 이슬 있는 오전(2시간 이상 젖음)에 곁순 따기, 하루 평균 20~30°C (경상국립대 적온 25~27°C, 한여름 진전 없음)
     if (cards.includes('prune') && d.morningWet >= 4 && mean >= 20 && mean <= 30) mark('canker');

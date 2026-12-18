@@ -287,6 +287,18 @@ ok("잎 95% → 상한 90%", leafYieldLoss(95) === 0.9);
   ok('방제한 주 → 잎마름역병 잎 피해 덜 늘어남', sprayed < plain, `${sprayed.toFixed(1)} < ${plain.toFixed(1)}`);
 }
 
+// 16. 12-17: 풋마름병·뿌리역병은 흙이 실제로 과습한 주만 (생육의 흙 수분 soilWetDays)
+{
+  const hot = fakeDays(7, 26, 70, 30, 60); // 하루 평균 28°C 안팎
+  const wilt = (opts: Parameters<typeof assessPests>[3]) => assessPests(createPestState(), hot.t, hot.h, opts).report.infections.bacterialWilt ?? 0;
+  ok('더운 주 + 물 줌 + 흙 안 젖음 → 풋마름병 없음', wilt({ cards: ['water'], soilWetDays: 0 }) === 0);
+  ok('더운 주 + 흙 과습(4일) → 풋마름병', wilt({ cards: ['water'], soilWetDays: 4 }) >= 1, String(wilt({ cards: ['water'], soilWetDays: 4 })));
+  const s = createPestState();
+  s.waterStreak = 1;
+  ok('soilWetDays 없으면 예전처럼 물 더 주기 2주 연속 → 풋마름병', (assessPests(s, hot.t, hot.h, { cards: ['water'] }).report.infections.bacterialWilt ?? 0) >= 1);
+  ok('흙 과습 → 뿌리역병', (assessPests(createPestState(), hot.t, hot.h, { soilWetDays: 5 }).report.infections.rootRot ?? 0) >= 1);
+}
+
 // 7. 2주 봄 시나리오 요약
 {
   const { t, h } = fakeDays(14);
