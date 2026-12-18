@@ -21,7 +21,7 @@ export type GameSettings = {
   year: number;
   /**
    * 작기 상한 날짜 YYYY-MM-DD. 있으면 SEASON_DATES(반촉성 7/31·억제 12/31) 대신 이 날까지만 계산.
-   * 창업 시뮬레이터의 농가 기록(src/data/farm-season.ts)은 농가마다 정식일·기록 끝이 달라서 기록 마지막 날을 넣음
+   * 창업 시뮬레이터의 농가 기록(src/sim/season.ts settingsOf)은 농가마다 정식일·기록 끝이 달라서 기록 마지막 날을 넣음
    */
   capDate?: string;
   /**
