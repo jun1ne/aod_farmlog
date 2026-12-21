@@ -5,10 +5,12 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROPS, won } from '@/sim/farm-plan';
 import { controlsOf, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
+import { workText } from '@/sim/hand-work';
+import { cropOf } from '@/sim/regions';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
@@ -137,7 +139,7 @@ export default function SetupScreen() {
 
   const rent = plan.mode === 'rent';
   const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
-  const season = CROPS[plan.crop].seasons.find((x) => x.id === plan.season)?.name ?? '';
+  const season = cropOf(plan.region, plan.season).label;
   const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
   // 위기 없는 주는 지금 설정값 그대로 건너뛸 수 있음 (1년 작기 40~50주, 12-15 결정: 주 단위 + 건너뛰기)
   const quiet = !findIssue(my);
@@ -196,6 +198,14 @@ export default function SetupScreen() {
             </View>
           ))}
         </View>
+        {Platform.OS === 'web' ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/inside')}
+            style={{ position: 'absolute', right: 12, bottom: 10, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: P.accent, justifyContent: 'center' }}>
+            <T size={12.5} w="bold" color={P.onAccent}>내 온실 들어가 보기</T>
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={{ paddingTop: 10, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
@@ -274,6 +284,12 @@ export default function SetupScreen() {
             <T size={13} color={P.sub}>병 위험 (밤 습도)</T>
             <T size={13} w="bold" color={risk[1]}>{risk[0]}</T>
           </View>
+          {workText(f.work) ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <T size={13} color={P.sub}>온실에서 직접 한 일</T>
+              <T size={13} w="bold" color={P.accent} style={{ flex: 1, textAlign: 'right' }}>{workText(f.work)}</T>
+            </View>
+          ) : null}
           <T size={10} color={P.faint} style={{ lineHeight: 14 }}>
             {`게임 계산 · 난방부하계수(피복·보온커튼별, 농사로 피복자재 열절감 표) × 피복 면적 × 안팎 온도차, 밤 난방 없는 온도 = min(농가 기록, 바깥 + 1℃), ${ctl.heaterKind === 'oil' ? '등유 8,740kcal/L(에너지열량 환산기준)·면세 실내등유 1,143원/L(오피넷 2025 경기) · 온풍기 효율 85%는 게임 설정값' : '농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값'}`}
           </T>

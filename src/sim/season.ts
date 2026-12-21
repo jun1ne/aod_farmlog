@@ -15,6 +15,7 @@ import {
   gameOutcome,
   growthStageOfWeek,
   pestAdvice,
+  pestDamageSummary,
   type CardId,
   type EventChoice,
   type GameSettings,
@@ -27,6 +28,7 @@ import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
+import { handCards, type HandWork } from './hand-work';
 import { cropOf, dateAtHour, estimatedHours, farmOf } from './regions';
 import { rentAreaOf } from './rental';
 
@@ -159,6 +161,8 @@ export type WeekResult = {
   pestText: string | null;
   /** 이번 주 바뀐 것 (화방별 기형과·열과 증가) */
   changes: string[];
+  /** 온실에 들어가 직접 한 일과 그 효과 (12-21). 예전 저장본엔 없음 */
+  handWork?: string[];
 };
 
 export function trussViews(growth: GrowthState, endDate: string): TrussView[] {
@@ -175,6 +179,42 @@ export function trussViews(growth: GrowthState, endDate: string): TrussView[] {
   });
 }
 
+/** 이번 주 자동 관리: 엔진 기본 관리 + 관수 설정 */
+export function autoCards(core: SeasonCore, weekIndex: number, plan: FarmPlan, sp: Setpoints): CardId[] {
+  // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"(흙 수분 +30). 전에는 보통도 매주 넣어 흙이 과습해짐
+  // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌
+  const cards: CardId[] = basicCareCards(seasonData(plan).weeks[weekIndex].week);
+  const needsWater = core.growth.water < WATER_TOP_UP_BELOW;
+  return !cards.includes('water') && (sp.waterPerDay >= 2 || (sp.waterPerDay === 1 && needsWater)) ? [...cards, 'water'] : cards;
+}
+
+/** 직접 한 일의 효과: 그 일을 뺀 같은 주와 견준 차이 (재생 화면 "직접 한 일") */
+function handEffects(work: HandWork, auto: CardId[], withHand: GameState, without: GameState): string[] {
+  const out: string[] = [];
+  const diff: string[] = [];
+  const cards = handCards(work);
+  const did = (id: CardId) => cards.includes(id) && !auto.includes(id);
+  if (work.water && !did('water')) out.push('물 주기 · 자동 관수도 준 주라 차이 없음');
+  if (cards.includes('prune') && !did('prune')) out.push('잎·곁순 정리 · 자동 관리에도 있던 주라 차이 없음');
+  if (did('water') || did('prune')) {
+    const a = without.growth, b = withHand.growth;
+    if (did('water')) diff.push(`흙 수분 ${Math.round(a.water)} → ${Math.round(b.water)}`);
+    const la = without.pest ? pestDamageSummary(without.pest).leafPct : 0, lb = withHand.pest ? pestDamageSummary(withHand.pest).leafPct : 0;
+    if (Math.abs(la - lb) >= 0.1) diff.push(`병든 잎 ${la.toFixed(1)}% → ${lb.toFixed(1)}%`);
+    if (Math.abs(b.vitality - a.vitality) >= 0.5) diff.push(`활력 ${Math.round(a.vitality)} → ${Math.round(b.vitality)}`);
+    const crack = b.trusses.reduce((n, t, i) => n + t.cracked - a.trusses[i].cracked, 0) * 100;
+    if (Math.abs(crack) >= 0.1) diff.push(`열과 ${crack > 0 ? '+' : '−'}${Math.abs(crack).toFixed(1)}%p`);
+    for (const id of Object.keys(withHand.pest?.risk ?? {}) as RiskId[]) {
+      const d = Math.round((withHand.pest.risk[id] ?? 0) - (without.pest.risk[id] ?? 0));
+      if (Math.abs(d) >= 1) diff.push(`${RISK_NAME[id]} 위험 ${d > 0 ? '+' : '−'}${Math.abs(d)}`);
+    }
+    const names = [did('water') ? '물 주기' : '', did('prune') ? '잎·곁순 정리' : ''].filter(Boolean).join('·');
+    out.push(`${names} · ${diff.join(' · ') || '이번 주엔 큰 차이 없음'}`);
+  }
+  if (work.fruit) out.push(`수확 · ${work.picked.join('·')}화방 ${work.fruit}개 직접 땀`);
+  return out;
+}
+
 /** 한 주를 엔진에 넣어 진행 */
 export function runWeek(
   plan: FarmPlan,
@@ -184,22 +224,21 @@ export function runWeek(
   sp: Setpoints,
   pestPlan: PestPlan,
   choice?: { choice: EventChoice; title: string },
+  /** 온실에 들어가 직접 한 일 (12-21) */
+  work?: HandWork,
 ): { core: SeasonCore; result: WeekResult } {
   const { weeks, calendar } = seasonData(plan);
   const week = weeks[weekIndex];
   const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, light: my.light ?? week.light, event: undefined };
-  // 관수량: 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통·많이 = 매주 물 주기
-  // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"(흙 수분 +30). 전에는 보통도 매주 넣어 흙이 과습해짐
-  // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌
-  let cards: CardId[] = basicCareCards(week.week);
-  const needsWater = core.growth.water < WATER_TOP_UP_BELOW;
-  if (!cards.includes('water') && (sp.waterPerDay >= 2 || (sp.waterPerDay === 1 && needsWater))) cards = [...cards, 'water'];
-  if (pestPlan) cards = [...cards, pestPlan];
+  const auto = autoCards(core, weekIndex, plan, sp);
+  const hand = handCards(work).filter((c) => !auto.includes(c));
+  const base: CardId[] = pestPlan ? [...auto, pestPlan] : auto;
 
   const before = core.growth.trusses.map((t) => ({ m: t.malformed, c: t.cracked }));
   const outbreaksBefore = new Set(core.state.pest.outbreaks);
   // 위기 대응 효과는 simulateWeek가 이미 myData에 넣었으므로 applyWeek에는 다시 넘기지 않음
-  const state = applyWeek(core.state, myData, cards);
+  const state = applyWeek(core.state, myData, [...base, ...hand]);
+  const handWork = work ? handEffects(work, auto, state, hand.length ? applyWeek(core.state, myData, base) : state) : [];
   const g = { growth: state.growth, report: state.log[state.log.length - 1].growth };
   const pest = state.pest;
 
@@ -242,6 +281,7 @@ export function runWeek(
       newOutbreaks: pest.outbreaks.filter((id) => !outbreaksBefore.has(id)).map((id) => RISK_NAME[id]),
       pestText: pestAdviceText(state),
       changes,
+      handWork,
     },
   };
 }

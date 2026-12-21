@@ -9,6 +9,7 @@ import type { EventChoice } from '@/engine';
 
 import { DEFAULT_PLAN, investmentOf, migratePlan, type BuyKey, type FarmPlan } from './farm-plan';
 import { DEFAULT_SETPOINTS, findIssue, fitSetpoints, SETPOINT_OPTIONS, setpointsFor, simulateWeek, type MyWeek, type Setpoints } from './greenhouse';
+import { NO_WORK, type HandWork } from './hand-work';
 import { newSeason, runWeek, seasonData, type PestPlan, type SeasonCore, type WeekResult } from './season';
 
 const KEY = 'farmlog.farm';
@@ -24,6 +25,8 @@ type Saved = {
   setpoints: Setpoints;
   pestPlan: PestPlan;
   reports?: FarmReport[];
+  /** 이번 주 온실에 들어가 직접 한 일 (12-21) */
+  work?: HandWork;
 };
 
 /** 작기를 끝낸 판 하나 (시작 화면 "지난 리포트"·"최저 처음 돈") */
@@ -42,12 +45,15 @@ type FarmContextValue = {
   results: WeekResult[];
   setpoints: Setpoints;
   pestPlan: PestPlan;
+  /** 이번 주 온실에 들어가 직접 한 일. 주를 마치면 엔진에 들어가고 비워짐 */
+  work: HandWork;
   reports: FarmReport[];
   /** 설계 화면에서 고르는 중인 값 (운영 시작 전) */
   setPlan: (plan: FarmPlan) => void;
   startFarm: (plan: FarmPlan) => void;
   setSetpoints: (sp: Setpoints) => void;
   setPestPlan: (p: PestPlan) => void;
+  setWork: (w: HandWork) => void;
   /** 재생이 끝난 주를 엔진에 넣어 진행 */
   /** buy: 위기 선택지에서 함께 들인 장비 (지원 없이 내 돈, 다음 주부터 설정에서 씀) */
   finishWeek: (my: MyWeek, choice?: { choice: EventChoice; title: string }, buy?: BuyKey[]) => WeekResult;
@@ -71,6 +77,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [results, setResults] = useState<WeekResult[]>([]);
   const [setpoints, setSetpoints] = useState<Setpoints>(DEFAULT_SETPOINTS);
   const [pestPlan, setPestPlan] = useState<PestPlan>(null);
+  const [work, setWork] = useState<HandWork>(NO_WORK);
   const [reports, setReports] = useState<FarmReport[]>([]);
 
   useEffect(() => {
@@ -102,6 +109,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           ventDay: near(s.setpoints.ventDay, SETPOINT_OPTIONS.ventDay),
         }));
         setPestPlan(s.pestPlan);
+        setWork(s.work ?? NO_WORK);
         setReports(s.reports ?? []);
       })
       .catch(() => {})
@@ -110,9 +118,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    const s: Saved = { version: VERSION, plan, started, weekIndex, core, results, setpoints, pestPlan, reports };
+    const s: Saved = { version: VERSION, plan, started, weekIndex, core, results, setpoints, pestPlan, reports, work };
     AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
-  }, [ready, plan, started, weekIndex, core, results, setpoints, pestPlan, reports]);
+  }, [ready, plan, started, weekIndex, core, results, setpoints, pestPlan, reports, work]);
 
   const totalWeeks = useMemo(() => seasonData(plan).weeks.length, [plan]);
 
@@ -124,23 +132,25 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setResults([]);
     setSetpoints(setpointsFor(p));
     setPestPlan(null);
+    setWork(NO_WORK);
   }, []);
 
   const finishWeek = useCallback(
     (my: MyWeek, choice?: { choice: EventChoice; title: string }, buy?: BuyKey[]) => {
-      const out = runWeek(plan, core, weekIndex, my, setpoints, pestPlan, choice);
+      const out = runWeek(plan, core, weekIndex, my, setpoints, pestPlan, choice, work);
       const after = buy?.length ? { ...plan, bought: [...(plan.bought ?? []), ...buy] } : plan;
       if (after !== plan) setPlan(after);
       setCore(out.core);
       setResults((r) => [...r, out.result]);
       setWeekIndex((i) => i + 1);
       setPestPlan(null);
+      setWork(NO_WORK);
       if (weekIndex + 1 >= totalWeeks) {
         setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan: after, own: investmentOf(after).own }]);
       }
       return out.result;
     },
-    [plan, core, weekIndex, setpoints, pestPlan, totalWeeks],
+    [plan, core, weekIndex, setpoints, pestPlan, work, totalWeeks],
   );
 
   const skipToEnd = useCallback(() => {
@@ -149,7 +159,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     const out: WeekResult[] = [];
     for (let i = weekIndex; i < totalWeeks; i++) {
       const my = simulateWeek(data.weeks[i], i, plan, setpoints, data.weather);
-      const r = runWeek(plan, c, i, my, setpoints, pp);
+      const r = runWeek(plan, c, i, my, setpoints, pp, undefined, i === weekIndex ? work : undefined);
       c = r.core;
       out.push(r.result);
       pp = null;
@@ -159,8 +169,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setResults((r) => [...r, ...out]);
     setWeekIndex(totalWeeks);
     setPestPlan(null);
+    setWork(NO_WORK);
     setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
-  }, [plan, core, weekIndex, setpoints, pestPlan, totalWeeks]);
+  }, [plan, core, weekIndex, setpoints, pestPlan, work, totalWeeks]);
 
   const skipQuiet = useCallback(() => {
     const data = seasonData(plan);
@@ -169,7 +180,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     for (let i = weekIndex; i < totalWeeks; i++) {
       const my = simulateWeek(data.weeks[i], i, plan, setpoints, data.weather);
       if (findIssue(my)) break; // 위기가 있는 주는 직접 재생해서 대응
-      const r = runWeek(plan, c, i, my, setpoints, pp);
+      const r = runWeek(plan, c, i, my, setpoints, pp, undefined, i === weekIndex ? work : undefined);
       c = r.core;
       out.push(r.result);
       pp = null;
@@ -181,9 +192,10 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setResults((r) => [...r, ...out]);
     setWeekIndex(end);
     setPestPlan(null);
+    setWork(NO_WORK);
     if (end >= totalWeeks) setReports((r) => [...r, { at: new Date().toISOString().slice(0, 10), plan, own: investmentOf(plan).own }]);
     return out.length;
-  }, [plan, core, weekIndex, setpoints, pestPlan, totalWeeks]);
+  }, [plan, core, weekIndex, setpoints, pestPlan, work, totalWeeks]);
 
   const saveReport = useCallback(() => {
     const at = new Date().toISOString().slice(0, 10);
@@ -196,12 +208,13 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setResults([]);
     setCore(newSeason(plan));
     setPestPlan(null);
+    setWork(NO_WORK);
   }, [plan]);
 
   const value: FarmContextValue = {
     ready, plan, started, weekIndex, totalWeeks, finished: started && weekIndex >= totalWeeks,
-    core, results, setpoints, pestPlan, reports,
-    setPlan, startFarm, setSetpoints, setPestPlan, finishWeek, reset, saveReport, skipToEnd, skipQuiet,
+    core, results, setpoints, pestPlan, work, reports,
+    setPlan, startFarm, setSetpoints, setPestPlan, setWork, finishWeek, reset, saveReport, skipToEnd, skipQuiet,
   };
   return <FarmContext.Provider value={value}>{children}</FarmContext.Provider>;
 }
