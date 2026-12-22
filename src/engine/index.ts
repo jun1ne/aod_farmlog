@@ -22,6 +22,7 @@ export {
   computeCalendar,
   createGrowth,
   dailyMeans,
+  FARM_KG_PER_TRUSS,
   growthResult,
   growthStageOfWeek,
   growWeek,
