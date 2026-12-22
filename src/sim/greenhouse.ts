@@ -39,6 +39,12 @@ export type Setpoints = {
 
 /** 보온커튼이 닫히는 바깥 기온 (℃) */
 export const CURTAIN_OUT_BELOW = 10;
+/**
+ * 보온커튼을 닫은 칸의 습도 상승 (%p, 12-22 사용자 피드백 "켜면 리스크가 없어 무조건 켜게 됨").
+ * 커튼을 닫으면 위쪽 공기와 섞이지 않고 환기가 막혀 밤 습도가 오르고 결로·잿빛곰팡이병이 늘어남(농사로 보온커튼 관리).
+ * 오르는 양은 게임 설정값
+ */
+export const CURTAIN_HUMID_UP = 4;
 
 export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28, pruneEvery: 2 };
 
@@ -178,6 +184,7 @@ export function simulateWeek(
     if (t !== null) {
       // 보온커튼: 밤에 바깥이 10℃ 아래면 자동으로 닫힘 (화면 시안)
       const curtain = night && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
+      if (curtain && h !== null) h = Math.min(100, h + CURTAIN_HUMID_UP);
       if (night) {
         // 농가 기록은 난방한 온도 → 난방 없는 온도로 되돌린 뒤 내 목표까지 데움
         t = Math.min(t, out + UNHEATED_NIGHT_OFFSET) + (curtain ? CURTAIN_ONLY_NIGHT_GAIN : 0);

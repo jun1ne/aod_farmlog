@@ -7,7 +7,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { FontFamily } from '@/constants/theme';
@@ -21,8 +21,9 @@ import { seasonData, trussViews, type PestPlan, type TrussView, type WeekResult 
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
+import { shapeOf } from './house-geo';
 import { PlantSvg } from './plant-card';
-import { Button, P, Screen, T, useThemeMode } from './ui';
+import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const C_MINE = '#D9792E', C_REAL = '#6FAE48', C_OUT = '#3E9BD6';
@@ -41,8 +42,7 @@ export default function ReplayScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
   const f = useFarm();
-  const { width } = useWindowDimensions();
-  const artW = Math.min(width, 480);
+  const { artW, wide } = useArtLayout(240 / 390);
   // 주를 마치면 들인 장비가 plan에 더해지므로, 이 화면은 처음 연 때의 plan을 계속 씀
   const [plan] = useState(f.plan);
   const data = useMemo(() => seasonData(plan), [plan]);
@@ -149,8 +149,62 @@ export default function ReplayScreen() {
       ? { text: `${topRisk.value >= 40 ? '주의' : '안전'} · ${topRisk.name} ${topRisk.value}`, c: topRisk.value >= 70 ? P.bad : topRisk.value >= 40 ? P.warn : P.accent }
       : { text: '안전', c: P.accent };
 
+  const fixed = (
+    <View>
+          <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>
+                {`STEP 2 / 4 · ${regionOf(plan.region).name.split(' ').at(-1)} ${plan.mode === 'rent' || plan.structure === 'multi' ? '연동' : '단동'}온실 실측 재생`}
+              </T>
+              <T size={20} w="bold">
+                {`${week.week}주차 `}
+                <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${Number(week.startDate.slice(5, 7))}월 ${dayNum(week.startDate)}일~${dayNum(addDays(week.startDate, 6))}일`}</T>
+              </T>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <T size={18} w="bold" color={night ? P.cool : P.warn}>{`${dow(date)} ${String(hr).padStart(2, '0')}:00`}</T>
+              <T size={11} color={P.mute}>{done ? '이번 주 끝' : paused ? '이슈 발생 · 멈춤' : playing ? '재생 중 · 1시간씩' : '일시 정지'}</T>
+            </View>
+          </View>
+
+          <View style={{ width: artW, alignSelf: 'center', overflow: 'hidden', borderRadius: wide ? 16 : 0 }}>
+            <GreenhouseArt
+              width={artW}
+              shape={shapeOf(plan)}
+              state={{ heater: ctl.heater, hasCurtain: ctl.curtain, shade: !!my.shade?.[slot], hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
+            />
+            {paused && issue ? (
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 10, alignItems: 'center' }}>
+                <View style={{ backgroundColor: P.badFill, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
+                  <T size={13} w="bold" color={P.ink}>{`돌발 상황 · ${issue.title}`}</T>
+                </View>
+              </View>
+            ) : null}
+            <View style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
+              {badges.map((b) => (
+                <View key={b.text} style={{ backgroundColor: b.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                  <T size={11} w="bold" color={P.ink}>{b.text}</T>
+                </View>
+              ))}
+            </View>
+            <View style={{ position: 'absolute', right: 8, top: 8, width: 122, backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, paddingHorizontal: 8 }}>
+                <T size={10.5} w="bold">내 토마토</T>
+                <T size={9.5} color={P.mute}>{`활력 ${Math.round(f.core.growth.vitality)}`}</T>
+              </View>
+              <PlantSvg trusses={trussesNow} prog={prog} bugs={bugs} width={122} height={100} />
+              <View style={{ paddingHorizontal: 8, paddingBottom: 6, gap: 2 }}>
+                <T size={10} color={flowering ? P.warn : P.sub} style={{ lineHeight: 13 }} numberOfLines={2}>{note}</T>
+                <T size={9.5} color={pestLine.c} numberOfLines={1}>{`● 병해충 ${pestLine.text}`}</T>
+              </View>
+            </View>
+          </View>
+    </View>
+  );
+
   return (
     <Screen
+      fixed={fixed}
       footer={
         done ? (
           <>
@@ -180,48 +234,45 @@ export default function ReplayScreen() {
           </>
         )
       }>
-      <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>
-          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>
-            {`STEP 2 / 4 · ${regionOf(plan.region).name.split(' ').at(-1)} ${plan.mode === 'rent' || plan.structure === 'multi' ? '연동' : '단동'}온실 실측 재생`}
-          </T>
-          <T size={20} w="bold">
-            {`${week.week}주차 `}
-            <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${Number(week.startDate.slice(5, 7))}월 ${dayNum(week.startDate)}일~${dayNum(addDays(week.startDate, 6))}일`}</T>
-          </T>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <T size={18} w="bold" color={night ? P.cool : P.warn}>{`${dow(date)} ${String(hr).padStart(2, '0')}:00`}</T>
-          <T size={11} color={P.mute}>{done ? '이번 주 끝' : paused ? '이슈 발생 · 멈춤' : playing ? '재생 중 · 1시간씩' : '일시 정지'}</T>
-        </View>
-      </View>
-
-      <View style={{ width: artW, height: 180, alignSelf: 'center', overflow: 'hidden' }}>
-        <GreenhouseArt
-          width={artW}
-          height={180}
-          k={40}
-          shift={-62}
-          state={{ heater: ctl.heater, hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
-        />
-        <View style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
-          {badges.map((b) => (
-            <View key={b.text} style={{ backgroundColor: b.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-              <T size={11} w="bold" color={P.ink}>{b.text}</T>
+      <View style={{ paddingTop: 8, paddingHorizontal: 16 }}>
+        {paused && issue ? (
+          <View style={{ backgroundColor: P.badBg, borderWidth: 1, borderColor: P.badBd, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <View style={{ backgroundColor: P.badFill, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
+                <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
+              </View>
+              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (농가 바깥 센서${estNow ? ' · 추정' : ''})`}</T>
             </View>
-          ))}
-        </View>
-        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, width: 122, backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, paddingHorizontal: 8 }}>
-            <T size={10.5} w="bold">내 토마토</T>
-            <T size={9.5} color={P.mute}>{`활력 ${Math.round(f.core.growth.vitality)}`}</T>
+            <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
+            <View style={{ gap: 5, marginTop: 8 }}>
+              {weekChoices.map((c) => {
+                const need = missingFor(plan, issue.kind, c.id);
+                const lb = need.length ? buyLabel(plan, need) : null;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => { setBuy(need); setChoice(c); setPlaying(true); }}
+                    style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.badBtnBd, backgroundColor: P.badBtn }}>
+                    <View style={{ flex: 1 }}>
+                      <T size={13} w="bold">{c.label}</T>
+                      <T size={10.5} color={P.sub}>{c.summary}</T>
+                      {lb ? (
+                        <View style={{ alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, backgroundColor: P.warnChip }}>
+                          <T size={10.5} color={P.warn}>{lb.text}</T>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '+0원'}</T>
+                      {lb ? <T size={10.5} w="bold" color={P.warn}>{lb.cost}</T> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-          <PlantSvg trusses={trussesNow} prog={prog} bugs={bugs} width={122} height={100} />
-          <View style={{ paddingHorizontal: 8, paddingBottom: 6, gap: 2 }}>
-            <T size={10} color={flowering ? P.warn : P.sub} style={{ lineHeight: 13 }} numberOfLines={2}>{note}</T>
-            <T size={9.5} color={pestLine.c} numberOfLines={1}>{`● 병해충 ${pestLine.text}`}</T>
-          </View>
-        </View>
+        ) : null}
+
       </View>
 
       <View style={{ flexDirection: 'row', gap: 3, paddingTop: 8, paddingHorizontal: 16 }}>
@@ -275,44 +326,6 @@ export default function ReplayScreen() {
               </View>
             ))}
           </>
-        ) : null}
-
-        {paused && issue ? (
-          <View style={{ backgroundColor: P.badBg, borderWidth: 1, borderColor: P.badBd, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <View style={{ backgroundColor: P.badFill, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
-                <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
-              </View>
-              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (농가 바깥 센서${estNow ? ' · 추정' : ''})`}</T>
-            </View>
-            <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
-            <View style={{ gap: 5, marginTop: 8 }}>
-              {weekChoices.map((c) => {
-                const need = missingFor(plan, issue.kind, c.id);
-                const lb = need.length ? buyLabel(plan, need) : null;
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => { setBuy(need); setChoice(c); setPlaying(true); }}
-                    style={{ minHeight: 44, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.badBtnBd, backgroundColor: P.badBtn }}>
-                    <View style={{ flex: 1 }}>
-                      <T size={13} w="bold">{c.label}</T>
-                      <T size={10.5} color={P.sub}>{c.summary}</T>
-                      {lb ? (
-                        <View style={{ alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, backgroundColor: P.warnChip }}>
-                          <T size={10.5} color={P.warn}>{lb.text}</T>
-                        </View>
-                      ) : null}
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <T size={12} w="bold">{c.cost ? `+${won(c.cost)}` : '+0원'}</T>
-                      {lb ? <T size={10.5} w="bold" color={P.warn}>{lb.cost}</T> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
         ) : null}
 
         {result ? (

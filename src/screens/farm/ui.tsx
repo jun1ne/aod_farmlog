@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -172,18 +172,72 @@ export function T({ children, size = 13, color = P.text, w = 'regular', style, n
   );
 }
 
-export function Screen({ children, footer, scroll = true }: { children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
+/** 이 폭부터 PC 배치(왼쪽 그림 · 오른쪽 설정) */
+export const WIDE_AT = 900;
+/** PC 배치의 오른쪽 설정 칸 폭 */
+export const SIDE_W = 520;
+/** 그림 없는 화면의 글 칸 최대 폭 (PC에서 너무 늘어나지 않게) */
+const PAGE_MAX = 880;
+
+/**
+ * 화면 배치에 맞춘 그림 폭 (12-22 피드백 "옆이 너무 비어 더 크게").
+ * 휴대폰: 화면 폭 전부 · PC: 오른쪽 설정 칸을 뺀 나머지, 그림 높이가 화면 높이를 넘지 않게
+ * @param ratio 그림 높이 ÷ 폭
+ */
+export function useArtLayout(ratio: number) {
+  const { width, height } = useWindowDimensions();
+  const wide = width >= WIDE_AT;
+  if (wide) {
+    const room = width - SIDE_W - 40;
+    return { wide, artW: Math.round(Math.min(room, (height - 150) / ratio, 1200)) };
+  }
+  // 휴대폰·좁은 창: 그림이 화면 높이 40%를 넘지 않게
+  return { wide, artW: Math.round(Math.min(width, 760, (height * 0.42) / ratio)) };
+}
+
+/**
+ * @param fixed 스크롤해도 움직이지 않는 머리(제목·그림). 휴대폰은 위에 고정, PC는 왼쪽 칸
+ */
+export function Screen({ children, footer, scroll = true, fixed }: { children: ReactNode; footer?: ReactNode; scroll?: boolean; fixed?: ReactNode }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const m = useThemeMode();
+  const { width } = useWindowDimensions();
+  const wide = width >= WIDE_AT;
+  const foot = footer ? <View style={[s.footer, { backgroundColor: P.bg }]}>{footer}</View> : null;
+  if (fixed) {
+    const body = (
+      <>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={wide}>{children}</ScrollView>
+        {foot}
+      </>
+    );
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: P.bg }} edges={['top', 'bottom']}>
+        <StatusBar style={m === 'light' ? 'dark' : 'light'} />
+        {wide ? (
+          <View style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 12 }}>{fixed}</View>
+            <View style={{ width: SIDE_W, borderLeftWidth: 1, borderColor: P.border, backgroundColor: P.bg }}>{body}</View>
+          </View>
+        ) : (
+          <>
+            <View style={{ borderBottomWidth: 1, borderColor: P.border }}>{fixed}</View>
+            {body}
+          </>
+        )}
+      </SafeAreaView>
+    );
+  }
+  const page = { width: '100%' as const, maxWidth: PAGE_MAX, alignSelf: 'center' as const };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: P.bg }} edges={['top', 'bottom']}>
       <StatusBar style={m === 'light' ? 'dark' : 'light'} />
       {scroll ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>{children}</ScrollView>
+        <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}><View style={page}>{children}</View></ScrollView>
       ) : (
-        <View style={{ flex: 1 }}>{children}</View>
+        <View style={[{ flex: 1 }, page]}>{children}</View>
       )}
-      {footer ? <View style={[s.footer, { backgroundColor: P.bg }]}>{footer}</View> : null}
+      {footer ? <View style={[s.footer, page, { backgroundColor: P.bg }]}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
