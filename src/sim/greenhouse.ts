@@ -33,12 +33,20 @@ export type Setpoints = {
   curtainAuto: boolean;
   /** 낮에 온실이 이 온도(℃)보다 더우면 차광 스크린 자동으로 침. null = 안 씀 (12-18) */
   shadeAbove: number | null;
+  /** 곁순 따기(손일, 12-22): 1 매주 · 2 2주마다(짝수 주, 예전 자동 관리와 같음) · 0 안 함. 온실에 들어가 직접 따면 그 주는 딴 것으로 침 */
+  pruneEvery: number;
 };
 
 /** 보온커튼이 닫히는 바깥 기온 (℃) */
 export const CURTAIN_OUT_BELOW = 10;
+/**
+ * 보온커튼을 닫은 칸의 습도 상승 (%p, 12-22 사용자 피드백 "켜면 리스크가 없어 무조건 켜게 됨").
+ * 커튼을 닫으면 위쪽 공기와 섞이지 않고 환기가 막혀 밤 습도가 오르고 결로·잿빛곰팡이병이 늘어남(농사로 보온커튼 관리).
+ * 오르는 양은 게임 설정값
+ */
+export const CURTAIN_HUMID_UP = 4;
 
-export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28 };
+export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28, pruneEvery: 2 };
 
 /**
  * 차광 스크린 (12-18). 닫힌 칸은 엔진 차광 카드와 같은 값: 30℃ 이상 −4℃, 25℃ 이상 −2℃, 그 아래 −1℃, 빛 절반.
@@ -63,6 +71,7 @@ export function fitSetpoints(plan: FarmPlan, sp: Setpoints): Setpoints {
     waterPerDay: c.irr ? sp.waterPerDay : 1,
     // 예전 저장본엔 없음 → 기본값
     shadeAbove: sp.shadeAbove === undefined ? DEFAULT_SETPOINTS.shadeAbove : sp.shadeAbove,
+    pruneEvery: sp.pruneEvery ?? DEFAULT_SETPOINTS.pruneEvery,
   };
 }
 
@@ -71,6 +80,7 @@ export const SETPOINT_OPTIONS = {
   ventDay: [22, 25, 28],
   waterPerDay: [0, 1, 2],
   shadeAbove: [null, 28, 30] as (number | null)[],
+  pruneEvery: [1, 2, 0],
 };
 
 /** 30분 칸 하나 = 0.5시간 */
@@ -174,6 +184,7 @@ export function simulateWeek(
     if (t !== null) {
       // 보온커튼: 밤에 바깥이 10℃ 아래면 자동으로 닫힘 (화면 시안)
       const curtain = night && ctl.curtain && sp.curtainAuto && out < CURTAIN_OUT_BELOW;
+      if (curtain && h !== null) h = Math.min(100, h + CURTAIN_HUMID_UP);
       if (night) {
         // 농가 기록은 난방한 온도 → 난방 없는 온도로 되돌린 뒤 내 목표까지 데움
         t = Math.min(t, out + UNHEATED_NIGHT_OFFSET) + (curtain ? CURTAIN_ONLY_NIGHT_GAIN : 0);

@@ -90,10 +90,13 @@ export default function ReportScreen() {
             </>
           ) : (
             <>
-              처음에 내 돈 <T size={21} w="bold" color={TONE.c}>{`${man(inv.own)} 원`}</T>이 들고,{'\n'}농가 평균만큼 벌면 <T size={21} w="bold" color={TONE.c}>{`약 ${Math.round(pay)}년`}</T> 뒤에 되찾아요
+              처음 내 돈 <T size={21} w="bold" color={TONE.c}>{`${man(inv.own)} 원`}</T>,{'\n'}투자금 회수 기간 <T size={21} w="bold" color={TONE.c}>{`약 ${pay < 10 ? pay.toFixed(1) : Math.round(pay)}년`}</T>
             </>
           )}
         </T>
+        {inv.rent ? null : (
+          <T size={12.5} color={TONE.sub} style={{ lineHeight: 19, marginTop: 6 }}>{`농가 평균 소득(1년 ${man(inv.income)})을 매년 모으면 ${pay < 10 ? pay.toFixed(1) : Math.round(pay)}년째에 처음 낸 돈을 다 회수해요(누적 손익분기). 이자·물가는 뺀 단순 계산이에요.`}</T>
+        )}
         <T size={12.5} color={TONE.sub} style={{ lineHeight: 19, marginTop: 8 }}>가장 큰 이유: {reason}</T>
       </View>
 
@@ -101,7 +104,7 @@ export default function ReportScreen() {
         {[
           inv.rent ? { name: '처음 돈', v: `연 ${man(inv.rentYear ?? 0)}`, sub: '임대료 (경작특례 계산)' } : { name: '처음 내 돈', v: man(inv.own), sub: '보조·융자 뺀 금액' },
           { name: '1년 소득', v: man(inv.income), sub: `농가 평균 · 소득률 ${Math.round((inv.income / (inv.income + inv.opex)) * 100)}%` },
-          inv.rent ? { name: '1년 운영비', v: man(inv.opex), sub: '소득조사 경영비' } : { name: '회수 기간', v: `약 ${pay.toFixed(1)}년`, sub: '내 돈 ÷ 1년 소득' },
+          inv.rent ? { name: '1년 운영비', v: man(inv.opex), sub: '소득조사 경영비' } : { name: '투자금 회수 기간', v: `약 ${pay.toFixed(1)}년`, sub: '내 돈 ÷ 1년 소득' },
         ].map((t) => (
           <View key={t.name} style={{ flex: 1, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, padding: 10 }}>
             <T size={11} color={P.mute}>{t.name}</T>

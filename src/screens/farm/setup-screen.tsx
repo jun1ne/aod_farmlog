@@ -5,17 +5,18 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { CROPS, won } from '@/sim/farm-plan';
-import { controlsOf, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
+import { controlsOf, CURTAIN_HUMID_UP, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
 import { workText } from '@/sim/hand-work';
 import { cropOf } from '@/sim/regions';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
-import { Button, P, Screen, T, useThemeMode } from './ui';
+import { shapeOf } from './house-geo';
+import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
 
 const WEEK_WORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
 /** "2025-03-23" → "3월 넷째 주" */
@@ -71,8 +72,7 @@ export default function SetupScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
   const f = useFarm();
-  const { width } = useWindowDimensions();
-  const artW = Math.min(width, 480);
+  const { artW, wide } = useArtLayout(240 / 390);
   const data = useMemo(() => seasonData(f.plan), [f.plan]);
   const [hour, setHour] = useState(19);
   const [running, setRunning] = useState(true);
@@ -138,23 +138,76 @@ export default function SetupScreen() {
   const risk = nightHum >= 90 ? ['높음', P.bad] : nightHum >= 84 ? ['보통', P.warn] : ['낮음', P.accent];
 
   const rent = plan.mode === 'rent';
-  const bays = rent || plan.structure === 'multi' ? (plan.area >= 3000 && !rent ? 5 : 3) : plan.area >= 3000 ? 3 : 1;
+  const shape = shapeOf(plan);
+  const bays = shape.bays;
   const season = cropOf(plan.region, plan.season).label;
   const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
   // 위기 없는 주는 지금 설정값 그대로 건너뛸 수 있음 (1년 작기 40~50주, 12-15 결정: 주 단위 + 건너뛰기)
-  const quiet = !findIssue(my);
+  // 12-22: 위기가 있는 주인지 미리 알려 주지 않음 → 건너뛰다 위기 주를 만나면 재생으로 넘어가 돌발로 보여 줌
+  const crisisNow = !!findIssue(my);
   const mm = Math.floor((hour - h) * 6) * 10;
   const phase = hour < 5 ? '밤' : hour < 7 ? '새벽' : hour < 17 ? '낮' : hour < 19 ? '해 질 녘' : '밤';
 
+  const fixed = (
+    <View>
+        <View style={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 180 }}>
+            <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 2 / 4 · ${sub}`}</T>
+            <T size={21} w="bold">
+              {`${week.week}주차 `}
+              <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${weekOfMonth(week.startDate)}`}</T>
+            </T>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={running ? '시간 멈추기' : '시간 흐르기'}
+            onPress={() => setRunning(!running)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: night ? P.cool : P.warnFill }} />
+            <T size={12}>{`${phase} ${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}${running ? '' : ' · 멈춤'}`}</T>
+          </Pressable>
+          <View style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface, justifyContent: 'center' }}>
+            <T size={12} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}${data.estimated[f.weekIndex]?.[h] ? ' · 추정' : ''}`}</T>
+          </View>
+          </View>
+        </View>
+
+        <View style={{ width: artW, alignSelf: 'center', borderRadius: wide ? 16 : 0, overflow: 'hidden' }}>
+          <GreenhouseArt
+            width={artW}
+            shape={shape}
+            state={{ heater: ctl.heater, hasCurtain: ctl.curtain, shade: !!my.shade?.[slot], hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
+          />
+          <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
+            {acts.map((a) => (
+              <View key={a.text} style={{ backgroundColor: a.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
+                <T size={11} w="bold" color={P.ink}>{a.text}</T>
+              </View>
+            ))}
+          </View>
+          {Platform.OS === 'web' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/inside')}
+              style={{ position: 'absolute', right: 12, bottom: 10, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: P.accent, justifyContent: 'center' }}>
+              <T size={12.5} w="bold" color={P.onAccent}>내 온실 들어가 보기</T>
+            </Pressable>
+          ) : null}
+        </View>
+    </View>
+  );
+
   return (
     <Screen
+      fixed={fixed}
       footer={
         <>
           <Button
             kind="ghost"
-            label={quiet ? '조용한 주 건너뛰기' : '이번 주는 위기가 있어요'}
-            disabled={!quiet}
+            label="조용한 주 건너뛰기"
             onPress={() => {
+              if (crisisNow) return router.push('/replay');
               const n = f.skipQuiet();
               setSkipped(n);
               if (f.weekIndex + n >= f.totalWeeks) router.replace('/report');
@@ -164,50 +217,6 @@ export default function SetupScreen() {
           <Button label="1주 진행 · 실측으로 재생" onPress={() => router.push('/replay')} style={{ minHeight: 52, flex: 1.6 }} />
         </>
       }>
-      <View style={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>
-          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 2 / 4 · ${sub}`}</T>
-          <T size={21} w="bold">
-            {`${week.week}주차 `}
-            <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${weekOfMonth(week.startDate)}`}</T>
-          </T>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={running ? '시간 멈추기' : '시간 흐르기'}
-          onPress={() => setRunning(!running)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: night ? P.cool : P.warnFill }} />
-          <T size={12}>{`${phase} ${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}${running ? '' : ' · 멈춤'}`}</T>
-        </Pressable>
-      </View>
-
-      <View style={{ width: artW, alignSelf: 'center' }}>
-        <GreenhouseArt
-          width={artW}
-          height={(artW * 230) / 390}
-          state={{ heater: ctl.heater, hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
-        />
-        <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
-          <View style={{ backgroundColor: P.overlay, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
-            <T size={11} color={P.sub}>{`바깥 ${out.toFixed(1)}℃ · ${night ? '밤' : solarW >= 300 ? '맑음' : '흐림'}${data.estimated[f.weekIndex]?.[h] ? ' · 추정 구간' : ''}`}</T>
-          </View>
-          {acts.map((a) => (
-            <View key={a.text} style={{ backgroundColor: a.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
-              <T size={11} w="bold" color={P.ink}>{a.text}</T>
-            </View>
-          ))}
-        </View>
-        {Platform.OS === 'web' ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/inside')}
-            style={{ position: 'absolute', right: 12, bottom: 10, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: P.accent, justifyContent: 'center' }}>
-            <T size={12.5} w="bold" color={P.onAccent}>내 온실 들어가 보기</T>
-          </Pressable>
-        ) : null}
-      </View>
-
       <View style={{ paddingTop: 10, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
           { name: '실내 온도', value: `${inT.toFixed(1)}℃`, state: tState[0], color: tState[1] },
@@ -259,13 +268,19 @@ export default function SetupScreen() {
             <NoEquip text="차광 스크린 없음 · 설계에서 안 고른 장비예요" />
           )}
         </SetRow>
+        <SetRow label={'곁순 따기\n(손일)'}>
+          <Choice value={sp.pruneEvery} onPick={(v) => update({ pruneEvery: v })} opts={SETPOINT_OPTIONS.pruneEvery.map((v) => ({ v, label: ['안 함', '매주', '2주마다'][v] }))} />
+        </SetRow>
+        <T size={10.5} color={f.work.shoot + f.work.leaf > 0 ? P.accent : P.faint} style={{ marginTop: -4, marginLeft: 80, lineHeight: 14 }}>
+          {f.work.shoot + f.work.leaf > 0 ? '이번 주는 온실에서 직접 땄어요 · 딴 것으로 쳐요' : '안 따면 곁순이 영양을 나눠 가져 활력 ↓ · 따면 손으로 옮는 병 위험 ↑'}
+        </T>
         <SetRow label={'보온커튼\n밤 자동'}>
           <Pressable
             accessibilityRole="switch"
             accessibilityState={{ checked: sp.curtainAuto, disabled: !ctl.curtain }}
             onPress={ctl.curtain ? () => update({ curtainAuto: !sp.curtainAuto }) : undefined}
             style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.surface, opacity: ctl.curtain ? 1 : 0.4 }}>
-            <T size={12} color={P.sub}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘` : '보온커튼 없음 · 설계에서 안 고른 장비예요'}</T>
+            <T size={12} color={P.sub} style={{ flex: 1, lineHeight: 16 }}>{ctl.curtain ? `바깥이 ${CURTAIN_OUT_BELOW}℃ 아래면 닫힘\n난방비 ↓ · 밤 습도 +${CURTAIN_HUMID_UP}%p(병 위험 ↑)` : '보온커튼 없음 · 설계에서 안 고른 장비예요'}</T>
             <View style={{ width: 44, height: 24, borderRadius: 999, backgroundColor: sp.curtainAuto && ctl.curtain ? P.accent : P.off }}>
               <View style={{ position: 'absolute', top: 3, left: sp.curtainAuto && ctl.curtain ? 23 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: P.surface }} />
             </View>

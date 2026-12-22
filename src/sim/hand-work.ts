@@ -7,10 +7,11 @@
  * - 열매 따기는 기록만 남김. 엔진은 익은 날 자동으로 수확 처리하고, 늦게 딸 때의 손해는 아직 국내 근거를 찾지 못함
  */
 import { GROWTH_RULES, pestDamageSummary, RISK_NAME, type CardId, type RiskId } from '@/engine';
+import { PLANT_RATE } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, controlsOf, CURTAIN_OUT_BELOW, md, simulateWeek, type Setpoints } from './greenhouse';
-import { autoCards, seasonData, trussViews, type SeasonCore } from './season';
+import { autoCards, CAUTION, PEST_IDS, seasonData, trussViews, type SeasonCore } from './season';
 
 export type HandWork = {
   /** 물 준 횟수 · 자른 곁순 · 자른 병든 잎 · 딴 열매 */
@@ -54,7 +55,14 @@ export type InsideTruss = {
   size: number;
   /** 익는 날 "10/3" (작기 안에 못 익으면 null) */
   ripeOn: string | null;
+  /** 달린 열매 수 (화방당 5개 × 착과율) · 기형과·열과 비율 0~1 */
+  fruits: number;
+  malformed: number;
+  cracked: number;
 };
+
+/** 병해충 하나와 그 피해 정도(%) */
+export type InsideHarm = { id: RiskId; name: string; pct: number };
 
 export type InsideClimate = {
   inT: number; hum: number; outT: number; vent: number; curtain: number;
@@ -68,9 +76,16 @@ export type InsideView = {
   flowering: boolean;
   /** 키 0.3~1 */
   height: number;
-  /** 전체 잎 중 병든 잎 비율(%)과 가장 많은 병해충 이름 */
+  /** 전체 잎 중 병든 잎 비율(%) — 병해충별(엔진 잎 피해 leafBy), 큰 순 */
   sickPct: number;
-  sickName: string;
+  leafHarm: InsideHarm[];
+  /** 포기째 걸린 병(시듦·바이러스) — 엔진 포기 피해 plantBy, 전체 포기 중 % */
+  plantHarm: InsideHarm[];
+  /** 눈에 보일 만큼 늘어난 해충 (위험 주의 40 이상 또는 발생) */
+  bugs: InsideHarm[];
+  /** 활력 0~100, 수확이 시작돼 아랫잎을 걷어 낸 포기인지 */
+  vitality: number;
+  stripped: boolean;
   /** 곁순을 안 딴 주 수 */
   suckerWeeks: number;
   /** 주 시작 흙 수분, 이번 주 물을 주면 되는 값 */
@@ -99,16 +114,26 @@ export function insideView(plan: FarmPlan, core: SeasonCore, weekIndex: number, 
       state: t.harvestDate && t.harvestDate <= end ? 'ripe' : t.state === '익는 중' ? 'turning' : 'green',
       size: Math.min(1, 0.4 + 0.6 * (days(t.flowerDate, start) / (t.harvestDate ? Math.max(1, days(t.flowerDate, t.harvestDate) - 10) : 50))),
       ripeOn: t.harvestDate ? md(t.harvestDate) : null,
+      fruits: Math.max(1, Math.round(GROWTH_RULES.fruitsPerTruss * core.growth.trusses[t.no - 1].setRate)),
+      malformed: t.malformed,
+      cracked: t.cracked,
     }));
-  const damage = core.state.pest?.damage.leafBy ?? {};
-  const top = (Object.entries(damage) as [RiskId, number][]).sort((a, b) => b[1] - a[1])[0];
+  const pest = core.state.pest;
+  const harm = (by: Partial<Record<RiskId, number>> | undefined) =>
+    (Object.entries(by ?? {}) as [RiskId, number][]).filter(([, v]) => v >= 0.1).sort((a, b) => b[1] - a[1]).map(([id, pct]) => ({ id, name: RISK_NAME[id], pct }));
+  // 키: 꽃이 핀(필) 화방 수만큼 자람. 화방 하나에 약 0.27m(잎 3장 사이), 2m에서 줄 내림 (그림용 게임 설정값)
+  const opened = trussViews(core.growth, start).filter((t) => t.state !== '아직').length;
   const soil = Math.round(core.growth.water);
   return {
     trusses,
     flowering: live.some((t) => t.state === '꽃 · 착과' || t.state === '꽃눈'),
-    height: Math.min(1, 0.3 + (0.7 * weekIndex) / 8),
-    sickPct: core.state.pest ? pestDamageSummary(core.state.pest).leafPct : 0,
-    sickName: top ? RISK_NAME[top[0]] : '',
+    height: Math.min(2, 0.45 + 0.27 * opened),
+    sickPct: pest ? pestDamageSummary(pest).leafPct : 0,
+    leafHarm: harm(pest?.damage.leafBy),
+    plantHarm: harm(pest?.damage.plantBy).filter((h) => PLANT_RATE[h.id]),
+    bugs: PEST_IDS.filter((id) => pest && (pest.risk[id] >= CAUTION || pest.outbreaks.includes(id))).map((id) => ({ id, name: RISK_NAME[id], pct: pest.risk[id] })),
+    vitality: core.growth.vitality,
+    stripped: live.length < trussViews(core.growth, start).length,
     suckerWeeks: core.growth.suckerWeeks,
     soil,
     soilAfter: Math.min(100, soil + GROWTH_RULES.waterAdd),

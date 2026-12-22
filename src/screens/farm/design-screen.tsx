@@ -6,7 +6,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { CROP_ORDER, CROPS, DEFAULT_PLAN, equipInfo, investmentOf, man, type EquipKey, type FarmPlan } from '@/sim/farm-plan';
 import { farmOf, REGIONS, regionOf } from '@/sim/regions';
@@ -16,7 +16,7 @@ import { useGame } from '@/screens/game-store';
 
 import { DesignArt } from './design-art';
 import { EquipCards } from './equip-cards';
-import { Button, P, Screen, T, useThemeMode } from './ui';
+import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
 
 /** 시간(초). key가 바뀌면 0부터 */
 function useSince(key: number) {
@@ -76,8 +76,7 @@ export default function DesignScreen() {
   useThemeMode();
   const f = useFarm();
   const game = useGame();
-  const { width } = useWindowDimensions();
-  const artW = Math.min(width, 480);
+  const { artW, wide } = useArtLayout(240 / 390);
   const [plan, setPlanState] = useState<FarmPlan>(f.started ? f.plan : DEFAULT_PLAN);
   // 온실을 다시 세울 때마다 1씩 늘림 → 솟아오르기·장비 내려앉기가 처음부터
   const [build, setBuild] = useState(0);
@@ -173,33 +172,59 @@ export default function DesignScreen() {
 
   const toastOp = toast ? (toastT < 0.22 ? toastT / 0.22 : toastT < 1.45 ? 1 : Math.max(0, 1 - (toastT - 1.45) / 0.35)) : 0;
 
+  const fixed = (
+    <View>
+          <View style={{ paddingTop: 12, paddingHorizontal: 18, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <View>
+              <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 1 / 4 · ${regionOf(plan.region).name}`}</T>
+              <T size={21} w="bold">새 스마트팜 설계</T>
+            </View>
+            <Pressable onPress={() => router.replace('/')} style={{ paddingVertical: 6 }}>
+              <T size={12} color={P.mute}>처음으로</T>
+            </Pressable>
+          </View>
+
+          <View style={{ width: artW, alignSelf: 'center', borderRadius: wide ? 16 : 0, overflow: 'hidden' }}>
+            <DesignArt plan={plan} t={t} equipT={t - 0.95} width={artW} />
+            {rent ? (
+              <View style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: '#E8DFC6', borderRadius: 6, paddingHorizontal: 9, paddingVertical: 4, opacity: Math.max(0, Math.min(1, (t - 0.9) / 0.5)) }}>
+                <T size={11} w="bold" color="#4A3F2A">임대 · 지자체 소유</T>
+              </View>
+            ) : null}
+            {toast && toastOp > 0 ? (
+              <View style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', opacity: toastOp }}>
+                <View style={{ backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+                  <T size={12} w="medium">{toast.text}</T>
+                </View>
+              </View>
+            ) : null}
+          </View>
+    </View>
+  );
+
   return (
     <Screen
+      fixed={fixed}
       footer={
         <View style={{ flex: 1, gap: 8 }}>
-          <View style={{ paddingVertical: 10, paddingHorizontal: 14, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `전부 내 돈으로 지으면 (${plan.area.toLocaleString()}㎡)`}</T>
-              <T size={22} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
+          <View style={{ paddingVertical: 8, paddingHorizontal: 14, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <T size={11} color={P.mute} style={{ flexShrink: 1 }}>{rent ? '처음 투자 (임대)' : `전부 내 돈으로 지으면 (${plan.area.toLocaleString()}㎡)`}</T>
+              <T size={20} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
             </View>
-            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 계산' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
-            {!rent ? (
-              <>
-                <View style={{ height: 1, backgroundColor: P.border, marginVertical: 8 }} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <T size={12} color={P.sub}>받을 수 있는 보조 (최대)</T>
-                  <T size={12} w="bold" color={P.good}>{`−${man(inv.subsidy)}`}</T>
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
-                  <T size={12} color={P.sub}>빌릴 수 있는 융자 (갚는 돈)</T>
-                  <T size={12} w="bold" color={P.cool}>{`−${man(inv.loan)}`}</T>
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-                  <T size={13} w="bold">처음 내 돈</T>
-                  <T size={13} w="bold" color={P.accent}>{man(inv.own)}</T>
-                </View>
-              </>
-            ) : null}
+            {rent ? (
+              <T size={11} color={P.mute}>면적·연 임대료는 다음 화면에서 계산</T>
+            ) : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 10 }}>
+                <T size={11.5} color={P.sub}>
+                  {`온실 ${man(inv.house)} + 장비 ${man(inv.equip)} · `}
+                  <T size={11.5} w="bold" color={P.good}>{`보조 −${man(inv.subsidy)}`}</T>
+                  {' · '}
+                  <T size={11.5} w="bold" color={P.cool}>{`융자 −${man(inv.loan)}`}</T>
+                </T>
+                <T size={13} w="bold" color={P.accent}>{`처음 내 돈 ${man(inv.own)}`}</T>
+              </View>
+            )}
           </View>
           <Button
             label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '임대료 계산·공고 보기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
@@ -217,32 +242,6 @@ export default function DesignScreen() {
           />
         </View>
       }>
-      <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View>
-          <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 1 / 4 · ${regionOf(plan.region).name}`}</T>
-          <T size={21} w="bold">새 스마트팜 설계</T>
-        </View>
-        <Pressable onPress={() => router.replace('/')} style={{ paddingVertical: 6 }}>
-          <T size={12} color={P.mute}>처음으로</T>
-        </Pressable>
-      </View>
-
-      <View style={{ width: artW, alignSelf: 'center' }}>
-        <DesignArt plan={plan} t={t} equipT={t - 0.95} width={artW} />
-        {rent ? (
-          <View style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: '#E8DFC6', borderRadius: 6, paddingHorizontal: 9, paddingVertical: 4, opacity: Math.max(0, Math.min(1, (t - 0.9) / 0.5)) }}>
-            <T size={11} w="bold" color="#4A3F2A">임대 · 지자체 소유</T>
-          </View>
-        ) : null}
-        {toast && toastOp > 0 ? (
-          <View style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', opacity: toastOp }}>
-            <View style={{ backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
-              <T size={12} w="medium">{toast.text}</T>
-            </View>
-          </View>
-        ) : null}
-      </View>
-
       <View style={{ paddingTop: 10, paddingHorizontal: 16, gap: 6 }}>
         {rows.map((r) => <OptionRow key={r.label} label={r.label} opts={r.opts} />)}
 
