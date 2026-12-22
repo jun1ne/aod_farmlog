@@ -13,6 +13,7 @@
  * - GAME 표시가 붙은 숫자는 근거 자료가 없는 게임 설정값이다.
  */
 import { GROWTH_RULES } from './growth';
+import { isNightHour } from './day-night';
 import type { CardId, CropCalendar } from './types';
 
 // ───────────────────────── 타입 ─────────────────────────
@@ -372,12 +373,11 @@ function hourOf(slot: number) {
   return (slot % SLOTS_PER_DAY) / 2;
 }
 
-function isNight(h: number) {
-  return h >= 18 || h < 6;
-}
+// 밤 18~6시, 낮 6~18시 (12-22 생육·내 온실과 같게 day-night.ts로 통일, 값은 그대로)
+const isNight = isNightHour;
 
 function isDaytime(h: number) {
-  return h >= 6 && h < 18;
+  return !isNightHour(h);
 }
 
 /**
