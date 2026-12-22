@@ -93,6 +93,13 @@ function Inside() {
   const pick = (t: InsideTool) => { scene.current?.setTool(t); setTool(t); };
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/setup'));
   const work = f.work;
+  // 지금 판의 작물 상태 한 줄: 주요 병해충(잎·포기·해충), 없으면 생육
+  const harms = [
+    ...view.leafHarm.slice(0, 2).map((h) => `${h.name} 잎 ${Math.round(h.pct)}%`),
+    ...view.plantHarm.slice(0, 1).map((h) => `${h.name} 포기 ${h.pct < 1 ? h.pct.toFixed(1) : Math.round(h.pct)}%`),
+    ...view.bugs.filter((b) => !view.leafHarm.slice(0, 2).some((h) => h.id === b.id)).slice(0, 1).map((b) => `${b.name} 늘어남`),
+  ];
+  const harmLine = `${view.trusses.length ? `열매 단 화방 ${view.trusses.length}개` : view.flowering ? '꽃 피는 중' : '뿌리 내리는 중'} · 활력 ${Math.round(view.vitality)}${harms.length ? ` · ${harms.join(' · ')}` : ' · 병해충 없음'}`;
   const watered = autoWater || work.water > 0;
   const edge = narrow ? 12 : 18;
 
@@ -107,6 +114,7 @@ function Inside() {
           {narrow ? '' : '손바닥만 한 장난감 온실 속에 들어온 느낌. '}
           바닥을 누르면 그 자리로 옮겨 가고, 끌면 고개를 돌려요. 기둥에 달린 제어기 화면의 − + 를 직접 눌러 보세요.
         </p>
+        <span style={{ fontSize: 12, color: C.text, fontFamily: FontFamily.medium }}>{harmLine}</span>
         <span style={{ fontSize: 11, color: C.sub }}>온도·습도는 이번 주 첫날 낮 1시·밤 3시 값이에요. 한 일은 1주 진행 때 반영돼요</span>
       </div>
 

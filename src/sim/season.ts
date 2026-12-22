@@ -183,7 +183,11 @@ export function trussViews(growth: GrowthState, endDate: string): TrussView[] {
 export function autoCards(core: SeasonCore, weekIndex: number, plan: FarmPlan, sp: Setpoints): CardId[] {
   // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"(흙 수분 +30). 전에는 보통도 매주 넣어 흙이 과습해짐
   // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌
-  const cards: CardId[] = basicCareCards(seasonData(plan).weeks[weekIndex].week);
+  // 곁순 따기는 설정(매주·2주마다·안 함)대로 (12-22). 엔진 기본 관리에서는 물 주기만 씀
+  const week = seasonData(plan).weeks[weekIndex].week;
+  const every = sp.pruneEvery ?? 2;
+  const cards: CardId[] = basicCareCards(week).filter((c) => c !== 'prune');
+  if (every === 1 || (every === 2 && week % 2 === 0)) cards.push('prune');
   const needsWater = core.growth.water < WATER_TOP_UP_BELOW;
   return !cards.includes('water') && (sp.waterPerDay >= 2 || (sp.waterPerDay === 1 && needsWater)) ? [...cards, 'water'] : cards;
 }
@@ -195,7 +199,7 @@ function handEffects(work: HandWork, auto: CardId[], withHand: GameState, withou
   const cards = handCards(work);
   const did = (id: CardId) => cards.includes(id) && !auto.includes(id);
   if (work.water && !did('water')) out.push('물 주기 · 자동 관수도 준 주라 차이 없음');
-  if (cards.includes('prune') && !did('prune')) out.push('잎·곁순 정리 · 자동 관리에도 있던 주라 차이 없음');
+  if (cards.includes('prune') && !did('prune')) out.push('잎·곁순 정리 · 설정대로 따는 주라 차이 없음');
   if (did('water') || did('prune')) {
     const a = without.growth, b = withHand.growth;
     if (did('water')) diff.push(`흙 수분 ${Math.round(a.water)} → ${Math.round(b.water)}`);

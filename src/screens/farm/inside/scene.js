@@ -106,36 +106,61 @@ export function create(canvas, opts) {
   var flowerG = new T.OctahedronGeometry(0.03);
   // 곁순은 안 딴 주가 길수록 많이 보임
   var shootRate = [0.12, 0.45][F.suckerWeeks] || 0.7;
-  var parts = [], bedMeshes = [], leaves = [], sickTotal = 0, shootTotal = 0;
+  // 병해충 종류별 색 (잎 피해 leafBy · 포기 피해 plantBy · 눈에 보이는 해충). 색은 그림용
+  var HARM_COLOR = {
+    leafMold: 0xe8c35a, lateBlight: 0x6b4a2e, earlyBlight: 0xa0703f, powderyMildew: 0xf1efe2, grayMold: 0x9b9a90, whiteMold: 0xe4e2d4,
+    spiderMite: 0xd6d39a, thrips: 0xcfd5c4, whitefly: 0xd9cf7a, aphid: 0xc4cc6a,
+    bacterialWilt: 0x9aa070, rootRot: 0x9aa070, tylcv: 0xd9d36a, tswv: 0xa6784e, mosaic: 0xb5d98a, cmv: 0xb5d98a,
+  };
+  var WILT = { bacterialWilt: 1, rootRot: 1 };
+  // 포기째 걸린 병: 전체 포기 중 그 비율만큼 (rnd로 고정된 포기)
+  function plantHarmOf(sd) {
+    var x = rnd(sd * 13 + 5) * 100, acc = 0;
+    for (var i = 0; i < F.plantHarm.length; i++) { acc += F.plantHarm[i].pct; if (x < acc) return F.plantHarm[i]; }
+    return null;
+  }
+  var weak = F.vitality < 40, dry = F.soil < F.soilDry;
+  var parts = [], bedMeshes = [], leaves = [], plantSpots = [], sickTotal = 0, shootTotal = 0;
   BEDS.forEach(function (bx, bi) {
     var bed = outline(new T.Mesh(new T.BoxGeometry(0.7, 0.25, BED * 2), M(L.bed)));
-    bed.position.set(bx, 0.125, 0); P(bed, { kind: 'bed', bed: bi }); bedMeshes.push(bed); scene.add(bed);
+    bed.position.set(bx, 0.25 / 2, 0); P(bed, { kind: 'bed', bed: bi }); bedMeshes.push(bed); scene.add(bed);
     for (var zz = -BED + 0.6, n = 0; zz <= BED - 0.5; zz += STEP, n++) {
       var sd = bi * 100 + n, g = new T.Group(); g.position.set(bx, 0.25, zz);
-      var h = (1.7 + rnd(sd) * 0.3) * F.height;
-      var stem = new T.Mesh(stemG, M(L.stem)); stem.scale.y = h; stem.position.y = h / 2; P(stem, { kind: 'stem', bed: bi }); g.add(stem);
+      var ph = plantHarmOf(sd), wilt = ph && WILT[ph.id];
+      var h = Math.min(2.05, F.height * (0.92 + rnd(sd) * 0.15));
+      var stem = new T.Mesh(stemG, M(L.stem)); stem.scale.y = h; stem.position.y = h / 2; P(stem, { kind: 'stem', bed: bi, harm: ph }); g.add(stem);
+      var th0 = Math.min(0.55, h * 0.4);
+      // 수확이 시작되면 익은 화방 아래 잎은 걷어 내 줄기만 남음
+      var leafFrom = F.stripped ? th0 - 0.1 : Math.min(0.3, h * 0.4);
       for (var lh = Math.min(0.3, h * 0.4), q = 0; lh < h; lh += 0.16, q++) {
-        var ang = q * 2.4 + rnd(sd + q);
-        var lf = new T.Mesh(leafG, M(q % 2 ? L.leaf : L.leaf2));
-        lf.position.y = lh; lf.rotation.y = ang; lf.rotation.z = -0.25;
-        P(lf, { kind: 'leaf', sick: false, bed: bi }); g.add(lf); leaves.push([lh + rnd(sd * 3 + q) * 0.5, lf]);
+        if (lh < leafFrom) continue;
+        var ang = q * 2.4 + rnd(sd + q), top = lh > h * 0.6;
+        var col = ph ? (wilt || top || ph.id === 'mosaic' || ph.id === 'cmv' ? (ph.id === 'mosaic' || ph.id === 'cmv') && q % 2 ? L.leaf : HARM_COLOR[ph.id] : (q % 2 ? L.leaf : L.leaf2)) : weak ? (q % 2 ? 0xa8c878 : 0xb8d48e) : (q % 2 ? L.leaf : L.leaf2);
+        var lf = new T.Mesh(leafG, M(col));
+        lf.position.y = lh; lf.rotation.y = ang; lf.rotation.z = wilt ? -0.95 : dry ? -0.6 : -0.25;
+        if (ph && !wilt && top && ph.id === 'tylcv') lf.scale.set(0.75, 1, 0.6);
+        P(lf, { kind: 'leaf', sick: false, bed: bi, harm: ph }); g.add(lf); if (!ph) leaves.push([lh + rnd(sd * 3 + q) * 0.5, lf]);
         if (q > 1 && q % 3 !== 0 && rnd(sd * 7 + q) < shootRate) {
           var sh = new T.Mesh(shootG, M(L.shoot)); var sa = ang + 0.5;
           sh.position.set(Math.cos(sa) * 0.06, lh + 0.08, -Math.sin(sa) * 0.06); sh.rotation.z = -0.5; sh.rotation.y = sa;
           P(sh, { kind: 'shoot', bed: bi }); g.add(sh); shootTotal++;
         }
       }
-      // 화방: 아래가 먼저 핀 것. 셋 이하면 시안 높이(0.55·0.95·1.35) 그대로, 많으면 좁혀 그림
-      var th0 = Math.min(0.55, h * 0.4), gap = Math.max(0.1, Math.min(0.4, (h - 0.35 - th0) / Math.max(1, F.trusses.length - 1)));
+      plantSpots.push([bx, zz, h]);
+      // 화방: 아래가 먼저 핀 것. 셋 이하면 시안 높이(0.55·0.95·1.35) 그대로, 많으면 좁혀 그림. 열매 수 = 착과율, 기형과·열과는 그 비율만큼
+      var gap = Math.max(0.1, Math.min(0.4, (h - 0.35 - th0) / Math.max(1, F.trusses.length - 1)));
       F.trusses.forEach(function (tr, ti) {
         var th = th0 + ti * gap;
-        for (var f = 0; f < 4; f++) {
-          var ripe = tr.state === 'ripe';
-          var fr = new T.Mesh(fruitG, M(ripe ? (f < 3 ? L.red : L.orange) : tr.state === 'turning' && f < 2 ? L.orange : L.green));
+        if (th > h - 0.1) return;
+        for (var f = 0; f < tr.fruits; f++) {
+          var ripe = tr.state === 'ripe', k = sd * 31 + ti * 7 + f;
+          var cracked = rnd(k) < tr.cracked, odd = rnd(k + 3) < tr.malformed;
+          var fr = new T.Mesh(fruitG, M(cracked && tr.state !== 'green' ? 0xa8452f : ripe ? (f < 3 ? L.red : L.orange) : tr.state === 'turning' && f < 2 ? L.orange : L.green));
           var fa = f * 1.6 + ti * 0.9;
-          fr.position.set(Math.cos(fa) * 0.1, th - (f % 2) * 0.06, Math.sin(fa) * 0.1); fr.scale.setScalar(tr.size);
+          fr.position.set(Math.cos(fa) * 0.1, th - (f % 2) * 0.06, Math.sin(fa) * 0.1);
+          if (odd) fr.scale.set(tr.size * 1.25, tr.size * 0.7, tr.size); else fr.scale.setScalar(tr.size);
           if (!L.lit) outline(fr, 40);
-          P(fr, { kind: 'fruit', ripe: ripe, truss: tr, bed: bi }); g.add(fr);
+          P(fr, { kind: 'fruit', ripe: ripe, truss: tr, bed: bi, cracked: cracked, odd: odd }); g.add(fr);
         }
       });
       if (F.flowering) for (var fl = 0; fl < 3; fl++) { var fw = new T.Mesh(flowerG, M(L.flower)); fw.position.set(0.08, h - 0.15 + fl * 0.04, fl * 0.05); g.add(fw); }
@@ -143,10 +168,29 @@ export function create(canvas, opts) {
       g.children.forEach(function (m) { m.isPart = true; parts.push(m); });
     }
   });
-  // 병든 잎: 엔진의 잎 피해 비율만큼, 아래 잎부터
+  // 병든 잎: 엔진의 잎 피해 비율만큼, 아래 잎부터. 병해충마다 그 몫만큼 색을 나눔
   leaves.sort(function (a, b) { return a[0] - b[0]; });
   sickTotal = Math.min(leaves.length, F.sickPct >= 0.1 ? Math.max(1, Math.round(leaves.length * F.sickPct / 100)) : 0);
-  leaves.slice(0, sickTotal).forEach(function (l) { l[1].material = M(L.sick); l[1].userData.sick = true; });
+  var hi = 0, left = sickTotal;
+  F.leafHarm.forEach(function (hm, i) {
+    var m = i === F.leafHarm.length - 1 ? left : Math.min(left, Math.round(sickTotal * hm.pct / Math.max(0.1, F.sickPct)));
+    leaves.slice(hi, hi + m).forEach(function (l) { l[1].material = M(HARM_COLOR[hm.id] || L.sick); l[1].userData.sick = true; l[1].userData.harm = hm; });
+    hi += m; left -= m;
+  });
+  // 해충: 위험이 주의 이상이면 포기 사이에 점으로 보임 (가루이는 날아다님)
+  var BUG = { whitefly: [0xffffff, 0.045, 1], aphid: [0x3d5a2a, 0.03, 0], thrips: [0xe8c83a, 0.025, 0], spiderMite: [0xc0503a, 0.02, 0] };
+  var bugClouds = [];
+  F.bugs.forEach(function (b, bi2) {
+    var spec = BUG[b.id]; if (!spec) return;
+    var n = Math.min(260, 40 + Math.round(b.pct * 2)), pos = new Float32Array(n * 3);
+    for (var i = 0; i < n; i++) {
+      var sp = plantSpots[Math.floor(rnd(bi2 * 977 + i) * plantSpots.length)];
+      pos[i * 3] = sp[0] + (rnd(i * 3 + bi2) - 0.5) * 0.5; pos[i * 3 + 1] = 0.35 + rnd(i * 5 + bi2) * sp[2] * (b.id === 'spiderMite' ? 0.5 : 0.95); pos[i * 3 + 2] = sp[1] + (rnd(i * 7 + bi2) - 0.5) * 0.5;
+    }
+    var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    var pts = new T.Points(geo, new T.PointsMaterial({ color: spec[0], size: spec[1] })); scene.add(pts);
+    if (spec[2]) bugClouds.push({ geo: geo, base: pos.slice() });
+  });
   // 작물 부품(잎·열매·줄기·곁순·꽃 약 1,900개)은 같은 모양끼리 한 번에 그림. 낱개 Mesh는 화면에 넣지 않고
   // 위치·종류를 기억하는 데만 쓰다가, 따거나 자르면(vanish) 그때 꺼내 움직임을 보여 줌
   var ZERO = new T.Matrix4().makeScale(0, 0, 0), batches = [];
@@ -382,12 +426,12 @@ export function create(canvas, opts) {
       did('바구니에 담았어요 · ' + u.truss.no + '화방 · 수확 ' + work.fruit + '개');
     } else if (st.tool === 'scissors' && u.kind === 'shoot') {
       vanish(o, false); work.shoot++;
-      did('곁순을 잘랐어요 · ' + (F.autoPrune ? '이번 주는 자동 관리에도 있는 일이에요' : '양분이 열매로 가요 · 손으로 옮는 병은 조심해요'));
+      did('곁순을 잘랐어요 · ' + (F.autoPrune ? '이번 주는 설정대로 따는 주예요' : '양분이 열매로 가요 · 손으로 옮는 병은 조심해요'));
     } else if (st.tool === 'scissors' && u.kind === 'leaf' && u.sick) {
       vanish(o, false); work.leaf++;
-      did('병든 잎을 잘랐어요 · ' + (F.autoPrune ? '이번 주는 자동 관리에도 있는 일이에요' : work.leaf === 1 ? '이번 주 잎 정리로 반영돼요' : '번지는 걸 줄여요 · 손으로 옮는 병은 조심해요'));
+      did('병든 잎을 잘랐어요 · ' + (F.autoPrune ? '이번 주는 설정대로 따는 주예요' : work.leaf === 1 ? '이번 주 잎 정리로 반영돼요' : '번지는 걸 줄여요 · 손으로 옮는 병은 조심해요'));
     } else if (st.tool === 'scissors' && u.kind === 'leaf') {
-      emit({ type: 'msg', text: '건강한 잎이에요 · 광합성을 하니 남겨 둬요' });
+      emit({ type: 'msg', text: u.harm ? u.harm.name + ((u.harm.name.charCodeAt(u.harm.name.length - 1) - 0xac00) % 28 ? '은' : '는') + ' 포기째 걸리는 병이라 잎을 잘라도 낫지 않아요' : '건강한 잎이에요 · 광합성을 하니 남겨 둬요' });
     } else if (st.tool === 'water') {
       work.water++; if (work.wetBeds.indexOf(u.bed) < 0) work.wetBeds.push(u.bed);
       wetBed(u.bed); drops(BEDS[u.bed], o.batch ? o.getWorldPosition(new T.Vector3()).z : at.z);
@@ -398,7 +442,8 @@ export function create(canvas, opts) {
     } else {
       var fruitText = !u.truss ? '' : u.ripe ? u.truss.no + '화방 · 빨갛게 익었어요 · 바구니로 따요' : u.truss.no + '화방 · 아직 덜 익었어요 · ' + (u.truss.ripeOn ? u.truss.ripeOn + '쯤 익어요' : '이번 작기 안에는 익기 어려워요');
       var soilText = '흙 수분 ' + F.soil + ' · ' + (F.soil < F.soilDry ? '바짝 말랐어요' : F.soil > F.soilWet ? '너무 젖었어요' : F.soil < F.soilDry + 20 ? '말라 가요' : '적당해요');
-      var t = { sensor: '온도·습도 센서 · 이 값으로 제어기가 천창·커튼을 움직여요', fruit: fruitText, leaf: u.sick ? (F.sickName || '병') + ' 피해를 입은 잎 · 가위로 잘라요' : '건강한 잎', shoot: '잎겨드랑이의 곁순 · 가위로 잘라요', stem: '토마토 줄기 · 줄에 감겨 위로 자라요', bed: soilText }[u.kind];
+      var t = { sensor: '온도·습도 센서 · 이 값으로 제어기가 천창·커튼을 움직여요', fruit: fruitText, leaf: u.harm && !u.sick ? u.harm.name + '에 걸린 포기예요' : u.sick ? u.harm.name + ' 피해를 입은 잎 · 가위로 잘라요' : F.vitality < 40 ? '활력이 떨어져 잎이 옅어요' : '건강한 잎', shoot: '잎겨드랑이의 곁순 · 가위로 잘라요', stem: u.harm ? u.harm.name + '에 걸린 포기예요' : '토마토 줄기 · 줄에 감겨 위로 자라요', bed: soilText }[u.kind];
+      if (u.kind === 'fruit' && (u.cracked || u.odd)) t = (u.cracked ? '껍질이 터진 열매(열과)' : '모양이 일그러진 열매(기형과)') + ' · ' + t;
       emit({ type: 'msg', text: t || '' });
     }
   }
@@ -442,6 +487,7 @@ export function create(canvas, opts) {
     hand.position.set(handX, -0.3 + Math.sin(clock * 2) * 0.005 + sw * 0.05, -0.62 - sw * 0.12);
     hand.rotation.x = -sw * 0.6;
     var sc = toolModels.scissors.userData.blades; sc[0].rotation.y = 0.12 + sw * 0.25; sc[1].rotation.y = -0.12 - sw * 0.25;
+    bugClouds.forEach(function (c) { var a = c.geo.attributes.position.array; for (var j = 0; j < a.length; j += 3) { a[j] = c.base[j] + Math.sin(clock * 2 + j) * 0.06; a[j + 1] = c.base[j + 1] + Math.sin(clock * 3 + j * 0.7) * 0.05; } c.geo.attributes.position.needsUpdate = true; });
     for (var i = anims.length - 1; i >= 0; i--) { var an = anims[i]; an.t += dt; var kk = Math.min(1, an.t / an.dur); an.run(kk); if (kk >= 1) { an.done && an.done(); anims.splice(i, 1); } }
     // 가리키는 곳 표시
     ring.visible = false; mark.visible = false;

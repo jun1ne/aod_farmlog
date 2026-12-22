@@ -33,12 +33,14 @@ export type Setpoints = {
   curtainAuto: boolean;
   /** 낮에 온실이 이 온도(℃)보다 더우면 차광 스크린 자동으로 침. null = 안 씀 (12-18) */
   shadeAbove: number | null;
+  /** 곁순 따기(손일, 12-22): 1 매주 · 2 2주마다(짝수 주, 예전 자동 관리와 같음) · 0 안 함. 온실에 들어가 직접 따면 그 주는 딴 것으로 침 */
+  pruneEvery: number;
 };
 
 /** 보온커튼이 닫히는 바깥 기온 (℃) */
 export const CURTAIN_OUT_BELOW = 10;
 
-export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28 };
+export const DEFAULT_SETPOINTS: Setpoints = { heatNight: 13, ventDay: 25, waterPerDay: 1, curtainAuto: true, shadeAbove: 28, pruneEvery: 2 };
 
 /**
  * 차광 스크린 (12-18). 닫힌 칸은 엔진 차광 카드와 같은 값: 30℃ 이상 −4℃, 25℃ 이상 −2℃, 그 아래 −1℃, 빛 절반.
@@ -63,6 +65,7 @@ export function fitSetpoints(plan: FarmPlan, sp: Setpoints): Setpoints {
     waterPerDay: c.irr ? sp.waterPerDay : 1,
     // 예전 저장본엔 없음 → 기본값
     shadeAbove: sp.shadeAbove === undefined ? DEFAULT_SETPOINTS.shadeAbove : sp.shadeAbove,
+    pruneEvery: sp.pruneEvery ?? DEFAULT_SETPOINTS.pruneEvery,
   };
 }
 
@@ -71,6 +74,7 @@ export const SETPOINT_OPTIONS = {
   ventDay: [22, 25, 28],
   waterPerDay: [0, 1, 2],
   shadeAbove: [null, 28, 30] as (number | null)[],
+  pruneEvery: [1, 2, 0],
 };
 
 /** 30분 칸 하나 = 0.5시간 */

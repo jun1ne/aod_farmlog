@@ -259,6 +259,12 @@ export default function SetupScreen() {
             <NoEquip text="차광 스크린 없음 · 설계에서 안 고른 장비예요" />
           )}
         </SetRow>
+        <SetRow label={'곁순 따기\n(손일)'}>
+          <Choice value={sp.pruneEvery} onPick={(v) => update({ pruneEvery: v })} opts={SETPOINT_OPTIONS.pruneEvery.map((v) => ({ v, label: ['안 함', '매주', '2주마다'][v] }))} />
+        </SetRow>
+        <T size={10.5} color={f.work.shoot + f.work.leaf > 0 ? P.accent : P.faint} style={{ marginTop: -4, marginLeft: 80, lineHeight: 14 }}>
+          {f.work.shoot + f.work.leaf > 0 ? '이번 주는 온실에서 직접 땄어요 · 딴 것으로 쳐요' : '안 따면 곁순이 영양을 나눠 가져 활력 ↓ · 따면 손으로 옮는 병 위험 ↑'}
+        </T>
         <SetRow label={'보온커튼\n밤 자동'}>
           <Pressable
             accessibilityRole="switch"

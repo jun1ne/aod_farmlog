@@ -30,8 +30,17 @@ for (const r of REGIONS) for (const ci of farmOf(r.id).crops.keys()) for (const 
   const ripe = none.views.flatMap((v) => v.trusses.filter((t) => t.state === 'ripe').map((t) => t.no));
   const due = none.core.growth.trusses.filter((t) => t.harvestDate && t.harvestDate <= none.results.at(-1)!.startDate).map((t) => t.no);
   ok(`익은 화방 한 번씩 (${ripe} / ${due})`, new Set(ripe).size === ripe.length && due.every((n) => ripe.includes(n)));
+  // 곁순 따기 설정: 안 함이면 곁순이 쌓이고, 직접 따면 그 주는 딴 것으로 침
+  const play2 = (pe: number, work?: HandWork) => { let core = newSeason(plan); const sp2 = { ...sp, pruneEvery: pe }; data.weeks.forEach((w, i) => { core = runWeek(plan, core, i, simulateWeek(w, i, plan, sp2, data.weather), sp2, null, undefined, work).core; }); return core; };
+  // 기록(log)의 카드 순서는 달라도 되고, 계산 결과(생육·병해충·예산)가 같아야 함
+  const same = (x: ReturnType<typeof play2>, y: ReturnType<typeof play2>) => JSON.stringify({ ...x.state, log: 0 }) === JSON.stringify({ ...y.state, log: 0 }) && JSON.stringify(x.growth) === JSON.stringify(y.growth);
+  const never = play2(0), handOnly = play2(0, { ...NO_WORK, shoot: 1 });
+  ok('곁순 안 함이면 곁순이 쌓임', never.growth.suckerWeeks === data.weeks.length);
+  ok('직접 따면 딴 것으로 침', handOnly.growth.suckerWeeks === 0 && same(handOnly, play2(1)));
+  const v = none.views.at(-1)!;
+  ok('키는 자람', none.views[0].height < v.height);
   const p = (x: typeof none) => `${x.sum.harvestPct}%`;
-  console.log(`${r.name} ${data.crop.label} 관수 ${['적게', '보통'][water]}: 수확률 안 함 ${p(none)} · 매주 물 ${p(wet)} · 매주 잎 ${p(cut)} | 병든 잎 최대 ${Math.max(...none.views.map((v) => v.sickPct)).toFixed(0)}% · 화방 최대 ${Math.max(...none.views.map((v) => v.trusses.length))} · 딸 수 있는 주 ${none.views.filter((v) => v.trusses.some((t) => t.state === 'ripe')).length}/${data.weeks.length}`);
+  console.log(`곁순 안 함 ${summarizeSeason(plan, never, none.results).harvestPct}%(활력 ${Math.round(never.growth.vitality)}) · ${r.name} ${data.crop.label} 관수 ${['적게', '보통'][water]}: 수확률 안 함 ${p(none)} · 매주 물 ${p(wet)} · 매주 잎 ${p(cut)} | 병든 잎 최대 ${Math.max(...none.views.map((v) => v.sickPct)).toFixed(0)}% · 화방 최대 ${Math.max(...none.views.map((v) => v.trusses.length))} · 키 ${none.views[0].height.toFixed(2)}→${v.height.toFixed(2)} · 잎 피해 ${v.leafHarm.map((h) => h.name).join('/')} · 포기 ${v.plantHarm.map((h) => h.name).join('/') || '-'} · 해충 ${v.bugs.map((h) => h.name).join('/') || '-'} · 딸 수 있는 주 ${none.views.filter((v) => v.trusses.some((t) => t.state === 'ripe')).length}/${data.weeks.length}`);
   if (water && !ci) console.log('   예:', wet.results.slice(3, 6).map((x) => x.handWork?.join(' / ')).join(' || '), '\n      ', cut.results.slice(-6, -3).map((x) => x.handWork?.join(' / ')).join(' || '));
 }
 console.log(fail ? `실패 ${fail}` : '모두 통과');
