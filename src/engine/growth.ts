@@ -10,6 +10,7 @@
  *    물 주기·곁순 따기로 화방별 착과율·기형과·열과·빛 부족, 작물 수분·곁순·활력을 바꿈 → growthResult로 수확량 계산
  */
 import { adjustEnvironment } from './actions';
+import { DAY_START_HOUR, NIGHT_START_HOUR } from './day-night';
 import type {
   CardId,
   CropCalendar,
@@ -108,9 +109,9 @@ export function ripenRate(dailyMean: number) {
  * 효과의 크기(…_PER_HOUR 등)는 게임 설정값입니다 (기획서 10장 "규칙" 위험 요소).
  */
 export const GROWTH_RULES = {
-  /** 낮 시간 (시) — 이 시간대는 "낮" 기준, 나머지는 "밤" 기준으로 판정 */
-  dayStartHour: 7,
-  dayEndHour: 19,
+  /** 낮 시간 (시) — 이 시간대는 "낮" 기준, 나머지는 "밤" 기준으로 판정. 12-22: 7~19시 → 6~18시 (모든 판정 공통, day-night.ts) */
+  dayStartHour: DAY_START_HOUR,
+  dayEndHour: NIGHT_START_HOUR,
 
   /** 피해가 없을 때 화방 하나에 맺히는 열매 수 (팜로그 기본값) */
   fruitsPerTruss: 5,

@@ -17,6 +17,7 @@
  */
 import { adjustEnvironment, type EventChoice, type EventKind, type WeekData } from '@/engine';
 
+import { isNightHour } from '@/engine/day-night';
 import { CURTAIN_ONLY_NIGHT_GAIN, heatLossKcalPerHour, singleSpanAdjust, UNHEATED_NIGHT_OFFSET, type Curtain } from '@/engine/house';
 
 import type { FarmPlan, HeaterKind } from './farm-plan';
@@ -94,9 +95,9 @@ const OIL_HEATER_EFF = 0.85;
 const STRONG_SUN_MJ = 2;
 const EARLY_VENT_C = 3;
 
+/** 밤 = 18~6시 (12-22: 18~7시 → 생육·병해충과 같게, `src/engine/day-night.ts`) */
 export function isNightSlot(slot: number) {
-  const hr = Math.floor(slot / 2) % 24;
-  return hr >= 18 || hr < 7;
+  return isNightHour(Math.floor(slot / 2));
 }
 
 /** 산 장비로 쓸 수 있는 제어 (임대형은 다 갖춘 온실 · 커튼 1층으로 봄) */
@@ -178,7 +179,7 @@ export function simulateWeek(
     let h = week.humidity[i];
     let cost = 0, open = 0, pre = false, shut = false;
     let l = week.light[i] ?? null;
-    if (t !== null && single) ({ temp: t, humidity: h } = singleSpanAdjust(t, h, solar[hr] > 0));
+    if (t !== null && single) ({ temp: t, humidity: h } = singleSpanAdjust(t, h, !night));
     // 관수량: 보통보다 많이 주면 습도 +5%p, 적게 주면 −5%p (게임 설정값, 화면 시안)
     if (h !== null) h = Math.max(0, Math.min(100, h + (water - 1) * 5));
     if (t !== null) {
