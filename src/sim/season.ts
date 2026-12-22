@@ -11,9 +11,11 @@ import {
   basicCareCards,
   computeCalendar,
   createInitialState,
+  FARM_KG_PER_TRUSS,
   gameOutcome,
   growthStageOfWeek,
   pestAdvice,
+  trussCountOf,
   type CardId,
   type EventChoice,
   type GameSettings,
@@ -209,6 +211,11 @@ export type SeasonSummary = {
   premiumPct: number;
   heatWon: number;
   otherWon: number;
+  /** 이번 작기 수확량 kg (내 면적 전체) */
+  kg: number;
+  /** 10a(1,000㎡)당 수확량 kg — 내 결과 / 수확률 100%(실제 중간 농가 수준)일 때 */
+  kgPer10a: number;
+  potentialKgPer10a: number;
   /** 시세로 계산한 이번 작기 매출(원) */
   revenueWon: number;
   /** 원인별로 잃은 열매 비율 % */
@@ -216,19 +223,34 @@ export type SeasonSummary = {
 };
 
 /**
- * 작기 요약. 매출 = 1,000㎡당 목표 수확량 9,800kg(budget.ts TARGET_KG, 수경 소득조사 근거) × 수확률 × 수확 달 시세(KAMIS 2025)
+ * 작기 요약. 매출 = 수확량 × 수확 달 시세(KAMIS 2025)
+ * 수확량 = 화방 수(작기 달력) × 포기 수 × 포기당 화방 하나 수량(FARM_KG_PER_TRUSS 0.268kg, 농진청 현장 농가 출하 실측) × 수확률
+ * 포기 수 = 면적(평) × 그 지역 대표 농가 재식밀도(주/평). 12-17 박서우: 예전 9,800kg/10a(길잡이 3화방 적심 단기재배)는
+ * 18주 작기와 48주 장기재배에 같은 값이라 바꿈 — 실제 장기재배 출하는 10a당 2~3만kg
  */
+const M2_PER_PYEONG = 3.3058;
+
+export function potentialKgPer10a(plan: FarmPlan) {
+  const { calendar, crop } = seasonData(plan);
+  return trussCountOf(calendar) * (1000 / M2_PER_PYEONG) * crop.density * FARM_KG_PER_TRUSS;
+}
+
 export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekResult[]): SeasonSummary {
   const o = gameOutcome(core.state);
   const r = { ...o.growth, harvestPct: o.harvestPct, premiumPct: o.premiumPct };
   const area = plan.mode === 'rent' ? rentAreaOf(plan) : plan.area;
   const { calendar } = seasonData(plan);
   const harvestMonth = Number((calendar.firstHarvestDate ?? calendar.harvestEndDate).slice(5, 7));
-  const kg = (9800 * area) / 1000 * (r.harvestPct / 100);
+  const potential10a = potentialKgPer10a(plan);
+  const kgPer10a = potential10a * (r.harvestPct / 100);
+  const kg = (kgPer10a * area) / 1000;
   const pot = Math.max(1, r.potentialFruits);
   return {
     harvestPct: Math.round(r.harvestPct),
     premiumPct: Math.round(r.premiumPct),
+    kg: Math.round(kg),
+    kgPer10a: Math.round(kgPer10a),
+    potentialKgPer10a: Math.round(potential10a),
     heatWon: results.reduce((s, w) => s + w.heatWon, 0),
     otherWon: results.reduce((s, w) => s + w.choiceCost + w.pestCost, 0),
     revenueWon: kg * priceOf(harvestMonth),

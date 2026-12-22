@@ -29,7 +29,7 @@ for (const r of REGIONS) {
         `${r.name} ${s.name}(${s.note}) ${structure === 'multi' ? '연동' : '단동'}: ` +
           `${data.weeks.length}주(${data.weeks[0].startDate}~), 빈 칸 있는 주 ${bad} | ` +
           `화방 개화 ${c.trusses.map((t) => t.flowerDate.slice(5)).join(' ')} · 수확 끝 ${c.harvestEndDate}${c.endedByCap ? '(기록 끝)' : ''} | ` +
-          `수확률 ${sum.harvestPct}% 상품 ${sum.premiumPct}% · 난방비 ${won(sum.heatWon)}원 · 매출 ${won(sum.revenueWon)}원`,
+          `수확률 ${sum.harvestPct}% 상품 ${sum.premiumPct}% · 수량 ${sum.kgPer10a.toLocaleString()}kg/10a(100%면 ${sum.potentialKgPer10a.toLocaleString()}) · 난방비 ${won(sum.heatWon)}원 · 매출 ${won(sum.revenueWon)}원`,
       );
     }
   }
