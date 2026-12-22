@@ -14,7 +14,7 @@ import { summarizeSeason } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 import { educationEvents, RENTAL_FARMS } from '@/sim/support-info';
 
-import { Button, P, Screen, T, useThemeMode, WIDE_AT } from './ui';
+import { Button, P, Screen, T, ThemeToggle, useThemeMode, WIDE_AT } from './ui';
 
 const SMARTFARM_KOREA = 'https://www.smartfarmkorea.net';
 
@@ -120,9 +120,12 @@ export default function NextScreen() {
           <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 4 / 4 · 결과에 맞춘 다음 단계</T>
           <T size={21} w="bold" style={{ marginTop: 2 }}>이제 무엇을 하면 될까요</T>
         </View>
-        <Pressable onPress={() => router.replace('/report')} style={{ paddingVertical: 6 }}>
-          <T size={12} color={P.mute}>리포트로</T>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable onPress={() => router.replace('/report')} style={{ paddingVertical: 6 }}>
+            <T size={12} color={P.mute}>리포트로</T>
+          </Pressable>
+          <ThemeToggle size={36} />
+        </View>
       </View>
 
       {/* 내 결과 요약 */}

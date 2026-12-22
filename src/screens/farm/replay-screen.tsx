@@ -7,7 +7,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { FontFamily } from '@/constants/theme';
@@ -21,9 +21,11 @@ import { seasonData, trussViews, type PestPlan, type TrussView, type WeekResult 
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
-import { shapeOf } from './house-geo';
-import { PlantSvg } from './plant-card';
+import { doorOf, frameBox, shapeOf } from './house-geo';
+import { HomeBtn } from './home-btn';
+import { LivePlant } from './plant-card';
 import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
+import { ZoomArt } from './zoom-art';
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const C_MINE = '#D9792E', C_REAL = '#6FAE48', C_OUT = '#3E9BD6';
@@ -42,7 +44,7 @@ export default function ReplayScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
   const f = useFarm();
-  const { artW, wide } = useArtLayout(240 / 390);
+  const { artW, artH, wide } = useArtLayout(240 / 390);
   // 주를 마치면 들인 장비가 plan에 더해지므로, 이 화면은 처음 연 때의 plan을 계속 씀
   const [plan] = useState(f.plan);
   const data = useMemo(() => seasonData(plan), [plan]);
@@ -94,6 +96,8 @@ export default function ReplayScreen() {
   const night = isNightSlot(slot);
   const date = addDays(week.startDate, day);
   const ctl = controlsOf(plan);
+  const shape = shapeOf(plan);
+  const door = doorOf(shape, frameBox(artW, artH));
   const sp = f.setpoints;
   const mineNow = my.temp[slot] ?? 0;
   const outNow = my.outside[h] ?? 0;
@@ -152,7 +156,9 @@ export default function ReplayScreen() {
   const fixed = (
     <View>
           <View style={{ paddingTop: 14, paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <HomeBtn />
+              <View style={{ flexShrink: 1 }}>
               <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>
                 {`STEP 2 / 4 · ${regionOf(plan.region).name.split(' ').at(-1)} ${plan.mode === 'rent' || plan.structure === 'multi' ? '연동' : '단동'}온실 실측 재생`}
               </T>
@@ -160,6 +166,7 @@ export default function ReplayScreen() {
                 {`${week.week}주차 `}
                 <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${Number(week.startDate.slice(5, 7))}월 ${dayNum(week.startDate)}일~${dayNum(addDays(week.startDate, 6))}일`}</T>
               </T>
+              </View>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <T size={18} w="bold" color={night ? P.cool : P.warn}>{`${dow(date)} ${String(hr).padStart(2, '0')}:00`}</T>
@@ -167,37 +174,40 @@ export default function ReplayScreen() {
             </View>
           </View>
 
-          <View style={{ width: artW, alignSelf: 'center', overflow: 'hidden', borderRadius: wide ? 16 : 0 }}>
-            <GreenhouseArt
-              width={artW}
-              shape={shapeOf(plan)}
-              state={{ heater: ctl.heater, hasCurtain: ctl.curtain, shade: !!my.shade?.[slot], hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
-            />
+          <View style={{ width: artW, alignSelf: 'center' }}>
+          <ZoomArt
+            width={artW}
+            height={artH}
+            rounded={wide}
+            door={door}
+            // 재생 중에 들어가면 그 주 설정이 바뀌어 재생이 다시 계산되므로, 주를 마친 뒤(다음 주 온실)에만
+            onEnter={Platform.OS === 'web' && done ? () => router.push('/inside') : undefined}
+            render={(vb, zoom, cam) => (
+              <GreenhouseArt
+                width={artW}
+                height={artH}
+                shape={shape}
+                vb={vb}
+                zoom={zoom}
+                cam={cam}
+                state={{ heater: ctl.heater, hasCurtain: ctl.curtain, fan: plan.mode === 'rent' || plan.equip.fan, co2: plan.mode === 'rent' || plan.equip.co2, shade: !!my.shade?.[slot], hour: hr + 0.5, heatOn, vent, watering: hr >= 8 && hr < 16, curtain: curtainOn, prog, trusses: trussesNow, bugs, humid: humNow >= 90 }}
+              />
+            )}>
             {paused && issue ? (
-              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 10, alignItems: 'center' }}>
+              <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 56, alignItems: 'center' }}>
                 <View style={{ backgroundColor: P.badFill, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
                   <T size={13} w="bold" color={P.ink}>{`돌발 상황 · ${issue.title}`}</T>
                 </View>
               </View>
             ) : null}
-            <View style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
+            <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, gap: 4, alignItems: 'flex-start' }}>
               {badges.map((b) => (
                 <View key={b.text} style={{ backgroundColor: b.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
                   <T size={11} w="bold" color={P.ink}>{b.text}</T>
                 </View>
               ))}
             </View>
-            <View style={{ position: 'absolute', right: 8, top: 8, width: 122, backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 12, overflow: 'hidden' }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, paddingHorizontal: 8 }}>
-                <T size={10.5} w="bold">내 토마토</T>
-                <T size={9.5} color={P.mute}>{`활력 ${Math.round(f.core.growth.vitality)}`}</T>
-              </View>
-              <PlantSvg trusses={trussesNow} prog={prog} bugs={bugs} width={122} height={100} />
-              <View style={{ paddingHorizontal: 8, paddingBottom: 6, gap: 2 }}>
-                <T size={10} color={flowering ? P.warn : P.sub} style={{ lineHeight: 13 }} numberOfLines={2}>{note}</T>
-                <T size={9.5} color={pestLine.c} numberOfLines={1}>{`● 병해충 ${pestLine.text}`}</T>
-              </View>
-            </View>
+          </ZoomArt>
           </View>
     </View>
   );
@@ -300,6 +310,43 @@ export default function ReplayScreen() {
           </View>
         ))}
       </View>
+
+      {/* 내 토마토: 재생 시각대로 자라는 한 포기 (PC는 오른쪽 빈 곳, 휴대폰은 센서 아래) */}
+      <View style={{ marginTop: 8, marginHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, padding: 10, flexDirection: 'row', gap: 12 }}>
+          <View style={{ borderRadius: 10, overflow: 'hidden', backgroundColor: P.surface2 }}>
+            <LivePlant trusses={trussesNow} date={date} hour={hr + 0.5} vitality={f.core.growth.vitality} water={f.core.growth.water} bugs={bugs} width={wide ? 210 : 150} height={wide ? 250 : 210} />
+          </View>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <T size={15} w="bold">내 토마토</T>
+              <T size={11} color={P.mute}>{`${md(date)} ${String(hr).padStart(2, '0')}시`}</T>
+            </View>
+            <T size={12} color={flowering ? P.warn : P.sub} style={{ lineHeight: 17 }}>{note}</T>
+            {[
+              { name: '활력', v: f.core.growth.vitality, c: f.core.growth.vitality < 40 ? P.bad : f.core.growth.vitality < 60 ? P.warn : P.accent },
+              { name: '흙 수분', v: f.core.growth.water, c: f.core.growth.water < 30 || f.core.growth.water > 85 ? P.warn : P.cool },
+            ].map((b) => (
+              <View key={b.name} style={{ gap: 3 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <T size={11} color={P.mute}>{b.name}</T>
+                  <T size={11} w="bold" color={b.c}>{Math.round(b.v)}</T>
+                </View>
+                <View style={{ height: 6, borderRadius: 3, backgroundColor: P.track, overflow: 'hidden' }}>
+                  <View style={{ width: `${Math.max(2, Math.min(100, b.v))}%`, height: 6, backgroundColor: b.c }} />
+                </View>
+              </View>
+            ))}
+            <T size={11.5} w="bold" color={pestLine.c}>{`● 병해충 ${pestLine.text}`}</T>
+            <View style={{ gap: 3 }}>
+              {trussesNow.filter((t) => t.state !== '아직').slice(-4).reverse().map((t) => (
+                <View key={t.no} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <T size={11} color={P.sub}>{`${t.no}화방 · ${t.state}`}</T>
+                  <T size={11} color={P.mute}>{t.state === '꽃눈' ? `${md(t.flowerDate)} 개화` : t.harvestDate && t.state !== '수확' ? `${md(t.harvestDate)} 수확 예정` : t.state === '수확' ? '수확 끝' : ''}</T>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
 
       <View style={{ marginTop: 8, marginHorizontal: 16, backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingTop: 8, paddingHorizontal: 8, paddingBottom: 4 }}>
         <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingBottom: 2 }}>

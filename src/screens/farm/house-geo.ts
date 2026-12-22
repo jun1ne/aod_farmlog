@@ -7,6 +7,16 @@
 import type { CropId, FarmPlan } from '@/sim/farm-plan';
 
 export const VB_W = 390, VB_H = 240;
+/**
+ * 그림 틀이 기본 비율보다 세로로 길면(PC 왼쪽 칸) 보이는 칸을 위아래로 넓힘: y0부터 높이 vh.
+ * 온실도 이 칸에 맞춰 커짐 (12-22 "스마트팜은 그대로고 배경만 채우니 이상")
+ */
+export type FrameBox = { y0: number; vh: number };
+export const frameBox = (width: number, height?: number): FrameBox => {
+  const vh = height ? Math.max(VB_H, (VB_W * height) / width) : VB_H;
+  return { y0: -(vh - VB_H) * 0.55, vh };
+};
+const BOX0: FrameBox = { y0: 0, vh: VB_H };
 
 export type Pt = [number, number];
 
@@ -60,27 +70,57 @@ export type Bay = {
   x0: number;
 };
 
-export function houseGeo(shape: HouseShape, crop: CropId = 'tomato') {
+/**
+ * 보는 방향 (12-22 "마우스로 잡고 돌리면 다른 시점으로"). yaw = 좌우로 돈 각도(도, 0 = 기본 등각, 한 바퀴 다 돎),
+ * tilt = 내려다보는 정도(1 = 기본, 클수록 위에서). 보는 쪽에 가까운 벽·박공을 골라 앞에 그림
+ */
+export type Cam = { yaw: number; tilt: number };
+export const CAM0: Cam = { yaw: 0, tilt: 1 };
+export const TILT_MIN = 0.55, TILT_MAX = 1.75;
+/** 각도를 −180~180으로 */
+export const wrapYaw = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+/** 그림 계산을 아끼려고 각도를 조금씩 끊어 씀 (yaw 2°, tilt 0.05) */
+export function camKey(cam: Cam) {
+  const yaw = wrapYaw(Math.round(cam.yaw / 2) * 2), tilt = Math.round(cam.tilt * 20) / 20;
+  return { key: `${yaw}|${tilt}`, cam: { yaw, tilt } };
+}
+
+export function houseGeo(shape: HouseShape, crop: CropId = 'tomato', cam: Cam = CAM0, frame: FrameBox = BOX0) {
   const N = shape.bays, W = 1, gap = shape.single ? 0.34 : 0;
   const L = shape.big ? 3.3 : 2.6;
   const h = shape.glass ? 0.55 : 0.47, R = shape.glass ? 0.24 : 0.36;
   const X = N * W + (N - 1) * gap;
-  const k = Math.min(92, 350 / ((X + L) * 0.866), (VB_H * 0.8) / ((X + L) * 0.5 + h + R));
-  const a = 0.866 * k, b = 0.5 * k;
-  const cx = VB_W / 2 - ((X - L) / 2) * a;
-  const cy = VB_H * 0.55 - ((X + L) * b - (h + R) * k) / 2;
-  const P = (x: number, y: number, z: number): Pt => [cx + (x - y) * a, cy + (x + y) * b - z * k];
+  const k0 = Math.min(120, 350 / ((X + L) * 0.866), (frame.vh * 0.8) / ((X + L) * 0.5 + h + R));
+  // 온실 가운데를 축으로 돌린 뒤 등각 투영. 크기(k)는 기본 시점에 맞춰 고정 → 돌려도 크기가 안 출렁임
+  const yaw = (wrapYaw(cam.yaw) * Math.PI) / 180;
+  const tilt = Math.max(TILT_MIN, Math.min(TILT_MAX, cam.tilt));
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), mx = X / 2, my = L / 2;
+  const zf = 1.1 - 0.1 * tilt;
+  // 돌리거나 위에서 내려다보면 그림이 넓어지거나 길어짐 → 틀 밖으로 안 나가게 조금 줄임
+  const us = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => [(sx * X) / 2, (sy * L) / 2]).map(([dx, dy]) => [dx * cs - dy * sn, dx * sn + dy * cs]);
+  const span = (f: (u: number[]) => number) => Math.max(...us.map(f)) - Math.min(...us.map(f));
+  const fit = Math.min(1, ((X + L) * 0.866) / (span((u) => u[0] - u[1]) * 0.866), ((X + L) * 0.5 + h + R) / (span((u) => u[0] + u[1]) * 0.5 * tilt + (h + R) * zf));
+  const k = k0 * fit;
+  const ox = VB_W / 2, oy = frame.y0 + frame.vh * 0.55 + ((h + R) * k0) / 2;
+  const P = (x: number, y: number, z: number): Pt => {
+    const dx = x - mx, dy = y - my;
+    const ux = dx * cs - dy * sn, uy = dx * sn + dy * cs;
+    return [ox + (ux - uy) * 0.866 * k, oy + ((ux + uy) * 0.5 * tilt - z * zf) * k];
+  };
   const prof = (t: number) => (shape.glass ? 1 - Math.abs(((t * 2) % 1) * 2 - 1) : Math.sin(Math.PI * t));
   const arch = (x0: number, y: number, lift = 0) => {
     const o: Pt[] = [];
     for (let i = 0; i <= 8; i++) { const t = i / 8; o.push(P(x0 + t * W, y, h + lift + R * (i === 8 && shape.glass ? 0 : prof(t)))); }
     return o;
   };
+  // 보는 쪽에 가까운 박공(y)·옆벽(x). 깊이 = ux + uy가 클수록 가까움
+  const nearY = cs - sn >= 0 ? L : 0, farY = L - nearY;
+  const nearX = cs + sn >= 0 ? X : 0;
   const cr = CROP_ART[crop];
   const z0 = cr.low ? 0.1 : shape.hydro ? 0.06 : 0.03;
   const bays: Bay[] = [];
   for (let i = 0; i < N; i++) {
-    const x0 = i * (W + gap), A0 = arch(x0, 0), AL = arch(x0, L);
+    const x0 = i * (W + gap), A0 = arch(x0, farY), AL = arch(x0, nearY);
     let roofA = '', roofB = '', frame = '', beds = '', mulch = '', drip = '', pipes = '', wires = '';
     const rows: Bay['rows'] = [];
     [x0 + 0.27, x0 + 0.73].forEach((rx) => {
@@ -99,25 +139,28 @@ export function houseGeo(shape: HouseShape, crop: CropId = 'tomato') {
     // 처마·기둥
     frame += line([P(x0, 0, h), P(x0, L, h)]) + ' ' + line([P(x0 + W, 0, h), P(x0 + W, L, h)]) + ' ';
     for (let j = 0; j <= ribs; j += 2) frame += line([P(x0 + W, (L * j) / ribs, 0), P(x0 + W, (L * j) / ribs, h)]) + ' ';
-    frame += line([P(x0, L, 0), P(x0, L, h)]) + ' ' + line([P(x0 + W, L, 0), P(x0 + W, L, h)]) + ' ';
+    frame += line([P(x0, nearY, 0), P(x0, nearY, h)]) + ' ' + line([P(x0 + W, nearY, 0), P(x0 + W, nearY, h)]) + ' ';
     const peak = shape.glass ? [0.25, 0.75] : [0.5];
     const ridge = peak.map((t) => line([P(x0 + t, 0, h + R), P(x0 + t, L, h + R)])).join(' ');
     const sheenT = shape.glass ? 0.62 : 0.32;
     const sheen = line([P(x0 + sheenT, L * 0.08, h + R * prof(sheenT) + 0.004), P(x0 + sheenT, L * 0.92, h + R * prof(sheenT) + 0.004)]);
-    const last = i === N - 1 || shape.single;
+    // 가까운 옆벽은 그 쪽 끝 동에, 먼 옆벽은 반대쪽 끝 동에 (단동은 동마다 양쪽)
+    const nearEnd = shape.single || (nearX === X ? i === N - 1 : i === 0);
+    const farEnd = shape.single || (nearX === X ? i === 0 : i === N - 1);
+    const wx = nearX === X ? x0 + W : x0, fx = nearX === X ? x0 : x0 + W;
     const mid = shape.single || N === 1 || i === Math.floor(N / 2);
     const base = P(x0 + 0.5, L, 0);
     const vx = shape.glass ? x0 + 0.25 : x0 + 0.5, vw = shape.glass ? 0.16 : 0.2;
     bays.push({
       floor: poly([P(x0, 0, 0), P(x0 + W, 0, 0), P(x0 + W, L, 0), P(x0, L, 0)]),
-      back: poly([P(x0, 0, 0), P(x0 + W, 0, 0), ...A0.slice().reverse()]),
-      front: poly([P(x0, L, 0), P(x0 + W, L, 0), ...AL.slice().reverse()]),
+      back: poly([P(x0, farY, 0), P(x0 + W, farY, 0), ...A0.slice().reverse()]) + (farEnd ? ' ' + poly([P(fx, 0, 0), P(fx, L, 0), P(fx, L, h), P(fx, 0, h)]) : ''),
+      front: poly([P(x0, nearY, 0), P(x0 + W, nearY, 0), ...AL.slice().reverse()]),
       door: mid ? poly([P(x0 + 0.38, L, 0), P(x0 + 0.62, L, 0), P(x0 + 0.62, L, 0.32), P(x0 + 0.38, L, 0.32)]) : '',
       doorFrame: mid ? line([P(x0 + 0.38, L, 0), P(x0 + 0.38, L, 0.32), P(x0 + 0.62, L, 0.32), P(x0 + 0.62, L, 0)]) + ' ' + line([P(x0 + 0.5, L, 0), P(x0 + 0.5, L, 0.32)]) : '',
       roofA, roofB, sheen, frame, ridge, beds, mulch, drip, pipes, wires,
-      wall: last ? poly([P(x0 + W, 0, 0), P(x0 + W, L, 0), P(x0 + W, L, h), P(x0 + W, 0, h)]) : '',
-      rollBar: last ? line([P(x0 + W, 0.02, h * 0.72), P(x0 + W, L - 0.02, h * 0.72)]) : '',
-      base: (last ? poly([P(x0 + W, 0, 0), P(x0 + W, L, 0), P(x0 + W, L, 0.035), P(x0 + W, 0, 0.035)]) + ' ' : '') + poly([P(x0, L, 0), P(x0 + W, L, 0), P(x0 + W, L, 0.035), P(x0, L, 0.035)]),
+      wall: nearEnd ? poly([P(wx, 0, 0), P(wx, L, 0), P(wx, L, h), P(wx, 0, h)]) : '',
+      rollBar: nearEnd ? line([P(wx, 0.02, h * 0.72), P(wx, L - 0.02, h * 0.72)]) : '',
+      base: (nearEnd ? poly([P(wx, 0, 0), P(wx, L, 0), P(wx, L, 0.035), P(wx, 0, 0.035)]) + ' ' : '') + poly([P(x0, nearY, 0), P(x0 + W, nearY, 0), P(x0 + W, nearY, 0.035), P(x0, nearY, 0.035)]),
       vent: { a: [vx, L * 0.22, h + R], b: [vx, L * 0.78, h + R], c: [vx + vw, L * 0.78, h + R * prof(vw / W + (vx - x0))], d: [vx + vw, L * 0.22, h + R * prof(vw / W + (vx - x0))] },
       rows, ox: base[0], oy: base[1], x0,
     });
@@ -127,8 +170,8 @@ export function houseGeo(shape: HouseShape, crop: CropId = 'tomato') {
     top: poly([P(-m, -m, 0), P(X + m, -m, 0), P(X + m, L + m, 0), P(-m, L + m, 0)]),
     apron: poly([P(-ap, -ap, 0), P(X + ap, -ap, 0), P(X + ap, L + ap, 0), P(-ap, L + ap, 0)]),
     path: (() => { const dx = bays[shape.single ? 0 : Math.floor(N / 2)].x0 + 0.5; return poly([P(dx - 0.14, L + ap, 0), P(dx + 0.14, L + ap, 0), P(dx + 0.18, L + m, 0), P(dx - 0.18, L + m, 0)]); })(),
-    front: poly([P(-m, L + m, 0), P(X + m, L + m, 0), P(X + m, L + m, gz), P(-m, L + m, gz)]),
-    right: poly([P(X + m, -m, 0), P(X + m, L + m, 0), P(X + m, L + m, gz), P(X + m, -m, gz)]),
+    front: (() => { const y = nearY === L ? L + m : -m; return poly([P(-m, y, 0), P(X + m, y, 0), P(X + m, y, gz), P(-m, y, gz)]); })(),
+    right: (() => { const x = nearX === X ? X + m : -m; return poly([P(x, -m, 0), P(x, L + m, 0), P(x, L + m, gz), P(x, -m, gz)]); })(),
     shadow: poly([P(X, 0, 0), P(X + 0.32, 0.1, 0), P(X + 0.32, L + 0.12, 0), P(X, L, 0)]),
   };
   const box = (x: number, y: number, z: number, w: number, d: number, hh: number) => ({
@@ -137,15 +180,27 @@ export function houseGeo(shape: HouseShape, crop: CropId = 'tomato') {
     side: poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + hh), P(x + w, y, z + hh)]),
   });
   const sx = Math.min(X - 0.5, (bays[Math.floor(N / 2)]?.x0 ?? 0) + 0.5);
+  const dx0 = bays[shape.single ? 0 : Math.floor(N / 2)].x0 + 0.5;
   return {
     P, k, X, L, h, R, z0, crop: cr, shape, bays, ground, box,
+    /** 먼 동부터 그리는 순서 */
+    bayOrder: bays.map((bb, i) => ({ i, d: P(bb.x0 + 0.5, L / 2, 0)[1] })).sort((a, b) => a.d - b.d).map((o) => o.i),
+    /** 출입문(y = L)이 보는 쪽에 있음 — 아니면 뒤쪽에 그림 */
+    doorNear: nearY === L,
+    /** 바깥 기계가 온실보다 앞에 있음 — 아니면 온실보다 먼저(뒤에) 그림 */
+    heaterNear: P(X + 0.26, L - 0.3, 0)[1] > P(X / 2, L / 2, 0)[1],
+    nutriNear: P(X + 0.25, 0.32, 0)[1] > P(X / 2, L / 2, 0)[1],
+    /** 유동팬: 동마다 처마 아래 두 대 (그림 좌표 가운데) */
+    fans: bays.flatMap((bb) => [P(bb.x0 + 0.5, L * 0.3, h - 0.07), P(bb.x0 + 0.5, L * 0.72, h - 0.07)]),
+    /** 출입문 가운데 (확대해 들어갈 곳) */
+    door: P(dx0, L, 0.16),
     curtain: poly([P(0, 0, h), P(X, 0, h), P(X, L, h), P(0, L, h)]),
     curtainOpen: bays.map((bb) => line([P(bb.x0 + 0.02, 0.02, h - 0.005), P(bb.x0 + 0.02, L - 0.02, h - 0.005)]) + ' ' + line([P(bb.x0 + W - 0.02, 0.02, h - 0.005), P(bb.x0 + W - 0.02, L - 0.02, h - 0.005)])).join(' '),
     shadeNet: poly([P(0, 0, h - 0.03), P(X, 0, h - 0.03), P(X, L, h - 0.03), P(0, L, h - 0.03)]),
     sensor: { box: box(sx - 0.04, L * 0.5 - 0.04, 0.3, 0.08, 0.08, 0.07), wire: line([P(sx, L * 0.5, 0.37), P(sx, L * 0.5, h)]), ring: P(sx, L * 0.5, 0.33) },
-    heater: { ...box(X + 0.14, L - 0.46, 0, 0.2, 0.32, 0.26), fan: P(X + 0.34, L - 0.3, 0.13) },
-    nutri: box(X + 0.14, 0.16, 0, 0.22, 0.32, 0.26),
-    co2: box(0.1, L - 0.34, 0, 0.13, 0.13, 0.32),
+    heater: { ...box(X + 0.14, L - 0.5, 0, 0.24, 0.38, 0.3), fan: P(X + 0.38, L - 0.31, 0.15), lamp: P(X + 0.38, L - 0.16, 0.26), tag: P(X + 0.26, L - 0.31, 0.42), pipe: line([P(X + 0.14, L - 0.3, 0.2), P(X, L - 0.3, 0.2)]) },
+    nutri: { ...box(X + 0.14, 0.16, 0, 0.22, 0.32, 0.26), lamp: P(X + 0.36, 0.26, 0.2) },
+    co2: { ...box(0.1, L - 0.34, 0, 0.13, 0.13, 0.32), out: P(0.165, L - 0.275, 0.34), tag: P(0.165, L - 0.275, 0.52) },
     stemW: k * 0.03,
   };
 }
@@ -162,15 +217,15 @@ export type TrussDot = { color: string; r: number; flower?: boolean };
  * @param trusses 아래 화방부터
  * @param opts.stripped 아래 잎 따낸 모습 (생육 후반)
  */
-export function plantPaths(g: HouseGeo, prog: number, trusses: TrussDot[], opts: { bugs?: boolean; sick?: number; bay?: number } = {}) {
+export function plantPaths(g: HouseGeo, prog: number, trusses: TrussDot[], opts: { bugs?: boolean; sick?: number; bay?: number; detail?: boolean } = {}) {
   const { P, k, crop: cr, z0, h } = g;
   const top = cr.low ? cr.h : Math.min(h - 0.03, cr.h * (0.25 + 0.75 * Math.max(0, Math.min(1, prog))));
-  let stems = '', strings = '', leafA = '', leafB = '', leafSick = '', flowers = '', bugs = '';
+  let stems = '', strings = '', leafA = '', leafB = '', leafSick = '', flowers = '', bugs = '', shine = '', calyx = '', veins = '';
   const fruits: Record<string, string> = {};
   const rx0 = k * (cr.low ? 0.06 : 0.042), ry0 = k * (cr.low ? 0.026 : 0.02);
   const all: { rx: number; y: number }[] = [];
   g.bays.forEach((bb, i) => { if (opts.bay === undefined || opts.bay === i) bb.rows.forEach((r) => r.ys.forEach((y) => all.push({ rx: r.rx, y }))); });
-  all.sort((p, q) => p.rx + p.y - (q.rx + q.y));
+  all.sort((p, q) => P(p.rx, p.y, 0)[1] - P(q.rx, q.y, 0)[1]);
   const stripTo = !cr.low && prog > 0.55 ? Math.min(0.12, (prog - 0.55) * 0.3) : 0;
   const sickEvery = opts.sick && opts.sick > 0 ? Math.max(2, Math.round(1 / Math.min(0.5, opts.sick))) : 0;
   all.forEach(({ rx, y }, n) => {
@@ -189,13 +244,25 @@ export function plantPaths(g: HouseGeo, prog: number, trusses: TrussDot[], opts:
     const wire = P(rx, y, h - 0.02);
     strings += line([tip, wire]) + ' ';
     // 잎: 줄기 따라 좌우로 번갈아. 위로 갈수록 작게
-    const step = 0.045;
+    const step = opts.detail ? 0.034 : 0.045;
     let j = 0;
     for (let z = z0 + 0.03 + stripTo; z <= z0 + tp + 0.005; z += step, j++) {
       const s = 0.75 + 0.35 * (1 - (z - z0) / Math.max(0.05, tp));
       const p = P(rx, y, z);
       const side = j % 2 ? 1 : -1;
-      const leaf = oval([p[0] + side * k * 0.032 * s, p[1] + ry0 * 0.3], rx0 * s, ry0 * s) + ' ';
+      let leaf: string;
+      if (opts.detail) {
+        // 가까이 볼 때: 끝이 뾰족한 겹잎(가운데 잎 + 작은 잎 둘)과 잎맥
+        const L = rx0 * 3.1 * s, wd = ry0 * 1.35 * s, x0 = p[0] + side * k * 0.006, y0 = p[1];
+        const droop = ry0 * 0.9 * s;
+        const tipX = x0 + side * L, tipY = y0 + droop;
+        leaf = `M${x0.toFixed(1)} ${y0.toFixed(1)} Q${(x0 + side * L * 0.5).toFixed(1)} ${(y0 - wd * 1.4).toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)} Q${(x0 + side * L * 0.45).toFixed(1)} ${(y0 + wd * 1.2).toFixed(1)} ${x0.toFixed(1)} ${y0.toFixed(1)} Z `;
+        const lx = x0 + side * L * 0.45, ly = y0 + droop * 0.3;
+        leaf += oval([lx, ly + wd * 0.9], L * 0.17, wd * 0.5) + ' ' + oval([lx + side * L * 0.15, ly - wd * 0.7], L * 0.15, wd * 0.45) + ' ' + oval([x0 + side * L * 0.2, y0 + wd * 0.6], L * 0.12, wd * 0.4) + ' ';
+        veins += `M${x0.toFixed(1)} ${y0.toFixed(1)} Q${(x0 + side * L * 0.5).toFixed(1)} ${(y0 - wd * 0.2).toFixed(1)} ${tipX.toFixed(1)} ${tipY.toFixed(1)} `;
+      } else {
+        leaf = oval([p[0] + side * k * 0.032 * s, p[1] + ry0 * 0.3], rx0 * s, ry0 * s) + ' ';
+      }
       if (sickEvery && z < z0 + tp * 0.45 && (n + j) % sickEvery === 0) leafSick += leaf;
       else if ((j + n) % 2) leafA += leaf; else leafB += leaf;
     }
@@ -210,12 +277,37 @@ export function plantPaths(g: HouseGeo, prog: number, trusses: TrussDot[], opts:
       if (t.flower) { flowers += circ(c, k * t.r) + ' ' + circ([c[0] + k * 0.018, c[1] + k * 0.006], k * t.r * 0.8) + ' '; return; }
       if (cr.long) { const e = P(rx + side * 0.035, y, z - 0.07); fruits[t.color] = (fruits[t.color] ?? '') + line([c, e]) + ' '; return; }
       const r = k * t.r;
-      fruits[t.color] = (fruits[t.color] ?? '') + circ(c, r) + ' ' + circ([c[0] + side * r * 1.5, c[1] + r * 0.6], r * 0.92) + ' ' + ((i + n) % 3 ? circ([c[0] + side * r * 0.6, c[1] + r * 1.6], r * 0.85) + ' ' : '');
+      const balls: [Pt, number][] = [[c, r], [[c[0] + side * r * 1.5, c[1] + r * 0.6], r * 0.92]];
+      if ((i + n) % 3) balls.push([[c[0] + side * r * 0.6, c[1] + r * 1.6], r * 0.85]);
+      balls.forEach(([q, rr]) => {
+        fruits[t.color] = (fruits[t.color] ?? '') + circ(q, rr) + ' ';
+        if (opts.detail) {
+          shine += circ([q[0] - rr * 0.38, q[1] - rr * 0.38], rr * 0.28) + ' ';
+          calyx += oval([q[0], q[1] - rr * 0.92], rr * 0.42, rr * 0.16) + ' ';
+        }
+      });
+      if (opts.detail) veins += line([c, P(rx, y, z + 0.02)]) + ' ';
     });
     if (opts.bugs && n % 3 === 0) {
       const bp = P(rx + 0.03, y, z0 + tp * 0.7);
       bugs += circ(bp, 1.3) + ' ' + circ([bp[0] + 3, bp[1] - 2], 1.1) + ' ';
     }
   });
-  return { stems, strings, leafA, leafB, leafSick, flowers, fruits, bugs, stemW: k * (cr.low ? 0.02 : 0.026) };
+  return { stems, strings, leafA, leafB, leafSick, flowers, fruits, bugs, shine, calyx, veins, stemW: k * (cr.low ? 0.02 : opts.detail ? 0.015 : 0.026) };
+}
+
+const doorCache = new Map<string, DoorSpot>();
+/** 출입문 (그림 좌표): at = 문 가운데, sill = 문턱(발 닿는 곳), h = 문 높이, from = 문 앞 길 끝(걸어오기 시작하는 곳) */
+export type DoorSpot = { at: Pt; sill: Pt; h: number; from: Pt };
+/** 출입문 자리. 화면이 자주 다시 그려져도 한 번만 계산 */
+export function doorOf(shape: HouseShape, box: FrameBox = BOX0): DoorSpot {
+  const key = `${shape.bays}${shape.single}${shape.glass}${shape.hydro}${shape.big}|${box.vh.toFixed(0)}`;
+  let d = doorCache.get(key);
+  if (!d) {
+    const g = houseGeo(shape, 'tomato', CAM0, box);
+    const dx = g.bays[shape.single ? 0 : Math.floor(shape.bays / 2)].x0 + 0.5;
+    d = { at: g.door, sill: g.P(dx, g.L + 0.02, 0), h: g.k * 0.32, from: g.P(dx, g.L + 0.62, 0) };
+    doorCache.set(key, d);
+  }
+  return d;
 }

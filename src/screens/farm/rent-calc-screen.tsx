@@ -13,7 +13,7 @@ import { RENT_NOTICES, rentRangeOf, rentRateOf } from '@/sim/rental';
 import { REGIONS, farmOf } from '@/sim/regions';
 import { useFarm } from '@/sim/store';
 
-import { Button, P, Screen, T, useThemeMode } from './ui';
+import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
 
 const LO = Math.log10(100), HI = Math.log10(10000), X0 = 30, X1 = 312;
 const xOf = (v: number) => X0 + ((Math.log10(v) - LO) / (HI - LO)) * (X1 - X0);
@@ -64,9 +64,12 @@ export default function RentCalcScreen() {
           <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>STEP 1 / 4 · 임대형</T>
           <T size={21} w="bold">빌려서 시작하기</T>
         </View>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/farm-design'))} style={{ paddingVertical: 6 }}>
-          <T size={12} color={P.mute}>설계로</T>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/farm-design'))} style={{ paddingVertical: 6 }}>
+            <T size={12} color={P.mute}>설계로</T>
+          </Pressable>
+          <ThemeToggle size={36} />
+        </View>
       </View>
 
       <View style={{ paddingHorizontal: 12, paddingTop: 6, gap: 6 }}>
