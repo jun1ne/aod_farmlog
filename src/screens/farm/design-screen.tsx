@@ -16,6 +16,8 @@ import { useGame } from '@/screens/game-store';
 
 import { DesignArt } from './design-art';
 import { EquipCards } from './equip-cards';
+import { HomeBtn } from './home-btn';
+import { ZoomArt } from './zoom-art';
 import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
 
 /** 시간(초). key가 바뀌면 0부터 */
@@ -76,7 +78,7 @@ export default function DesignScreen() {
   useThemeMode();
   const f = useFarm();
   const game = useGame();
-  const { artW, wide } = useArtLayout(240 / 390);
+  const { artW, artH, wide } = useArtLayout(240 / 390);
   const [plan, setPlanState] = useState<FarmPlan>(f.started ? f.plan : DEFAULT_PLAN);
   // 온실을 다시 세울 때마다 1씩 늘림 → 솟아오르기·장비 내려앉기가 처음부터
   const [build, setBuild] = useState(0);
@@ -179,25 +181,24 @@ export default function DesignScreen() {
               <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 1 / 4 · ${regionOf(plan.region).name}`}</T>
               <T size={21} w="bold">새 스마트팜 설계</T>
             </View>
-            <Pressable onPress={() => router.replace('/')} style={{ paddingVertical: 6 }}>
-              <T size={12} color={P.mute}>처음으로</T>
-            </Pressable>
+            <HomeBtn />
           </View>
 
-          <View style={{ width: artW, alignSelf: 'center', borderRadius: wide ? 16 : 0, overflow: 'hidden' }}>
-            <DesignArt plan={plan} t={t} equipT={t - 0.95} width={artW} />
+          <View style={{ width: artW, alignSelf: 'center' }}>
+            <ZoomArt width={artW} height={artH} rounded={wide} render={(vb, zoom, cam) => <DesignArt plan={plan} t={t} equipT={t - 0.95} width={artW} height={artH} vb={vb} zoom={zoom} cam={cam} />}>
             {rent ? (
-              <View style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: '#E8DFC6', borderRadius: 6, paddingHorizontal: 9, paddingVertical: 4, opacity: Math.max(0, Math.min(1, (t - 0.9) / 0.5)) }}>
+              <View pointerEvents="none" style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: '#E8DFC6', borderRadius: 6, paddingHorizontal: 9, paddingVertical: 4, opacity: Math.max(0, Math.min(1, (t - 0.9) / 0.5)) }}>
                 <T size={11} w="bold" color="#4A3F2A">임대 · 지자체 소유</T>
               </View>
             ) : null}
             {toast && toastOp > 0 ? (
-              <View style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', opacity: toastOp }}>
+              <View pointerEvents="none" style={{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', opacity: toastOp }}>
                 <View style={{ backgroundColor: P.overlay, borderWidth: 1, borderColor: P.border2, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
                   <T size={12} w="medium">{toast.text}</T>
                 </View>
               </View>
             ) : null}
+            </ZoomArt>
           </View>
     </View>
   );

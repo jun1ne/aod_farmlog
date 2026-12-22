@@ -7,16 +7,19 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import { CROPS, won } from '@/sim/farm-plan';
-import { controlsOf, CURTAIN_HUMID_UP, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type Setpoints } from '@/sim/greenhouse';
+import { CROPS } from '@/sim/farm-plan';
+import { addDays, controlsOf, CURTAIN_HUMID_UP, CURTAIN_OUT_BELOW, findIssue, heaterName, SETPOINT_OPTIONS, simulateWeek, type Setpoints } from '@/sim/greenhouse';
 import { workText } from '@/sim/hand-work';
 import { cropOf } from '@/sim/regions';
 import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 
 import { GreenhouseArt } from './greenhouse-art';
-import { shapeOf } from './house-geo';
+import { doorOf, frameBox, shapeOf } from './house-geo';
 import { Button, P, Screen, T, useArtLayout, useThemeMode } from './ui';
+import { HomeBtn } from './home-btn';
+import { WeekBrief } from './week-brief';
+import { ZoomArt } from './zoom-art';
 
 const WEEK_WORD = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
 /** "2025-03-23" → "3월 넷째 주" */
@@ -72,7 +75,7 @@ export default function SetupScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   useThemeMode();
   const f = useFarm();
-  const { artW, wide } = useArtLayout(240 / 390);
+  const { artW, artH, wide } = useArtLayout(240 / 390);
   const data = useMemo(() => seasonData(f.plan), [f.plan]);
   const [hour, setHour] = useState(19);
   const [running, setRunning] = useState(true);
@@ -104,6 +107,9 @@ export default function SetupScreen() {
   const ctl = controlsOf(plan);
   const my = simulateWeek(week, f.weekIndex, plan, sp, data.weather);
   const update = (patch: Partial<Setpoints>) => f.setSetpoints({ ...sp, ...patch });
+  // 이번 주 일사가 기상청 관측으로 채운 구간인지 (농가 일사 센서가 안 맞는 기간)
+  const wkEnd = addDays(week.startDate, 6);
+  const solarAsos = data.farm.estimated.some((e) => e.field === 'outside.solar' && e.from.slice(0, 10) <= wkEnd && e.to.slice(0, 10) >= week.startDate);
 
   // 지금 시각 (첫날)
   const night = hour < 6 || hour >= 18;
@@ -128,17 +134,19 @@ export default function SetupScreen() {
   const tState = inT < 10 ? ['저온', P.bad] : inT < 13 ? ['조금 낮음', P.warn] : inT > 28 ? ['고온', P.bad] : ['적정', P.accent];
   const hState = hum >= 90 ? ['높음 · 병 주의', P.bad] : hum >= 84 ? ['조금 높음', P.warn] : ['적정', P.accent];
 
-  // 이번 주 요약: 밤 최저·낮 최고·밤 평균 습도 (내 온실 계산)
-  const nightT: number[] = [], dayT: number[] = [], nightH: number[] = [];
-  my.temp.forEach((v, i) => { if (v !== null) (isNightSlot(i) ? nightT : dayT).push(v); });
-  my.humidity.forEach((v, i) => { if (v !== null && isNightSlot(i)) nightH.push(v); });
-  const nightMin = Math.min(...nightT), dayMax = Math.max(...dayT);
-  const nightHum = nightH.reduce((a, b) => a + b, 0) / Math.max(1, nightH.length);
-  const grow = nightMin < 10 ? ['밤 저온 · 착과 나빠짐', P.bad] : nightMin < 13 ? ['밤이 조금 추움', P.warn] : dayMax >= 30 ? ['낮 고온 주의', P.warn] : ['잘 자라는 중', P.accent];
-  const risk = nightHum >= 90 ? ['높음', P.bad] : nightHum >= 84 ? ['보통', P.warn] : ['낮음', P.accent];
+  // 요약은 지난주 결과로 (12-22 피드백: 이번 주 예보를 보여 주면 위기가 미리 드러남 → 위기는 재생 중 돌발로만)
+  const last = f.results.at(-1);
+  const grow = !last
+    ? ['막 심었어요', P.accent]
+    : last.coldHours > 0 ? [`밤 저온 ${last.coldHours}시간 · 착과 나빠짐`, P.bad]
+      : last.hotHours > 0 ? [`낮 고온 ${last.hotHours}시간`, P.warn]
+        : ['잘 자라는 중', P.accent];
+  const top = last?.risks[0];
+  const risk = !top ? ['아직 없음', P.accent] : [`${top.name} ${top.value} · ${top.value >= 70 ? '위험' : top.value >= 40 ? '주의' : '안전'}`, top.value >= 70 ? P.bad : top.value >= 40 ? P.warn : P.accent];
 
   const rent = plan.mode === 'rent';
   const shape = shapeOf(plan);
+  const door = doorOf(shape, frameBox(artW, artH));
   const bays = shape.bays;
   const season = cropOf(plan.region, plan.season).label;
   const sub = rent ? `임대형 연동 · ${season}` : `${plan.structure === 'multi' ? '연동' : '단동'} ${bays}동 · ${plan.ctl === 'complex' ? '복합' : '단순'} 제어 · ${season}`;
@@ -151,12 +159,15 @@ export default function SetupScreen() {
   const fixed = (
     <View>
         <View style={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
-          <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 180 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 180, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <HomeBtn />
+            <View style={{ flexShrink: 1 }}>
             <T size={11} w="medium" color={P.mute} style={{ letterSpacing: 1 }}>{`STEP 2 / 4 · ${sub}`}</T>
             <T size={21} w="bold">
               {`${week.week}주차 `}
               <T size={13} w="medium" color={P.mute}>{`/ ${f.totalWeeks}주 · ${weekOfMonth(week.startDate)}`}</T>
             </T>
+            </View>
           </View>
           <View style={{ flexDirection: 'row', gap: 6 }}>
           <Pressable
@@ -173,27 +184,32 @@ export default function SetupScreen() {
           </View>
         </View>
 
-        <View style={{ width: artW, alignSelf: 'center', borderRadius: wide ? 16 : 0, overflow: 'hidden' }}>
-          <GreenhouseArt
+        <View style={{ width: artW, alignSelf: 'center' }}>
+          <ZoomArt
             width={artW}
-            shape={shape}
-            state={{ heater: ctl.heater, hasCurtain: ctl.curtain, shade: !!my.shade?.[slot], hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
-          />
-          <View style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
+            height={artH}
+            rounded={wide}
+            door={door}
+            onEnter={Platform.OS === 'web' ? () => router.push('/inside') : undefined}
+            render={(vb, zoom, cam) => (
+              <GreenhouseArt
+                width={artW}
+                height={artH}
+                shape={shape}
+                vb={vb}
+                zoom={zoom}
+                cam={cam}
+                state={{ heater: ctl.heater, hasCurtain: ctl.curtain, fan: plan.mode === 'rent' || plan.equip.fan, co2: plan.mode === 'rent' || plan.equip.co2, shade: !!my.shade?.[slot], hour, heatOn, vent: ventOpen, watering, curtain: curtainOn, prog: Math.min(1, 0.3 + (0.7 * f.weekIndex) / 8), trusses: f.results.at(-1)?.trusses ?? [], humid: night && hum >= 84 }}
+              />
+            )}>
+          <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: 10, gap: 4 }}>
             {acts.map((a) => (
               <View key={a.text} style={{ backgroundColor: a.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' }}>
                 <T size={11} w="bold" color={P.ink}>{a.text}</T>
               </View>
             ))}
           </View>
-          {Platform.OS === 'web' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push('/inside')}
-              style={{ position: 'absolute', right: 12, bottom: 10, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: P.accent, justifyContent: 'center' }}>
-              <T size={12.5} w="bold" color={P.onAccent}>내 온실 들어가 보기</T>
-            </Pressable>
-          ) : null}
+          </ZoomArt>
         </View>
     </View>
   );
@@ -288,15 +304,11 @@ export default function SetupScreen() {
         </SetRow>
         <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <T size={13} color={P.sub}>{ctl.heaterKind === 'oil' ? '이번 주 등유 난방비' : '이번 주 전기 난방비'}</T>
-            <T size={13} w="bold">{`약 ${won(sumHeat(my))}`}</T>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <T size={13} color={P.sub}>{CROPS[plan.crop].name}</T>
+            <T size={13} color={P.sub}>{`${CROPS[plan.crop].name} (지난주)`}</T>
             <T size={13} w="bold" color={grow[1]}>{grow[0]}</T>
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <T size={13} color={P.sub}>병 위험 (밤 습도)</T>
+            <T size={13} color={P.sub}>병해충 (지난주)</T>
             <T size={13} w="bold" color={risk[1]}>{risk[0]}</T>
           </View>
           {workText(f.work) ? (
@@ -306,9 +318,10 @@ export default function SetupScreen() {
             </View>
           ) : null}
           <T size={10} color={P.faint} style={{ lineHeight: 14 }}>
-            {`게임 계산 · 난방부하계수(피복·보온커튼별, 농사로 피복자재 열절감 표) × 피복 면적 × 안팎 온도차, 밤 난방 없는 온도 = min(농가 기록, 바깥 + 1℃), ${ctl.heaterKind === 'oil' ? '등유 8,740kcal/L(에너지열량 환산기준)·면세 실내등유 1,143원/L(오피넷 2025 경기) · 온풍기 효율 85%는 게임 설정값' : '농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값'}`}
+            {`난방비 계산 · 난방부하계수(피복·보온커튼별, 농사로 피복자재 열절감 표) × 피복 면적 × 안팎 온도차, 밤 난방 없는 온도 = min(농가 기록, 바깥 + 1℃), ${ctl.heaterKind === 'oil' ? '등유 8,740kcal/L(에너지열량 환산기준)·면세 실내등유 1,143원/L(오피넷 2025 경기) · 온풍기 효율 85%는 게임 설정값' : '농사용 전기 65.9원/kWh · 히트펌프 효율 3배는 게임 설정값'}`}
           </T>
         </View>
+        <WeekBrief week={week} weekIndex={f.weekIndex} plan={plan} sp={sp} weather={data.weather} my={my} solarAsos={solarAsos} />
       </View>
     </Screen>
   );

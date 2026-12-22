@@ -68,13 +68,15 @@ function Inside() {
 
   useEffect(() => {
     let gone = false;
-    import('./scene')
+    // 앞 화면의 3D 미리보기가 막 정리되는 중이면 처음 한 번은 실패할 수 있어 잠깐 뒤 한 번 더
+    const tryOpen = (left: number) => import('./scene')
       .then(({ create }) => {
         if (gone || !canvas.current) return;
         scene.current = open(create, canvas.current);
         setState('ready');
       })
-      .catch(() => { if (!gone) setState('failed'); });
+      .catch(() => { if (gone) return; if (left > 0) setTimeout(() => tryOpen(left - 1), 400); else setState('failed'); });
+    tryOpen(2);
     const xr = (navigator as Navigator & { xr?: { isSessionSupported?: (m: string) => Promise<boolean> } }).xr;
     xr?.isSessionSupported?.('immersive-vr').then((ok) => { if (ok && !gone) setVr(true); }).catch(() => {});
     return () => {

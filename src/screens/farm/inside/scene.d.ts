@@ -18,6 +18,8 @@ export type InsideOptions = {
   options: { ventDay: number[]; waterPerDay: number[] };
   work: HandWork;
   climate: (set: Setpoints, night: boolean) => InsideClimate;
+  /** 설정 화면 미리보기: 손·조작 없이 저절로 둘러봄 */
+  preview?: boolean;
 };
 export type InsideScene = { setTool: (t: InsideTool) => void; enterVR: () => Promise<void>; dispose: () => void };
 export function create(canvas: HTMLCanvasElement, opts: InsideOptions): InsideScene;

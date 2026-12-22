@@ -8,7 +8,9 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-na
 
 import type { FarmPlan } from '@/sim/farm-plan';
 
-import { houseGeo, plantPaths, shapeOf, VB_H, VB_W, type TrussDot } from './house-geo';
+import { blades } from './greenhouse-art';
+import { CAM0, camKey, frameBox, houseGeo, plantPaths, shapeOf, VB_H, VB_W, type Cam, type TrussDot } from './house-geo';
+import { FieldExtras, SkyExtras } from './scenery';
 import { P, useThemeMode } from './ui';
 
 export const ART_W = VB_W, ART_H = VB_H;
@@ -37,17 +39,21 @@ const HILL_NEAR = 'M0 124 C50 112 90 120 140 108 C190 98 230 116 280 106 C320 98
  * @param t 온실을 다시 세운 뒤 흐른 초 (0부터)
  * @param equipT 장비가 나타나기 시작한 뒤 흐른 초 (음수면 아직 안 보임)
  */
-export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: number; equipT: number; width: number }) {
+export function DesignArt({ plan, t, equipT, width, height, vb, zoom = 1, cam = CAM0 }: { plan: FarmPlan; t: number; equipT: number; width: number; height?: number; vb?: string; zoom?: number; cam?: Cam }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const mode = useThemeMode();
   const shape = shapeOf(plan);
   const key = `${shape.bays}${shape.single}${shape.glass}${shape.hydro}${shape.big}${plan.crop}`;
-  const g = useMemo(() => houseGeo(shape, plan.crop), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ck = camKey(cam);
+  const box = frameBox(width, height);
+  const g = useMemo(() => houseGeo(shape, plan.crop, ck.cam, box), [key, ck.key, box.vh]); // eslint-disable-line react-hooks/exhaustive-deps
+  const detail = zoom >= 1.8;
   const plants = useMemo(() => {
     const cr = g.crop;
     const dots: TrussDot[] = [{ color: '#7DB44E', r: cr.r }, { color: cr.fruit, r: cr.r }, { color: '#F2C94C', r: 0.011, flower: true }];
-    return g.bays.map((_, i) => plantPaths(g, 1, dots, { bay: i }));
-  }, [g]);
+    return g.bays.map((_, i) => plantPaths(g, 1, dots, { bay: i, detail }));
+  }, [g, detail]);
+  const peel = Math.max(0, Math.min(1, (zoom - 1.5) / 1.2));
   const rent = plan.mode === 'rent';
   // 고른 장비만 그림 (임대형은 다 갖춘 온실)
   const has = (k: 'vent' | 'irr' | 'curtain' | 'co2' | 'screen') =>
@@ -73,9 +79,9 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
     return `M${q(a, 0)} L${q(b, 0)} L${q(c, 0.08)} L${q(d, 0.08)} Z`;
   }).join(' ');
   return (
-    <Svg width={width} height={(ART_H * width) / ART_W} viewBox={`0 0 ${ART_W} ${ART_H}`}>
+    <Svg width={width} height={height ?? (ART_H * width) / ART_W} viewBox={vb ?? `0 0 ${ART_W} ${ART_H}`}>
       <Defs>
-        <LinearGradient id="ds-sky" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id="ds-sky" x1="0" y1={box.y0} x2="0" y2={ART_H} gradientUnits="userSpaceOnUse">
           <Stop offset="0" stopColor={sky} />
           <Stop offset="1" stopColor={light ? '#FFFFFF' : '#2A3A2C'} stopOpacity={0.9} />
         </LinearGradient>
@@ -84,17 +90,22 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
           <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
         </LinearGradient>
       </Defs>
-      <Rect x={0} y={0} width={ART_W} height={ART_H} fill="url(#ds-sky)" />
+      <Rect x={-20} y={box.y0 - 2} width={ART_W + 40} height={ART_H - box.y0 + 2} fill="url(#ds-sky)" />
+      <SkyExtras sky={sky} t={t / 4 + 12} night={false} light={light} />
       <Circle cx={spring ? 340 : 50} cy={spring ? 34 : 58} r={14} fill={spring ? '#F4EBC0' : '#E89A4A'} opacity={0.85} />
       <Path d={HILL_FAR} fill={light ? '#A9C2B0' : '#1C2C21'} />
       <Path d={HILL_NEAR} fill={light ? '#8DB57E' : '#16251B'} />
+      {/* 먼 들판 (산 아래부터 그림 끝까지) */}
+      <Rect x={0} y={150} width={ART_W} height={ART_H - 150} fill={light ? '#B9D3A2' : '#132019'} />
+      <FieldExtras t={t / 4} light={light} night={false} />
       <Path d={g.ground.right} fill={P.groundSide} />
       <Path d={g.ground.front} fill={P.groundFront} />
       <Path d={g.ground.top} fill={P.grass} opacity={light ? 0.9 : 0.55} />
       <Path d={g.ground.apron} fill={light ? '#D8D3C2' : '#2A3229'} opacity={clamp01(t / 0.3)} />
       <Path d={g.ground.path} fill={light ? '#D8D3C2' : '#2A3229'} opacity={clamp01(t / 0.3)} />
       <Path d={g.ground.shadow} fill="#000000" opacity={(light ? 0.1 : 0.22) * clamp01((t - 0.4) / 0.5)} />
-      {g.bays.map((bay, i) => {
+      {g.bayOrder.map((i) => {
+        const bay = g.bays[i];
         const delay = i * 0.16;
         const p = easeOut(clamp01((t - delay) / 0.75));
         const sy = 0.1 + 0.9 * p, ty = 40 * (1 - p);
@@ -102,6 +113,7 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
         return (
           <G key={i} opacity={clamp01((t - delay) / 0.3)} transform={`translate(${bay.ox.toFixed(1)} ${(bay.oy + ty).toFixed(1)}) scale(1 ${sy.toFixed(3)}) translate(${(-bay.ox).toFixed(1)} ${(-bay.oy).toFixed(1)})`}>
             <Path d={bay.back} fill={cv.panel} stroke={cv.edge} strokeWidth={0.8} />
+            {bay.door && !g.doorNear ? <Path d={bay.door} fill={light ? 'rgba(28,42,31,0.22)' : 'rgba(14,23,17,0.5)'} /> : null}
             <Path d={bay.floor} fill={shape.hydro ? (light ? '#E4E8E0' : '#26312A') : light ? '#CDBB98' : '#2E2A1F'} />
             <Path d={bay.beds} fill="none" stroke={shape.hydro || g.crop.low ? '#F1F3EE' : soilC} strokeWidth={g.k * (shape.hydro ? 0.07 : 0.1)} strokeLinecap="round" />
             {bay.mulch && !g.crop.low ? <Path d={bay.mulch} fill="none" stroke="#1E211D" strokeWidth={g.k * 0.06} strokeLinecap="round" opacity={0.85} /> : null}
@@ -115,18 +127,25 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
             {Object.entries(pl.fruits).map(([c, d]) => (
               <Path key={c} d={d} fill={g.crop.long ? 'none' : c} stroke={g.crop.long ? c : 'rgba(0,0,0,0.18)'} strokeWidth={g.crop.long ? g.k * 0.03 : 0.4} strokeLinecap="round" />
             ))}
-            <Path d={bay.roofA} fill={cv.roofA} />
-            <Path d={bay.roofB} fill={cv.roofB} />
-            <Path d={bay.roofB} fill="url(#ds-roof)" />
-            <Path d={bay.frame} fill="none" stroke={cv.frame} strokeWidth={0.7} />
-            <Path d={bay.ridge} fill="none" stroke={cv.frame} strokeWidth={1.3} />
-            <Path d={bay.sheen} fill="none" stroke="#FFFFFF" strokeWidth={1.4} strokeLinecap="round" opacity={0.35} />
-            {bay.wall ? <Path d={bay.wall} fill={cv.panel} stroke={cv.edge} strokeWidth={0.9} /> : null}
-            {bay.rollBar ? <Path d={bay.rollBar} stroke={light ? '#7B8A80' : '#9DB0A0'} strokeWidth={1.6} strokeLinecap="round" /> : null}
-            <Path d={bay.front} fill={cv.front} stroke={cv.edgeStrong} strokeWidth={1} />
+            {pl.veins ? <Path d={pl.veins} fill="none" stroke={light ? '#2F5E26' : '#2A5222'} strokeWidth={0.25} /> : null}
+            {pl.calyx ? <Path d={pl.calyx} fill="#3F7A2E" /> : null}
+            {pl.shine ? <Path d={pl.shine} fill="#FFFFFF" opacity={0.55} /> : null}
+            <G opacity={1 - peel * 0.85}>
+              <Path d={bay.roofA} fill={cv.roofA} />
+              <Path d={bay.roofB} fill={cv.roofB} />
+              <Path d={bay.roofB} fill="url(#ds-roof)" />
+              <Path d={bay.frame} fill="none" stroke={cv.frame} strokeWidth={0.7} />
+              <Path d={bay.ridge} fill="none" stroke={cv.frame} strokeWidth={1.3} />
+              <Path d={bay.sheen} fill="none" stroke="#FFFFFF" strokeWidth={1.4} strokeLinecap="round" opacity={0.35} />
+            </G>
+            <G opacity={1 - peel * 0.8}>
+              {bay.wall ? <Path d={bay.wall} fill={cv.panel} stroke={cv.edge} strokeWidth={0.9} /> : null}
+              {bay.rollBar ? <Path d={bay.rollBar} stroke={light ? '#7B8A80' : '#9DB0A0'} strokeWidth={1.6} strokeLinecap="round" /> : null}
+              <Path d={bay.front} fill={cv.front} stroke={cv.edgeStrong} strokeWidth={1} />
+            </G>
             <Path d={bay.base} fill={light ? '#B9B6AA' : '#4A4F47'} />
-            {bay.door ? <Path d={bay.door} fill={light ? 'rgba(28,42,31,0.22)' : 'rgba(14,23,17,0.5)'} /> : null}
-            {bay.doorFrame ? <Path d={bay.doorFrame} fill="none" stroke={cv.edgeStrong} strokeWidth={1.1} /> : null}
+            {bay.door && g.doorNear ? <Path d={bay.door} fill={light ? 'rgba(28,42,31,0.22)' : 'rgba(14,23,17,0.5)'} /> : null}
+            {bay.doorFrame && g.doorNear ? <Path d={bay.doorFrame} fill="none" stroke={cv.edgeStrong} strokeWidth={1.1} /> : null}
           </G>
         );
       })}
@@ -144,7 +163,7 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
           {/* 보온커튼·점적 관수·난방기 */}
           {has('curtain') ? (
             <Unfold t={et} delay={0.1} x0={curtainX}>
-              <Path d={g.curtain} fill="rgba(236,220,180,0.3)" stroke="rgba(236,220,180,0.8)" strokeWidth={0.8} />
+              <Path opacity={1 - peel * 0.7} d={g.curtain} fill="rgba(236,220,180,0.3)" stroke="rgba(236,220,180,0.8)" strokeWidth={0.8} />
             </Unfold>
           ) : null}
           {has('irr') ? (
@@ -157,18 +176,21 @@ export function DesignArt({ plan, t, equipT, width }: { plan: FarmPlan; t: numbe
               <Path d={g.heater.top} fill="#E3E9EC" />
               <Path d={g.heater.front} fill="#B4C0C6" />
               <Path d={g.heater.side} fill="#8795A0" />
-              <Circle cx={g.heater.fan[0]} cy={g.heater.fan[1]} r={g.k * 0.075} fill="#5E6B73" />
-              <Circle
-                cx={g.heater.fan[0]}
-                cy={g.heater.fan[1]}
-                r={g.k * 0.06}
-                fill="none"
-                stroke="#C9D2D6"
-                strokeWidth={1.4}
-                strokeDasharray="3 2"
-                transform={`rotate(${((et * 360) % 360).toFixed(0)} ${g.heater.fan[0].toFixed(1)} ${g.heater.fan[1].toFixed(1)})`}
-              />
+              <Path d={g.heater.pipe} stroke="#E8A33A" strokeWidth={g.k * 0.05} strokeLinecap="round" />
+              <Circle cx={g.heater.fan[0]} cy={g.heater.fan[1]} r={g.k * 0.1} fill="#3E4A52" stroke="#C9D2D6" strokeWidth={0.5} />
+              <Path d={blades(g.heater.fan, g.k * 0.085, et * 900)} fill="#C9D2D6" />
               <Circle cx={g.heater.fan[0]} cy={g.heater.fan[1]} r={g.k * 0.24} fill="#E8A33A" opacity={0.22 * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin((et / 1.6) * Math.PI * 2)))} />
+            </Drop>
+          ) : null}
+          {/* 유동팬 (처마 아래) */}
+          {rent || plan.equip.fan ? (
+            <Drop t={et} delay={0.15}>
+              {g.fans.map((f, i) => (
+                <G key={`fan${i}`}>
+                  <Circle cx={f[0]} cy={f[1]} r={g.k * 0.07} fill={light ? 'rgba(60,72,80,0.85)' : 'rgba(30,38,44,0.9)'} stroke={light ? '#5C6B74' : '#9DB0BA'} strokeWidth={0.5} />
+                  <Path d={blades(f, g.k * 0.06, et * 700 + i * 40)} fill={light ? '#D6DEE2' : '#B8C6CC'} />
+                </G>
+              ))}
             </Drop>
           ) : null}
           {/* 수경: 양액기 */}

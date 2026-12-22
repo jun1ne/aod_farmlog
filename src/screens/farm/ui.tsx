@@ -134,7 +134,7 @@ export function useThemeMode() {
 }
 
 /** 밝은 판 ↔ 어두운 판 버튼 (해·달 아이콘) */
-export function ThemeToggle() {
+export function ThemeToggle({ size = 40 }: { size?: number } = {}) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
   const m = useThemeMode();
   const light = m === 'light';
@@ -144,7 +144,7 @@ export function ThemeToggle() {
       accessibilityLabel={light ? '어두운 모드로 바꾸기' : '밝은 모드로 바꾸기'}
       onPress={() => setThemeMode(light ? 'dark' : 'light')}
       hitSlop={4}
-      style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface, alignItems: 'center', justifyContent: 'center' }}>
+      style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: P.border2, backgroundColor: P.surface, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={P.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         {light ? (
           <Path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
@@ -188,11 +188,14 @@ export function useArtLayout(ratio: number) {
   const { width, height } = useWindowDimensions();
   const wide = width >= WIDE_AT;
   if (wide) {
-    const room = width - SIDE_W - 40;
-    return { wide, artW: Math.round(Math.min(room, (height - 150) / ratio, 1200)) };
+    // PC: 왼쪽 칸을 꽉 채움 (12-22 "위아래 여백이 싫다" — 남는 높이는 그림의 하늘·들판을 더 그려 채움)
+    const room = width - SIDE_W - 24;
+    const artW = Math.round(Math.min(room, 1400));
+    return { wide, artW, artH: Math.round(Math.max(artW * ratio, height - 104)) };
   }
   // 휴대폰·좁은 창: 그림이 화면 높이 40%를 넘지 않게
-  return { wide, artW: Math.round(Math.min(width, 760, (height * 0.42) / ratio)) };
+  const artW = Math.round(Math.min(width, 760, (height * 0.42) / ratio));
+  return { wide, artW, artH: Math.round(artW * ratio) };
 }
 
 /**

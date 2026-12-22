@@ -28,9 +28,11 @@ var LOOKS = {
 
 export function create(canvas, opts) {
   var L = LOOKS.toy, emit = opts.onEvent || function () {}, F = opts.farm;
+  // 미리보기(12-22, 설정 화면 오른쪽): 손·조작 없이 통로를 천천히 걸으며 둘러봄
+  var preview = !!opts.preview;
   var work = JSON.parse(JSON.stringify(opts.work));
   var renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preview ? 1.25 : 2));
   renderer.xr.enabled = true;
   var scene = new T.Scene();
   scene.background = new T.Color(L.bg);
@@ -230,7 +232,7 @@ export function create(canvas, opts) {
   var mark = new T.Mesh(new T.RingGeometry(0.1, 0.14, 24), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide, depthTest: false, transparent: true })); mark.renderOrder = 9; mark.visible = false; scene.add(mark);
 
   // 손에 든 도구 (카메라에 붙음)
-  var hand = new T.Group(); hand.position.set(0.32, -0.3, -0.62); camera.add(hand);
+  var hand = new T.Group(); hand.position.set(0.32, -0.3, -0.62); camera.add(hand); hand.visible = !preview;
   var toolModels = {};
   function tm(name, build) { var g = new T.Group(); build(g); g.visible = false; hand.add(g); toolModels[name] = g; }
   var skin = M(L.lit ? 0xf3c9a6 : 0x9fd27e), dark = M(L.lit ? 0x6b4f3a : 0x2f4a33), metal = M(L.lit ? 0xb8c4cc : 0xd9e2d6);
@@ -401,7 +403,7 @@ export function create(canvas, opts) {
     if (on && /^Digit[1-4]$/.test(ev.code)) { var tl = ['hand', 'scissors', 'basket', 'water'][+ev.code.slice(5) - 1]; setTool(tl); emit({ type: 'tool', tool: tl }); }
   }
   var kd = function (e) { onKey(e, true); }, ku = function (e) { onKey(e, false); };
-  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp);
+  if (!preview) { canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); }
   var leave = function () { hover = null; down = null; };
   canvas.addEventListener('pointerleave', leave); canvas.addEventListener('pointercancel', leave);
   canvas.addEventListener('keydown', kd); canvas.addEventListener('keyup', ku);
@@ -470,7 +472,12 @@ export function create(canvas, opts) {
       if (!blocked(nx, me.z)) me.x = nx; if (!blocked(me.x, nz)) me.z = nz;
     }
     if (glide) { glide.t = Math.min(1, glide.t + dt / 0.45); var e = 1 - Math.pow(1 - glide.t, 3); me.x = glide.fx + (glide.tx - glide.fx) * e; me.z = glide.fz + (glide.tz - glide.fz) * e; if (glide.t >= 1) glide = null; }
-    var bob = glide ? Math.sin(glide.t * Math.PI) * 0.03 : 0;
+    if (preview) {
+      // 가운데 통로를 앞뒤로 천천히 걸으며 좌우를 둘러봄
+      var span = LEN - 3, ph = (clock * 0.32) % (span * 2), d = ph < span ? ph : span * 2 - ph;
+      me.x = 0; me.z = HL - 1.5 - d; me.yaw = (ph < span ? 0 : Math.PI) + Math.sin(clock * 0.35) * 0.65; me.pitch = -0.14 + Math.sin(clock * 0.23) * 0.06;
+    }
+    var bob = glide ? Math.sin(glide.t * Math.PI) * 0.03 : preview ? Math.sin(clock * 3.2) * 0.012 : 0;
     if (!renderer.xr.isPresenting) {
       rig.position.set(me.x, 0, me.z);
       camera.position.set(0, EYE + bob, 0);
@@ -519,6 +526,8 @@ export function create(canvas, opts) {
         if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
       });
       renderer.dispose();
+      // 3D 연결(WebGL)을 바로 돌려줌 — 안 하면 들락날락할 때 쌓여서 새 장면을 못 만듦
+      renderer.forceContextLoss();
     },
   };
 }
