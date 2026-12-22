@@ -71,6 +71,7 @@ export default function RootLayout() {
           <Stack.Screen name="farm-design" options={{ headerShown: false }} />
           <Stack.Screen name="rent-pick" options={{ headerShown: false }} />
           <Stack.Screen name="setup" options={{ headerShown: false }} />
+          <Stack.Screen name="inside" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="replay" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="report" options={{ headerShown: false }} />
           <Stack.Screen name="next" options={{ headerShown: false }} />

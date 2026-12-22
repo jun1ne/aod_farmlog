@@ -15,6 +15,7 @@ import { getChoices, type EventChoice, type WeekEvent } from '@/engine';
 import { won, type BuyKey } from '@/sim/farm-plan';
 import { buyLabel, buyResult, missingFor } from '@/sim/event-equipment';
 import { addDays, controlsOf, CURTAIN_OUT_BELOW, findIssue, heaterName, isNightSlot, md, simulateWeek, sumHeat } from '@/sim/greenhouse';
+import { workText } from '@/sim/hand-work';
 import { regionOf } from '@/sim/regions';
 import { seasonData, trussViews, type PestPlan, type TrussView, type WeekResult } from '@/sim/season';
 import { useFarm } from '@/sim/store';
@@ -117,6 +118,8 @@ export default function ReplayScreen() {
   // 온실 기록 (시안: 천창 열림·커튼 닫힘·히트펌프 가동·꽃 핌·10℃ 아래·이슈)
   const stamp = (i: number) => { const d = addDays(week.startDate, Math.floor(i / 24)); return `${md(d)}(${dow(d)}) ${String(i % 24).padStart(2, '0')}시`; };
   const log: { t: string; text: string; c: string }[] = [];
+  // 주를 마치면 store의 work가 비워지지만 기록은 정리 화면에서 숨겨지므로 여기서는 재생 중에만 씀
+  if (workText(f.work)) log.push({ t: stamp(0), text: `온실에서 직접 한 일 · ${workText(f.work)}`, c: P.accent });
   for (let i = 0; i <= h; i++) {
     const s = i * 2, out = my.outside[i] ?? 99;
     const r0 = week.temp[s] ?? 0, r1 = i > 0 ? (week.temp[s - 2] ?? 0) : 0;
@@ -391,6 +394,7 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
       <View style={{ gap: 4, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: P.border }}>
         <T size={11.5}><T size={11.5} color={P.mute}>작물 </T><T size={11.5} color={bad ? P.bad : P.accent}>{growLine}</T></T>
         <T size={11.5}><T size={11.5} color={P.mute}>병해충 </T><T size={11.5} color={pestLine.c}>{`${pestLine.text}${!outbreak && result.risks[0] && result.risks[0].value < 40 ? ' (주의 40부터)' : ''}`}</T></T>
+        {result.handWork?.map((w) => <T key={w} size={11.5}><T size={11.5} color={P.mute}>직접 한 일 </T><T size={11.5} color={P.sub}>{w}</T></T>)}
         <T size={11.5}><T size={11.5} color={P.mute}>다음 주 </T><T size={11.5} color={P.sub}>{tip}</T></T>
       </View>
       {outbreak ? (
