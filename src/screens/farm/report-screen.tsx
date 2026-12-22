@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { TARGET_KG } from '@/engine/budget';
 import { CROPS, equipmentOf, investmentOf, man, PROGRAMS, supportOf, won, type FarmPlan, type Investment, type Program } from '@/sim/farm-plan';
 import { md } from '@/sim/greenhouse';
 import { regionOf } from '@/sim/regions';
@@ -20,9 +19,6 @@ import { useFarm } from '@/sim/store';
 import { Button, P, Screen, T, ThemeToggle, useThemeMode } from './ui';
 
 type Tab = 'money' | 'farm' | 'alt';
-
-/** 2024 농산물소득조사 시설 토마토 10a 수량 (토경 6,226kg · 수경은 budget.ts TARGET_KG) */
-const TOMATO_KG = { soil: 6226, hydro: TARGET_KG };
 
 const planLine = (p: FarmPlan) =>
   p.mode === 'rent'
@@ -285,7 +281,6 @@ function FarmTab() {
     .sort((a, b) => Number(b.bad) - Number(a.bad))
     .slice(0, 3);
   const hydro = plan.method === 'hydro';
-  const avgKg = plan.crop === 'tomato' ? TOMATO_KG[hydro ? 'hydro' : 'soil'] : null;
   const area = inv.rent ? (inv.rentArea ?? 1000) : plan.area;
   return (
     <>
@@ -331,13 +326,13 @@ function FarmTab() {
       <Panel dashed>
         <T size={14} w="bold">내 결과 vs 실제 농가 평균</T>
         <View style={{ gap: 10, marginTop: 10 }}>
-          {avgKg ? <VsRow k="수량 (10a)" mine={f.finished ? `${Math.round(avgKg * (sum.harvestPct / 100)).toLocaleString()}kg` : '작기 끝에'} avg={`${avgKg.toLocaleString()}kg`} /> : null}
+          {plan.crop === 'tomato' ? <VsRow k="수량 (10a)" mine={f.finished ? `${sum.kgPer10a.toLocaleString()}kg` : '작기 끝에'} avg={`${sum.potentialKgPer10a.toLocaleString()}kg`} /> : null}
           <VsRow k="수확률" mine={f.finished ? `${sum.harvestPct}%` : '작기 끝에'} avg="피해 없을 때 100%" />
           <VsRow k={`난방·대응비 (${area.toLocaleString()}㎡)`} mine={won(sum.heatWon + sum.otherWon)} avg={`경영비 전체 ${man(inv.opex)}`} />
           <VsRow k="예상 매출 (이번 작기)" mine={f.finished ? won(sum.revenueWon) : '작기 끝에'} avg={`1년 소득 ${man(inv.income)}`} />
         </View>
         <T size={11} color={P.mute} style={{ marginTop: 10, lineHeight: 16 }}>
-          {`실제 평균: 2024 농산물소득조사 시설 ${CROPS[plan.crop].name}(${hydro ? '수경' : '토경'}), 10a. 내 수량 = 농가 평균 × 수확률, 매출 = 수량 × 수확 달 KAMIS 2025 시세`}
+          {`수량 기준: 농촌진흥청 스마트팜 현장 농가 15작기 중간(포기당 화방 하나 0.268kg) × 이번 작기 화방 수 × 이 지역 대표 농가 재식밀도. 내 수량 = 기준 × 수확률, 매출 = 수량 × 수확 달 KAMIS 2025 시세. 경영비·소득: 2024 농산물소득조사 시설 ${CROPS[plan.crop].name}(${hydro ? '수경' : '토경'}), 1년`}
         </T>
       </Panel>
     </>
