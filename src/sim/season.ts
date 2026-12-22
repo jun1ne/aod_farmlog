@@ -3,9 +3,10 @@
  * - applyWeek 하나가 내 온실 환경 → 병해충(assessPests) → 생육(growWeek)을 차례로 계산 (12-12 로직 합치기)
  * - 결과 수확률은 gameOutcome (생육 수확률 × 병해충 피해)
  * - 관리: 엔진의 기본 관리(basicCareCards: 물 주기·곁순 따기)에 설정값의 관수와 고른 방제를 더함
- * - 온실 기록·바깥 날씨 (12-15 박서우): 고른 지역 대표 농가의 실제 1시간 기록 (src/data/farm-season.ts). 예전 파주 기록은 안 씀
+ * - 12-15: 주 자료는 지역 대표 농가 기록(FARM_DATA, 1시간 간격)의 고른 작기에서 만듦. 엔진은 30분 칸(336)을 받으므로
+ *   한 시간 값을 두 칸에 똑같이 넣음. 작기 길이는 엔진 달력(computeCalendar)이 정함 — 1년 작기는 엔진 쪽 맞춤(박서우) 뒤 늘어남
  */
-import { farmSeason, farmSeasons } from '@/data/farm-season';
+import type { FarmData } from '@/data/farms';
 import {
   applyWeek,
   basicCareCards,
@@ -28,49 +29,92 @@ import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
 import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
-import { regionOf } from './regions';
+import { cropOf, dateAtHour, estimatedHours, farmOf } from './regions';
 import { rentAreaOf } from './rental';
 
 export const PEST_IDS: RiskId[] = ['thrips', 'whitefly', 'spiderMite', 'aphid'];
 export const CAUTION = 40;
 export const DANGER = 70;
+/** 관수 "보통": 주 시작 때 흙 수분이 이 아래면 그 주에 물을 더 줌 (엔진 마름 기준 dryBelow 30 + 한 주 마르는 양 여유, 게임 설정값) */
+const WATER_TOP_UP_BELOW = 50;
 
 /** 방제 선택: 해충 방제(살충제) / 병 방제(살균제) — 엔진 카드 pestControl·fungicide, 각 39,500원 */
 export type PestPlan = 'pestControl' | 'fungicide' | null;
 
-const structureOf = (plan: FarmPlan) => (plan.structure === 'single' && plan.mode !== 'rent' ? 'single' : 'multi');
-
-/** 고른 지역·작형의 농가 기록 (온실 구조에 따라 단동 보정) */
-function farmOf(plan: FarmPlan) {
-  return farmSeason(regionOf(plan.region).id, plan.season, structureOf(plan));
-}
-
-/** 엔진 시작 조건: 정식일·기록 끝은 농가 기록 그대로 (작기 상한 capDate = 기록 마지막 날) */
 export function settingsOf(plan: FarmPlan): GameSettings {
-  const { crop } = farmOf(plan);
+  const crop = cropOf(plan.region, plan.season);
+  const month = Number(crop.plant.slice(5, 7));
   return {
-    greenhouse: structureOf(plan),
-    season: Number(crop.plant.slice(5, 7)) <= 6 ? 'spring' : 'autumn',
+    greenhouse: plan.structure === 'single' && plan.mode !== 'rent' ? 'single' : 'multi',
+    season: month >= 7 ? 'autumn' : 'spring',
     year: Number(crop.plant.slice(0, 4)),
+    // 작기 상한 = 농가 기록 마지막 날, 4화방 고정 대신 작기 안에 익을 수 있는 화방까지 (12-15 박서우 엔진, PR #18)
     capDate: crop.to,
-    // 4화방 고정 대신 작기 안에 익을 수 있는 화방까지 (농가마다 작기 길이가 달라서)
     autoTopping: true,
   };
 }
 
-/** 화면에 보일 작형 이름 (예: "장기재배") */
-export function seasonLabel(plan: FarmPlan) {
-  const opts = farmSeasons(regionOf(plan.region).id);
-  return (opts.find((o) => o.id === plan.season) ?? opts[0]).name;
+/**
+ * 바깥 일사(MJ/㎡·h) → 온실 안 광량(PPFD μmol/㎡/s). 농가 기록에 안쪽 광량이 없어 바깥 일사로 어림함 (게임 설정값):
+ * W/㎡ = MJ × 10⁶ ÷ 3600, 광합성 유효광 45%, 1 W = 4.57 μmol, 피복 투과율 70%
+ */
+const solarToPpfd = (mj: number | null) => (mj === null ? null : ((mj * 1e6) / 3600) * 0.45 * 4.57 * 0.7);
+
+const twice = <V,>(xs: V[]) => xs.flatMap((v) => [v, v]);
+
+function buildWeeks(farm: FarmData, hourFrom: number, hourTo: number): { weeks: WeekData[]; est: boolean[][] } {
+  const estSet = estimatedHours(farm);
+  const weeks: WeekData[] = [];
+  const est: boolean[][] = [];
+  for (let h0 = hourFrom, w = 1; h0 + 168 <= hourTo + 1; h0 += 168, w++) {
+    const sl = <V,>(xs: V[]) => twice(xs.slice(h0, h0 + 168));
+    const e = Array.from({ length: 168 }, (_, i) => estSet.has(h0 + i));
+    weeks.push({
+      week: w,
+      startDate: dateAtHour(farm, h0),
+      temp: sl(farm.inside.temp),
+      humidity: sl(farm.inside.humidity),
+      co2: sl(farm.inside.co2),
+      light: sl(farm.outside.solar.map(solarToPpfd)),
+      filled: e.flatMap((v, i) => (v ? [i * 2, i * 2 + 1] : [])),
+    });
+    est.push(e);
+  }
+  return { weeks, est };
 }
 
-/** 판 전체에 쓰는 고정 자료 */
-export function seasonData(plan: FarmPlan) {
+const cache = new Map<string, ReturnType<typeof makeSeasonData>>();
+
+function makeSeasonData(plan: FarmPlan) {
   const settings = settingsOf(plan);
-  const farm = farmOf(plan);
-  const calendar = computeCalendar(farm.weeks, settings);
-  const total = Math.min(farm.weeks.length, calendar.totalWeeks);
-  return { settings, weeks: farm.weeks.slice(0, total), calendar, weather: farm.weather, crop: farm.crop };
+  const farm = farmOf(plan.region);
+  const crop = cropOf(plan.region, plan.season);
+  const { weeks, est } = buildWeeks(farm, crop.hourFrom, crop.hourTo);
+  const calendar = computeCalendar(weeks, settings);
+  const total = Math.min(weeks.length, calendar.totalWeeks);
+  const slice = <V,>(xs: V[]) => xs.slice(crop.hourFrom, crop.hourFrom + total * 168);
+  return {
+    settings,
+    farm,
+    crop,
+    weeks: weeks.slice(0, total),
+    calendar,
+    /** 주마다 168시간: 추정 구간인 시각 */
+    estimated: est.slice(0, total),
+    /** 작기 첫 주부터 시간별 바깥 기온·일사 (농가 바깥 센서) */
+    weather: { temp: slice(farm.outside.temp), solar: slice(farm.outside.solar) },
+  };
+}
+
+/** 판 전체에 쓰는 고정 자료 (지역·작기·온실 구조가 같으면 다시 만들지 않음) */
+export function seasonData(plan: FarmPlan) {
+  const key = `${plan.region}|${plan.season}|${plan.structure}|${plan.mode}`;
+  let d = cache.get(key);
+  if (!d) {
+    d = makeSeasonData(plan);
+    cache.set(key, d);
+  }
+  return d;
 }
 
 export type SeasonCore = { state: GameState; growth: GrowthState };
@@ -112,6 +156,8 @@ export type WeekResult = {
   /** 위험 점수 높은 순 (상위 3개) */
   risks: { id: RiskId; name: string; value: number; pest: boolean }[];
   outbreaks: string[];
+  /** 이번 주에 새로 위험 단계에 든 병해충 (12-18, 리포트 "피해" 칸 판정용) */
+  newOutbreaks: string[];
   pestText: string | null;
   /** 이번 주 바뀐 것 (화방별 기형과·열과 증가) */
   changes: string[];
@@ -143,13 +189,17 @@ export function runWeek(
 ): { core: SeasonCore; result: WeekResult } {
   const { weeks, calendar } = seasonData(plan);
   const week = weeks[weekIndex];
-  const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, event: undefined };
+  const myData: WeekData = { ...week, temp: my.temp, humidity: my.humidity, light: my.light ?? week.light, event: undefined };
   // 관수량: 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통·많이 = 매주 물 주기
+  // 관수량 (12-17 고침): 엔진의 'water' 카드는 "물 더 주기"(흙 수분 +30). 전에는 보통도 매주 넣어 흙이 과습해짐
+  // 적게 = 기본 관리(물 주기·곁순 따기 번갈아), 보통 = 기본 관리 + 흙이 마를 것 같은 주에만 더 줌(자동 관수), 많이 = 매주 더 줌
   let cards: CardId[] = basicCareCards(week.week);
-  if (sp.waterPerDay > 0 && !cards.includes('water')) cards = [...cards, 'water'];
+  const needsWater = core.growth.water < WATER_TOP_UP_BELOW;
+  if (!cards.includes('water') && (sp.waterPerDay >= 2 || (sp.waterPerDay === 1 && needsWater))) cards = [...cards, 'water'];
   if (pestPlan) cards = [...cards, pestPlan];
 
   const before = core.growth.trusses.map((t) => ({ m: t.malformed, c: t.cracked }));
+  const outbreaksBefore = new Set(core.state.pest.outbreaks);
   // 위기 대응 효과는 simulateWeek가 이미 myData에 넣었으므로 applyWeek에는 다시 넘기지 않음
   const state = applyWeek(core.state, myData, cards);
   const g = { growth: state.growth, report: state.log[state.log.length - 1].growth };
@@ -191,6 +241,7 @@ export function runWeek(
       trusses: trussViews(g.growth, endDate),
       risks,
       outbreaks: pest.outbreaks.map((id) => RISK_NAME[id]),
+      newOutbreaks: pest.outbreaks.filter((id) => !outbreaksBefore.has(id)).map((id) => RISK_NAME[id]),
       pestText: pestAdviceText(state),
       changes,
     },

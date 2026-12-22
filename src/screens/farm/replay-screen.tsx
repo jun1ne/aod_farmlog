@@ -87,6 +87,8 @@ export default function ReplayScreen() {
   }
 
   const slot = h * 2;
+  // 농가 기록이 비어 이웃 농가·기상청 등으로 채운 시각 (서우님 데이터 estimated[])
+  const estNow = !!data.estimated[idx]?.[h];
   const day = Math.floor(h / 24), hr = h % 24;
   const night = isNightSlot(slot);
   const date = addDays(week.startDate, day);
@@ -119,6 +121,7 @@ export default function ReplayScreen() {
     const s = i * 2, out = my.outside[i] ?? 99;
     const r0 = week.temp[s] ?? 0, r1 = i > 0 ? (week.temp[s - 2] ?? 0) : 0;
     if (my.vent[s] > 0 && !(i > 0 && my.vent[s - 2] > 0)) log.push({ t: stamp(i), text: my.early[s] ? `햇빛이 강해 미리 환기 · 실내 ${r0.toFixed(1)}℃` : `천창 자동 열림 · 실내 ${r0.toFixed(1)}℃`, c: P.warn });
+    if (my.shade?.[s] && !(i > 0 && my.shade[s - 2])) log.push({ t: stamp(i), text: `차광 스크린 자동으로 침 · ${sp.shadeAbove}℃ 넘음`, c: P.warn });
     if (ctl.curtain && sp.curtainAuto && isNightSlot(s) && out < CURTAIN_OUT_BELOW && !(i > 0 && isNightSlot(s - 2) && (my.outside[i - 1] ?? 99) < CURTAIN_OUT_BELOW)) log.push({ t: stamp(i), text: '보온커튼 자동으로 닫힘', c: '#ECDCB4' });
     if (ctl.heater && sp.heatNight !== null && r0 < sp.heatNight && !(i > 0 && r1 < sp.heatNight)) log.push({ t: stamp(i), text: `${hName} 가동 · 목표 ${sp.heatNight}℃ (실측 ${r0.toFixed(1)}℃)`, c: P.heat });
     if (i % 24 === 9) trussesNow.forEach((t) => { if (t.flowerDate === addDays(week.startDate, Math.floor(i / 24))) log.push({ t: stamp(i), text: `${t.no}화방 꽃이 피기 시작했어요`, c: P.warn }); });
@@ -231,8 +234,8 @@ export default function ReplayScreen() {
 
       <View style={{ paddingTop: 8, paddingHorizontal: 16, flexDirection: 'row', gap: 6 }}>
         {[
-          { name: '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
-          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: `${regionOf(plan.region).name.split(' ').at(-1)} 농가 바깥`, color: P.mute },
+          { name: estNow ? '내 온실 · 추정' : '내 온실', value: `${mineNow.toFixed(1)}℃`, state: mineNow < 10 ? '생육 멈춤' : mineNow < 13 ? '조금 낮음' : mineNow > 28 ? '고온' : '적정', color: mineNow < 10 || mineNow > 28 ? P.bad : mineNow < 13 ? P.warn : P.accent },
+          { name: '바깥', value: `${outNow.toFixed(1)}℃`, state: estNow ? '추정 구간' : `${regionOf(plan.region).name.split(' ').at(-1)} 농가 센서`, color: estNow ? P.warn : P.mute },
           { name: '습도', value: `${humNow}%`, state: humNow >= 90 ? '병 주의' : '적정', color: humNow >= 90 ? P.warn : P.accent },
           { name: '난방비', value: won(cost), state: '이번 주 누적', color: P.mute },
         ].map((x) => (
@@ -248,7 +251,7 @@ export default function ReplayScreen() {
         <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingBottom: 2 }}>
           <Legend color={C_MINE} label="내 온실" />
           <Legend color={C_REAL} label="실제 농부 기록" dashed />
-          <Legend color={C_OUT} label="바깥(기상청)" />
+          <Legend color={C_OUT} label="바깥(농가 센서)" />
         </View>
         <TempChart my={my.temp} record={week.temp} outside={my.outside} upto={h} startDate={week.startDate} />
       </View>
@@ -277,7 +280,7 @@ export default function ReplayScreen() {
               <View style={{ backgroundColor: P.badFill, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
                 <T size={10} w="bold" color={P.ink}>재생 멈춤</T>
               </View>
-              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (기상청 실측)`}</T>
+              <T size={13} w="bold">{`${issue.title} · 바깥 ${outNow.toFixed(1)}℃ (농가 바깥 센서${estNow ? ' · 추정' : ''})`}</T>
             </View>
             <T size={11.5} color={P.sub} style={{ marginTop: 4, lineHeight: 17 }}>{`${issue.detail} 실제 농부는 이때 실내를 ${raw.toFixed(1)}℃로 두었어요. 어떻게 할까요?`}</T>
             <View style={{ gap: 5, marginTop: 8 }}>

@@ -1,7 +1,7 @@
 /**
  * 1 새 스마트팜 설계 (담당: 최준원) — 화면 시안 "1 새 스마트팜 설계" 그대로
  * 고르는 대로 온실이 다시 솟아오르고 장비가 내려앉으며, 아래 패널의 처음 투자비·내 돈이 바로 바뀜.
- * 시안에 없던 "지역" 줄은 지역별 기상 데이터 결정(12-11)으로 맨 위에 더함 (지금은 파주만 고를 수 있음).
+ * 시안에 없던 "지역" 줄은 작물 다음에 둠 — 지역은 작물별 대표 농가라 작물이 늘면 지역도 바뀜(12-16 서우님). 12-15: 농진청 대표 농가 4곳(광주·사천·김제·철원), "작형" 대신 그 농가의 실제 "작기".
  * 12-14: '장비' 줄(기본·표준·고급) 대신 지원사업별 카드 넷(equip-cards.tsx)과 합계 패널 — 시안 "새 설계 A · 사업별 카드".
  */
 import { router } from 'expo-router';
@@ -9,7 +9,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { CROP_ORDER, CROPS, DEFAULT_PLAN, equipInfo, investmentOf, man, type EquipKey, type FarmPlan } from '@/sim/farm-plan';
-import { REGIONS, regionOf, regionSeasons } from '@/sim/regions';
+import { farmOf, REGIONS, regionOf } from '@/sim/regions';
+import { seasonData } from '@/sim/season';
 import { useFarm } from '@/sim/store';
 import { useGame } from '@/screens/game-store';
 
@@ -57,12 +58,18 @@ function OptionRow({ label, opts }: { label: string; opts: Opt[] }) {
   );
 }
 
-const target0 = (p: FarmPlan) => (p.mode === 'rent' ? 0 : investmentOf(p).total);
+/** 작기: 토마토는 고른 지역 대표 농가의 실제 작기(광주 둘, 나머지 하나), 다른 작물은 소득조사용 작형 */
+const seasonsOf = (p: FarmPlan) =>
+  p.crop === 'tomato'
+    ? farmOf(p.region).crops.map((c, i) => ({
+        id: String(i),
+        name: c.label,
+        // 주 수 = 실제로 진행하는 주(엔진 작기 달력, 기록 끝에서 자름). 12-18: 전엔 기록 길이로 세서 하반기 21주·상반기 24주로 나옴
+        note: `${Number(c.plant.slice(5, 7))}/${Number(c.plant.slice(8, 10))} 정식 · ${seasonData({ ...p, season: String(i) }).weeks.length}주`,
+      }))
+    : CROPS[p.crop].seasons;
 
-/** 작형 목록: 토마토(생육 로직이 있는 작물)는 고른 지역 농가의 작기, 다른 작물은 작물 표의 작형 */
-function seasonsOf(plan: FarmPlan): { id: string; name: string; note: string }[] {
-  return CROPS[plan.crop].logic ? regionSeasons(plan.region) : CROPS[plan.crop].seasons;
-}
+const target0 = (p: FarmPlan) => (p.mode === 'rent' ? 0 : investmentOf(p).total);
 
 export default function DesignScreen() {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
@@ -89,7 +96,7 @@ export default function DesignScreen() {
     const next = { ...plan, [key]: val } as FarmPlan;
     if (key === 'crop') {
       const c = CROPS[val as FarmPlan['crop']];
-      next.season = (c.logic ? regionSeasons(plan.region) : c.seasons)[0].id;
+      next.season = seasonsOf(next)[0].id;
       if (!c.both) next.method = 'soil';
       setPlanState(next);
       return say(`${c.name} · 밤 적온 ${c.night}`);
@@ -104,17 +111,16 @@ export default function DesignScreen() {
     if (key === 'method') { setPlanState(next); return say(val === 'hydro' ? '수경 · 배지 베드와 양액기' : '토경 · 흙 두둑과 점적 관수'); }
     if (key === 'ctl') { setPlanState(next); return say(val === 'simple' ? '단순 제어 · 센서 하나가 장비 하나를' : '복합 환경관리 · 여러 센서를 함께 판단'); }
     if (key === 'heat') { setPlanState(next); return say(val === 'none' ? '난방 없이 키워요' : val === 'oil' ? '등유 온풍기' : '공기열 히트펌프 + 보조 온풍기'); }
+    if (key === 'curtain') { setPlanState(next); return say(val === 'none' ? '보온커튼 뺌' : val === 'pe1' ? '보온커튼 1층 · 열 30% 덜 잃음' : '보온커튼 2층 · 열 65% 덜 잃음'); }
     if (key === 'season') {
       const sn = seasonsOf(plan).find((x) => x.id === val);
       setPlanState(next);
-      return say(`${sn?.name} 작형 · ${sn?.note}`);
+      return say(`${sn?.name} · ${sn?.note}`);
     }
     if (key === 'region') {
-      // 지역마다 농가 작형이 다름 → 없는 작형이면 그 지역 첫 작형으로
-      const opts = seasonsOf(next);
-      if (!opts.some((x) => x.id === next.season)) next.season = opts[0].id;
+      next.season = seasonsOf(next)[0].id;
       setPlanState(next);
-      return say(`${regionOf(val as string).name} · 농진청 대표 농가 1시간 기록`);
+      return say(`${regionOf(val as string).name} · 완숙토마토 대표 농가 기록`);
     }
     setPlanState(next);
   };
@@ -127,7 +133,7 @@ export default function DesignScreen() {
     setPlanState({ ...plan, equip: { ...plan.equip, [k]: on } });
     say(`${equipInfo(plan, k).name} ${on ? '넣음' : '뺌'}`);
   };
-  const needHeat = !rent && plan.heat === null;
+  const needHeat = !rent && (plan.heat === null || plan.heat === 'none');
   const glass = !rent && plan.cover === 'glass';
   const hydro = plan.method === 'hydro';
 
@@ -141,9 +147,9 @@ export default function DesignScreen() {
 
   const opt = (label: string, sub: string, on: boolean, pick: () => void, off?: boolean): Opt => ({ label, sub, on, off, pick });
   const rows: { label: string; opts: Opt[] }[] = [
-    { label: '지역', opts: REGIONS.map((r) => opt(r.name.split(' ').at(-1) ?? r.name, r.ready ? '농가 기록' : '준비 중', plan.region === r.id, () => (r.ready ? set('region', r.id) : say(`${r.name} 기상 자료는 준비 중이에요`)), !r.ready)) },
     { label: '방식', opts: [opt('직접 짓기', '내 땅에 새로', !rent, () => set('mode', 'build')), opt('임대형', '지자체 온실 빌리기', rent, () => set('mode', 'rent'))] },
     { label: '작물', opts: CROP_ORDER.map((id) => opt(CROPS[id].name.replace('방울토마토', '방울'), CROPS[id].logic ? '생육 계산' : '돈·난방', plan.crop === id, () => set('crop', id))) },
+    { label: '지역', opts: REGIONS.map((r) => opt(r.name.split(' ').at(-1) ?? r.name, r.name.split(' ')[0], plan.region === r.id, () => (r.ready ? set('region', r.id) : say(`${r.name} 기상 자료는 준비 중이에요`)), !r.ready)) },
   ];
   if (!rent) {
     rows.push({ label: '면적', opts: [opt('1,000㎡', '약 300평', plan.area === 1000, () => set('area', 1000)), opt('3,300㎡', '약 1,000평', plan.area === 3300, () => set('area', 3300))] });
@@ -156,7 +162,7 @@ export default function DesignScreen() {
       ? [opt('토경', '흙에 심기', !hydro, () => set('method', 'soil')), opt('수경', '배지 + 양액', hydro, () => set('method', 'hydro'))]
       : [opt('구분 없음', '소득조사에 토경·수경 구분 없음', true, () => {})],
   });
-  rows.push({ label: '작형', opts: seasonsOf(plan).map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
+  rows.push({ label: '작기', opts: seasonsOf(plan).map((sn) => opt(sn.name, sn.note, plan.season === sn.id, () => set('season', sn.id))) });
 
   const warns: { text: string; color: string }[] = [
     { text: `${crop.name} · 밤 적온 ${crop.night} · 농가 평균 1년 소득 ${man(inv.income)}${rent ? ' (1,000㎡당)' : ''}${crop.logic ? '' : ' · 생육 계산은 토마토만 있어 돈·난방만 계산'}`, color: P.sub },
@@ -176,7 +182,7 @@ export default function DesignScreen() {
               <T size={11} color={P.mute}>{rent ? '처음 투자 (임대)' : `전부 내 돈으로 지으면 (${plan.area.toLocaleString()}㎡)`}</T>
               <T size={22} w="bold">{rent ? '0원' : `${man(shown)} 원`}</T>
             </View>
-            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 고른 곳 공고대로' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
+            <T size={11} color={P.mute} style={{ marginTop: 2 }}>{rent ? '면적·연 임대료는 다음 화면에서 계산' : `온실 ${man(inv.house)} + 장비 ${man(inv.equip)}`}</T>
             {!rent ? (
               <>
                 <View style={{ height: 1, backgroundColor: P.border, marginVertical: 8 }} />
@@ -196,7 +202,7 @@ export default function DesignScreen() {
             ) : null}
           </View>
           <Button
-            label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '지도에서 임대 온실 고르기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
+            label={!crop.logic ? '생육 계산은 토마토만 있어요' : rent ? '임대료 계산·공고 보기  →' : needHeat ? '난방기를 골라 주세요' : '이 온실로 운영 시작  →'}
             disabled={!crop.logic || needHeat}
             style={{ flex: 0, minHeight: 52 }}
             onPress={() => {
@@ -250,12 +256,12 @@ export default function DesignScreen() {
             </View>
             <View style={{ backgroundColor: P.surface, borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12 }}>
               <T size={12} color={P.sub} style={{ lineHeight: 19 }}>
-                다음 화면 지도에서 전국 임대형 스마트팜 23곳 중 <T size={12} w="bold" style={{ lineHeight: 19 }}>임대료 공고가 나온 곳</T>을 골라요. 면적·임대료는 그곳 공고 값으로 계산해요.
+                다음 화면에서 지역·면적을 고르면 <T size={12} w="bold" style={{ lineHeight: 19 }}>시행지침 식으로 임대료를 계산</T>하고, 실제 모집 공고와 견줘 보여 줘요.
               </T>
             </View>
           </>
         ) : (
-          <EquipCards plan={plan} setCtl={(c) => set('ctl', c)} toggle={toggle} setHeat={(h) => set('heat', h)} />
+          <EquipCards plan={plan} setCtl={(c) => set('ctl', c)} toggle={toggle} setHeat={(h) => set('heat', h)} setCurtain={(c) => set('curtain', c)} />
         )}
         {warns.map((w) => (
           <T key={w.text} size={11} color={w.color} style={{ lineHeight: 15 }}>{w.text}</T>

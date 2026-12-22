@@ -8,7 +8,7 @@ import { Pressable, View } from 'react-native';
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { FontFamily } from '@/constants/theme';
-import { equipInfo, hpSupported, man, oilHeaterInfo, type Controller, type EquipKey, type FarmPlan, type HeaterKind } from '@/sim/farm-plan';
+import { curtainInfo, EQUIP_ORDER, equipInfo, hpSupported, man, oilHeaterInfo, type Controller, type CurtainKind, type EquipKey, type FarmPlan, type HeaterKind } from '@/sim/farm-plan';
 
 import { P, T } from './ui';
 
@@ -135,11 +135,12 @@ function ControllerExplain({ simple }: { simple: boolean }) {
   );
 }
 
-export function EquipCards({ plan, setCtl, toggle, setHeat }: {
+export function EquipCards({ plan, setCtl, toggle, setHeat, setCurtain }: {
   plan: FarmPlan;
   setCtl: (c: Controller) => void;
   toggle: (k: EquipKey) => void;
   setHeat: (h: HeaterKind) => void;
+  setCurtain: (c: CurtainKind) => void;
 }) {
   'use no memo';
   const chip = (k: EquipKey): Chip => {
@@ -152,11 +153,11 @@ export function EquipCards({ plan, setCtl, toggle, setHeat }: {
   const heatTag = hp ? (hpOk ? '에너지 이용효율화 · 보조 60%' : '조건 안 맞아 지원 없음') : plan.heat === 'oil' ? '지원 제외 · 농기계 융자' : '';
   const heatTagC = hp && !hpOk ? P.bad : plan.heat === 'oil' ? P.cool : P.accent;
   const heatNote =
-    plan.heat === null ? '아직 안 골랐어요 · 난방 없이 키우려면 "없음"을 골라요.'
-      : plan.heat === 'none' ? '난방 없이 키우면 밤 온도가 바깥을 따라 내려가요.'
+    plan.heat === null || plan.heat === 'none' ? '아직 안 골랐어요 · 토마토는 겨울에 난방 없이는 얼어서 둘 중 하나는 있어야 해요.'
         : plan.heat === 'oil' ? `장비 지원에서 빠져요. 농기계 구입 융자로 ${man(oil.loanCap ?? 0)}까지 빌릴 수 있어요. 실제 값은 더 들 수 있어요.`
           : hpOk ? `히트펌프는 정전에 대비한 보조 난방(온풍기 ${man(oil.price ?? 0)}, 지원 없음)이 함께 있어야 지원받아요.`
-            : '히트펌프 지원은 2중 보온커튼(+수막)이 있어야 해요. 보온커튼을 켜 주세요.';
+            : '히트펌프 지원은 보온커튼(2중 보온)이 있어야 해요. 보온커튼을 골라 주세요.';
+  const pe1 = curtainInfo(plan, 'pe1'), peAl2 = curtainInfo(plan, 'peAl2');
   return (
     <View style={{ gap: 8, marginTop: 2 }}>
       <Section
@@ -173,20 +174,25 @@ export function EquipCards({ plan, setCtl, toggle, setHeat }: {
       </Section>
       <Section
         title="현대화 장비" tag="시설원예 현대화 · 보조 55%" tagC={P.accent} cols={3}
-        opts={(['vent', 'fan', 'irr', 'co2', 'spray', 'cart'] as EquipKey[]).map(chip)}
+        opts={EQUIP_ORDER.map(chip)}
         noteC={P.mute}
         note={`유동팬 대수는 [근거 확인 중] · 유동팬·CO2·방제기·운반차는 아직 게임 효과 없이 비용만 계산해요${plan.method === 'hydro' && plan.equip.irr ? ' · 배지·베드 가격은 근거 확인 중' : ''}`}
       />
       <Section
-        title="보온·차광" tag="에너지 절감시설 · 보조 55%" tagC={P.accent} cols={2}
-        opts={(['curtain', 'screen'] as EquipKey[]).map(chip)}
+        title="보온커튼" tag="에너지 절감시설 · 보조 55%" tagC={P.accent} cols={3}
+        opts={[
+          { label: '없음', sub: '0원', on: plan.curtain === 'none', pick: () => setCurtain('none') },
+          { label: '1층', sub: man(pe1.price ?? 0), on: plan.curtain === 'pe1', pick: () => setCurtain('pe1') },
+          { label: '2층 (+알루미늄)', sub: man(peAl2.price ?? 0), on: plan.curtain === 'peAl2', pick: () => setCurtain('peAl2') },
+        ]}
         noteC={P.mute}
-        note="AL 스크린은 아직 게임 효과 없이 비용만 계산해요"
+        note={plan.curtain === 'none'
+          ? '밤에 바깥이 10℃ 아래면 닫혀 난방비를 줄여요. 1층은 열 30%, 2층은 65%를 덜 잃어요 (농사로 피복자재별 열절감 표).'
+          : `가격: 2024 시행지침 기준단가 다겹보온커튼 ㎡당 1.3만${plan.curtain === 'peAl2' ? ' + 알루미늄스크린 1.1만' : ''} · 난방비는 ${plan.curtain === 'pe1' ? 'PE 1층(열 절감 30%)' : 'PE+알루미늄 2층(65%)'} 값으로 계산`}
       />
       <Section
-        title="난방기" tag={heatTag} tagC={heatTagC} cols={3}
+        title="난방기" tag={heatTag} tagC={heatTagC} cols={2}
         opts={[
-          { label: '없음', sub: '0원', on: plan.heat === 'none', pick: () => setHeat('none') },
           { label: '온풍기', sub: `등유 ${man(oil.price ?? 0)}`, on: plan.heat === 'oil', pick: () => setHeat('oil') },
           { label: '히트펌프', sub: `${man(2200 * u)} + 보조`, on: hp, pick: () => setHeat('hp') },
         ]}
