@@ -99,12 +99,12 @@ export const CURTAIN_ONLY_NIGHT_GAIN = 1;
 
 /**
  * 단동을 골랐을 때 연동(농진청 대표 농가, 모두 비닐 연동) 기록에 더하는 보정 [근거 C 방향, 크기는 게임 설정값]
- * - 하루 온도 폭이 약 1.5℃ 넓어짐: 낮(해 있는 시간)은 +0.75℃, 밤은 −0.75℃
+ * - 하루 온도 폭이 약 1.5℃ 넓어짐: 낮(6~18시)은 +0.75℃, 밤은 −0.75℃ (12-22: "해 있는 시간"에서 낮·밤 시간대로 통일)
  * - 습도는 4%p 낮음 (옆창 환기가 잘 됨). 파주 데이터(단동이 더 습함)와 반대 — 파주는 관리 방식 차이로 봄
  */
 export const SINGLE_SPAN = { dayAdd: 0.75, nightAdd: -0.75, humidityAdd: -4 } as const;
 
-/** 단동 보정을 한 시간 값에 적용. daylight = 그 시간 해가 있는지(일사 > 0) */
+/** 단동 보정을 한 시간 값에 적용. daylight = 낮 시간인지 (6~18시, day-night.ts) */
 export function singleSpanAdjust(temp: number, humidity: number | null, daylight: boolean) {
   return {
     temp: temp + (daylight ? SINGLE_SPAN.dayAdd : SINGLE_SPAN.nightAdd),

@@ -28,6 +28,7 @@
  * 숫자 중 6.3에 있는 것: 차광 최대 4°C, 포그 4~5°C, 보온 커튼(폴리에틸렌) 1~2°C, 여름 환기 2~3°C.
  * 나머지는 게임 설정값 (화면에는 숫자 대신 "↓/↑, 조금/많이"로 보여 줌).
  */
+import { DAY_START_HOUR, NIGHT_START_HOUR } from './day-night';
 import type { CardId, EffectId, EventChoice, WeekData } from './types';
 
 const SLOTS_PER_DAY = 48;
@@ -42,9 +43,9 @@ export type WeekEnvironment = {
 
 /** 효과 크기 (게임 설정값 포함, 밸런스 조정 때 여기만 고침) */
 export const ACTION_RULES = {
-  /** 낮 시간 (생육 판정과 같게 7~19시) */
-  dayStartHour: 7,
-  dayEndHour: 19,
+  /** 낮 시간 (생육 판정과 같게 6~18시, 12-22 day-night.ts로 통일) */
+  dayStartHour: DAY_START_HOUR,
+  dayEndHour: NIGHT_START_HOUR,
   /** 한낮 (차광·포그가 듣는 시간) */
   noonStartHour: 10,
   noonEndHour: 17,
