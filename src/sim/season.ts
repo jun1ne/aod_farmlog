@@ -29,8 +29,9 @@ import { priceOf } from '@/engine/budget';
 import { RISK_NAME, type RiskId } from '@/engine/pest';
 
 import type { FarmPlan } from './farm-plan';
-import { addDays, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
+import { addDays, DEFAULT_SETPOINTS, simulateWeek, sumHeat, type MyWeek, type Setpoints } from './greenhouse';
 import { handCards, type HandWork } from './hand-work';
+import { sumOpex, weekOpex, type OpexPart, type WeekOpex } from './opex';
 import { cropOf, dateAtHour, estimatedHours, farmOf } from './regions';
 import { rentAreaOf } from './rental';
 
@@ -141,6 +142,8 @@ export type WeekResult = {
   startDate: string;
   stage: string;
   heatWon: number;
+  /** 한 주 운영비 항목별 (난방·장비 전기·CO2 연료·비료·자재·그 밖, src/sim/opex.ts). 12-23 전 저장본엔 없음 */
+  opex?: WeekOpex;
   choiceCost: number;
   pestCost: number;
   choiceLabel?: string;
@@ -269,6 +272,7 @@ export function runWeek(
       startDate: week.startDate,
       stage: growthStageOfWeek(calendar, week.week),
       heatWon: sumHeat(my),
+      opex: weekOpex(plan, sp, my),
       choiceCost: choice?.choice.cost ?? 0,
       pestCost: pestPlan ? 39_500 : 0,
       choiceLabel: choice?.choice.label,
@@ -306,6 +310,9 @@ export type SeasonSummary = {
   premiumPct: number;
   heatWon: number;
   otherWon: number;
+  /** 이번 작기 운영비 합계·항목별 (난방 포함, 대응비 제외) */
+  opexWon: number;
+  opexParts: OpexPart[];
   /** 이번 작기 수확량 kg (내 면적 전체) */
   kg: number;
   /** 10a(1,000㎡)당 수확량 kg — 내 결과 / 수확률 100%(실제 중간 농가 수준)일 때 */
@@ -334,12 +341,20 @@ export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekR
   const o = gameOutcome(core.state);
   const r = { ...o.growth, harvestPct: o.harvestPct, premiumPct: o.premiumPct };
   const area = plan.mode === 'rent' ? rentAreaOf(plan) : plan.area;
-  const { calendar } = seasonData(plan);
+  const { calendar, weeks, weather } = seasonData(plan);
   const harvestMonth = Number((calendar.firstHarvestDate ?? calendar.harvestEndDate).slice(5, 7));
   const potential10a = potentialKgPer10a(plan);
   const kgPer10a = potential10a * (r.harvestPct / 100);
   const kg = (kgPer10a * area) / 1000;
   const pot = Math.max(1, r.potentialFruits);
+  // 12-23 전 저장본(운영비 없는 주): 기본 설정값으로 그 주를 다시 계산해 채우고, 난방비만 저장된 값으로
+
+  const opexSum = sumOpex(results.map((w, i) => {
+    if (w.opex || !weeks[i]) return { opex: w.opex };
+    const o = weekOpex(plan, DEFAULT_SETPOINTS, simulateWeek(weeks[i], i, plan, DEFAULT_SETPOINTS, weather));
+    const parts = o.parts.map((p) => (p.key === 'heat' ? { ...p, won: w.heatWon } : p));
+    return { opex: { ...o, parts, total: parts.reduce((t, p) => t + p.won, 0) } };
+  }));
   return {
     harvestPct: Math.round(r.harvestPct),
     premiumPct: Math.round(r.premiumPct),
@@ -348,6 +363,8 @@ export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekR
     potentialKgPer10a: Math.round(potential10a),
     heatWon: results.reduce((s, w) => s + w.heatWon, 0),
     otherWon: results.reduce((s, w) => s + w.choiceCost + w.pestCost, 0),
+    opexWon: opexSum.total,
+    opexParts: opexSum.parts,
     revenueWon: kg * priceOf(harvestMonth),
     lost: {
       cold: (r.lostBy.cold / pot) * 100,

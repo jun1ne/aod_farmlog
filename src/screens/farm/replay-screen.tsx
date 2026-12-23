@@ -435,7 +435,7 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
       <T size={14} w="bold">이번 주 정리</T>
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
         {[
-          { name: heatLabel, v: won(result.heatWon), c: P.text },
+          { name: result.opex ? `이번 주 운영비 (${heatLabel} ${won(result.heatWon)} 포함)` : heatLabel, v: won(result.opex?.total ?? result.heatWon), c: P.text },
           { name: '내 온실 최저', v: `${result.minTemp.toFixed(1)}℃`, c: result.minTemp < 10 ? P.bad : P.accent },
           { name: '생육 멈춘 시간', v: `${result.coldHours}시간`, c: result.coldHours ? P.bad : P.accent },
         ].map((s) => (

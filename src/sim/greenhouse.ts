@@ -85,10 +85,10 @@ export const SETPOINT_OPTIONS = {
 
 /** 30분 칸 하나 = 0.5시간 */
 const SLOTS = 336;
-const ELECTRIC_WON_KWH = 65.9;
+export const ELECTRIC_WON_KWH = 65.9;
 const HEAT_PUMP_COP = 3;
-const KEROSENE_KCAL_L = 8740;
-const KEROSENE_WON_L = 1143;
+export const KEROSENE_KCAL_L = 8740;
+export const KEROSENE_WON_L = 1143;
 const OIL_HEATER_EFF = 0.85;
 /** 복합 제어기: 바깥 일사가 이 값(MJ/㎡·h, 약 560 W/㎡) 이상이면 미리 환기 (게임 설정값) */
 const STRONG_SUN_MJ = 2;
@@ -191,7 +191,9 @@ export function simulateWeek(
       }
       // 난방은 시각과 상관없이 설정 온도 아래로 내려가면 켜짐 (늦가을엔 해 뜬 직후가 가장 추움)
       if (ctl.heater && target !== null && t < target) {
-        const kcal = heatLossKcalPerHour({ ...house, curtain: curtain ? ctl.curtainKind : 'none' }, target, out) * 0.5;
+        // 바깥이 목표보다 따뜻한데 안이 목표 아래인 밤(맑은 밤 비닐이 하늘로 열을 잃음)은 바깥 대신 난방 안 한 안 온도로 (12-23 결정, 이전엔 0원)
+        const ref = out >= target ? t : out;
+        const kcal = heatLossKcalPerHour({ ...house, curtain: curtain ? ctl.curtainKind : 'none' }, target, ref) * 0.5;
         cost = ctl.heaterKind === 'oil'
           ? (kcal / (KEROSENE_KCAL_L * OIL_HEATER_EFF)) * KEROSENE_WON_L
           : (kcal / 860 / HEAT_PUMP_COP) * ELECTRIC_WON_KWH;

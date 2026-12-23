@@ -9,6 +9,7 @@ import type { FarmPlan } from '@/sim/farm-plan';
 import { won } from '@/sim/farm-plan';
 import { addDays, controlsOf, isNightSlot, SETPOINT_OPTIONS, simulateWeek, sumHeat, type MyWeek, type Setpoints } from '@/sim/greenhouse';
 import type { WeekData } from '@/engine';
+import { weekOpex } from '@/sim/opex';
 import { P, T } from './ui';
 
 const DAY = ['일', '월', '화', '수', '목', '금', '토'];
@@ -63,6 +64,7 @@ export function WeekBrief({ week, weekIndex, plan, sp, weather, my, solarAsos }:
   const freeHeat = heatH > 0 && sumHeat(my) < 1;
   const ventH = my.vent.filter((v) => v > 0).length / 2;
   const nMin = nightMin(my);
+  const opex = weekOpex(plan, sp, my);
   let dayMax = -Infinity;
   my.temp.forEach((t, i) => { if (t !== null && !isNightSlot(i)) dayMax = Math.max(dayMax, t); });
 
@@ -121,6 +123,19 @@ export function WeekBrief({ week, weekIndex, plan, sp, weather, my, solarAsos }:
             <T size={10.5} color={(k === '온실 밤 최저' && nMin !== null && nMin <= 10) || (k === '온실 낮 최고' && dayMax > 30) ? P.bad : P.faint}>{s}</T>
           </View>
         ))}
+      </View>
+      <View style={{ gap: 4, padding: 10, borderRadius: 10, backgroundColor: P.surface2 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <T size={13} w="bold">이번 주 운영비 (내는 돈)</T>
+          <T size={15} w="bold">{`약 ${won(opex.total)}`}</T>
+        </View>
+        {opex.parts.map((p) => (
+          <View key={p.key} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <T size={11.5} color={P.sub} style={{ flex: 1 }}>{`${p.label} · ${p.note}`}</T>
+            <T size={11.5} w="bold">{won(p.won)}</T>
+          </View>
+        ))}
+        <T size={10} color={P.faint} style={{ lineHeight: 14, marginTop: 2 }}>난방·전기·CO2는 이번 주 설정·날씨로 계산(장비 소비전력: 2025 ICT 기자재 단가집 · 농사용 전기 65.9원/kWh). 비료·자재·모종 등은 2024 소득조사 경영비 × 길잡이 표 1-4(2016) 비중의 주 몫. 방제비는 방제할 때 따로 나가요.</T>
       </View>
       {alts.length ? (
         <View style={{ gap: 4 }}>

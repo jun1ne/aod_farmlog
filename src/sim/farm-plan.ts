@@ -174,7 +174,7 @@ export type EquipItem = {
 
 export const EQUIP_ORDER: EquipKey[] = ['vent', 'fan', 'irr', 'co2', 'spray', 'cart', 'shade'];
 
-const units = (plan: FarmPlan) => {
+export const units = (plan: FarmPlan) => {
   const s = plan.area / 1000;
   return { u: Math.ceil(s), vents: Math.round(4 * s), fans: Math.round(8 * s) };
 };

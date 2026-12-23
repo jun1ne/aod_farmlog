@@ -262,6 +262,7 @@ function FarmTab() {
   const f = useFarm();
   const plan = f.plan;
   const sum = summarizeSeason(plan, f.core, f.results);
+  const nW = Math.max(1, f.results.length);
   const inv = investmentOf(plan);
   const marks = f.results.map(weekMark);
   const moments = f.results
@@ -328,8 +329,20 @@ function FarmTab() {
         <View style={{ gap: 10, marginTop: 10 }}>
           {plan.crop === 'tomato' ? <VsRow k="수량 (10a)" mine={f.finished ? `${sum.kgPer10a.toLocaleString()}kg` : '작기 끝에'} avg={`${sum.potentialKgPer10a.toLocaleString()}kg`} /> : null}
           <VsRow k="수확률" mine={f.finished ? `${sum.harvestPct}%` : '작기 끝에'} avg="피해 없을 때 100%" />
-          <VsRow k={`난방·대응비 (${area.toLocaleString()}㎡)`} mine={won(sum.heatWon + sum.otherWon)} avg={`경영비 전체 ${man(inv.opex)}`} />
-          <VsRow k="예상 매출 (이번 작기)" mine={f.finished ? won(sum.revenueWon) : '작기 끝에'} avg={`1년 소득 ${man(inv.income)}`} />
+          <VsRow k={`운영비 (${nW}주 · ${area.toLocaleString()}㎡)`} mine={won(sum.opexWon)} avg={`경영비 ${nW}주 몫 ${man(inv.opex * nW / 52)}`} />
+          <VsRow k="방제·위기 대응비" mine={won(sum.otherWon)} avg="농약비는 경영비에 포함" />
+          <VsRow k="예상 매출 (이번 작기)" mine={f.finished ? won(sum.revenueWon) : '작기 끝에'} avg={`총수입 ${nW}주 몫 ${man((inv.income + inv.opex) * nW / 52)}`} />
+          <VsRow k="내 소득 = 매출 − 운영비 − 대응비" mine={f.finished ? won(sum.revenueWon - sum.opexWon - sum.otherWon) : '작기 끝에'} avg={`소득 ${nW}주 몫 ${man(inv.income * nW / 52)}`} />
+        </View>
+        <View style={{ gap: 4, marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: P.bg }}>
+          <T size={12.5} w="bold">내 운영비 항목별 (지금까지)</T>
+          {sum.opexParts.map((p) => (
+            <View key={p.key} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <T size={12} color={P.sub}>{p.label}</T>
+              <T size={12} w="bold">{won(p.won)}</T>
+            </View>
+          ))}
+          <T size={10.5} color={P.faint} style={{ marginTop: 4, lineHeight: 15 }}>난방·장비 전기·CO2 연료는 매주 설정값·날씨로 계산(소비전력: 2025 ICT 기자재 단가집, 농사용 전기 65.9원/kWh). 비료·자재·모종·수리·인건비 등은 2024 소득조사 경영비 × 길잡이 표 1-4(2016) 비중의 주 몫. 시설 상각은 처음 투자금으로 따로 셈해요.</T>
         </View>
         <T size={11} color={P.mute} style={{ marginTop: 10, lineHeight: 16 }}>
           {`수량 기준: 농촌진흥청 스마트팜 현장 농가 15작기 중간(포기당 화방 하나 0.268kg) × 이번 작기 화방 수 × 이 지역 대표 농가 재식밀도. 내 수량 = 기준 × 수확률, 매출 = 수량 × 수확 달 KAMIS 2025 시세. 경영비·소득: 2024 농산물소득조사 시설 ${CROPS[plan.crop].name}(${hydro ? '수경' : '토경'}), 1년`}

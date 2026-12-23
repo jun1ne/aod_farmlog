@@ -158,7 +158,7 @@ export default function HomeScreen() {
 
   const inv = investmentOf(farm.plan);
   const last = farm.results.at(-1);
-  const heat = farm.results.reduce((sum, x) => sum + x.heatWon, 0);
+  const heat = farm.results.reduce((sum, x) => sum + (x.opex?.total ?? x.heatWon), 0);
   const shown = last?.trusses.filter((x) => x.state !== '아직').at(-1);
 
   const chips = [
@@ -309,7 +309,7 @@ export default function HomeScreen() {
               <View style={{ width: `${Math.round((100 * Math.min(farm.weekIndex, farm.totalWeeks)) / farm.totalWeeks)}%`, height: '100%', backgroundColor: P.accent, borderRadius: 3 }} />
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-              <T size={11} color={P.mute}>{`지금까지 난방비 약 ${won(heat)}`}</T>
+              <T size={11} color={P.mute}>{`지금까지 운영비 약 ${won(heat)}`}</T>
               <T size={11} color={P.mute}>{farm.plan.mode === 'rent' ? `연 임대료 ${man(inv.rentYear ?? 0)}` : `처음 투자 ${man(inv.total)}`}</T>
             </View>
           </View>
