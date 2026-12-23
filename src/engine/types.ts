@@ -231,6 +231,9 @@ export type TrussState = TrussCalendar & {
   /** 착과 판정 기간 하루 평균 온도의 합·날 수 (주를 넘어가는 화방용) */
   setTempSum?: number;
   setTempDays?: number;
+  /** 열매가 크는 동안(꽃 핀 다음 날 ~ 수확일) 하루 평균 온도의 합·날 수 → 그 화방 열매 크기 (12-23, 예전 저장본엔 없음) */
+  growTempSum?: number;
+  growTempDays?: number;
   /** 기형과 비율 0~1: 개화 무렵 저온으로 늘어남 */
   malformed: number;
   /** 열과 비율 0~1: 익을 무렵 온도차 크고 습한 날·마른 뒤 물 주기로 늘어남 */

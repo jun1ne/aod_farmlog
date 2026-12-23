@@ -126,8 +126,10 @@ export type PestState = {
   risk: Record<RiskId, number>;
   /** "위험" 단계였던 날 수 (발생 판정용) */
   dangerDays: Record<RiskId, number>;
-  /** 발생한 병해충 */
+  /** 발생한 병해충 (지금 번지고 있는 것. 진정되면 빠짐, 12-23) */
   outbreaks: RiskId[];
+  /** 발생한 병해충이 "주의" 아래로 이어진 날 수 (진정 판정용, 예전 저장본엔 없음) */
+  calmDays?: Partial<Record<RiskId, number>>;
   /** 겹무늬병 누적 DSV */
   dsvSum: number;
   /** 균핵병: 마지막으로 밤 9~15°C였던 날로부터 지난 날 수 */
@@ -182,6 +184,8 @@ export type PestReport = {
   infections: Partial<Record<DiseaseId, number>>;
   newGenerations: Partial<Record<PestId, number>>;
   newOutbreaks: RiskId[];
+  /** 이번 묶음에서 진정된 병해충 (12-23) */
+  calmed: RiskId[];
   wetHours: number;
   /** 이번 묶음에서 흐린 날로 판정한 날 수 (광량을 넣었을 때만) */
   cloudyDays: number;
@@ -250,6 +254,8 @@ const DANGER = 70;
 const OUTBREAK_DANGER_DAYS = 3;
 /** 시작 뒤 이 날 수가 지나야 발생 판정 (GAME) — 감염은 쌓이지만 첫 주엔 경고만 보고 대응할 기회를 줌 */
 const OUTBREAK_FROM_DAY = 7;
+/** 발생한 병해충이 "주의"(40) 아래로 이만큼 이어지면 진정 → 발생 목록에서 뺌 (GAME, 12-23). 발생 판정(위험 3일)과 짝 */
+const OUTBREAK_CALM_DAYS = 7;
 /** 잎마름역병 감염에 필요한 연속 젖음 칸 수 (6시간, 충남농업기술원 외 2017) */
 const BLIGHT_WET_SLOTS = 12;
 /** 좋은 조건이 없는 날 위험 점수가 줄어드는 양 (GAME) */
@@ -686,6 +692,7 @@ export function assessPests(
       infections,
       newGenerations,
       newOutbreaks: s.outbreaks.filter((id) => !outbreaksBefore.has(id)),
+      calmed: [...outbreaksBefore].filter((id) => !s.outbreaks.includes(id)),
       wetHours: wetSlotsTotal / 2,
       cloudyDays: (s.cloudyDays ?? 0) - cloudyBefore,
       levels,
@@ -756,6 +763,17 @@ function endOfDay(s: PestState, cards: CardId[], infect: (id: DiseaseId, times?:
     if (canOutbreak && s.risk[id] >= DANGER) {
       s.dangerDays[id]++;
       if (s.dangerDays[id] >= OUTBREAK_DANGER_DAYS && !s.outbreaks.includes(id)) s.outbreaks.push(id);
+    }
+  }
+  // 진정 (12-23): 방제·환경 개선으로 점수가 "주의" 아래로 일주일 이어지면 더는 번지지 않는 것으로 봄.
+  // 이미 생긴 잎 피해는 새 잎으로 줄고, 바이러스·시든 포기는 그대로 남음(치료 약 없음)
+  const calm = (s.calmDays ??= {});
+  for (const id of [...s.outbreaks]) {
+    calm[id] = s.risk[id] < CAUTION ? (calm[id] ?? 0) + 1 : 0;
+    if ((calm[id] ?? 0) >= OUTBREAK_CALM_DAYS) {
+      s.outbreaks = s.outbreaks.filter((x) => x !== id);
+      s.dangerDays[id] = 0;
+      calm[id] = 0;
     }
   }
   updateDamage(s, blightProtect);

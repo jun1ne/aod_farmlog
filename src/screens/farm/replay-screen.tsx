@@ -149,6 +149,8 @@ export default function ReplayScreen() {
   const topRisk = pestNow?.risks[0];
   const pestLine = outbreak
     ? { text: `${outbreak} 발생 · 방제를 골라 주세요`, c: P.bad }
+    : result?.calmed?.length
+      ? { text: `${result.calmed.join('·')} 진정됐어요 · 이미 상한 잎은 새 잎이 나며 회복`, c: P.accent }
     : topRisk
       ? { text: `${topRisk.value >= 40 ? '주의' : '안전'} · ${topRisk.name} ${topRisk.value}`, c: topRisk.value >= 70 ? P.bad : topRisk.value >= 40 ? P.warn : P.accent }
       : { text: '안전', c: P.accent };
@@ -412,7 +414,8 @@ function WeekSummary({ result, choice, outbreak, pestLine, pestPick, setPestPick
   heatLabel: string; buyText: string;
 }) {
   'use no memo'; // 밝은·어두운 판 색(P)이 바뀌면 다시 그려야 해서 자동 캐시를 끔
-  const isPest = result.risks.find((r) => r.name === outbreak)?.pest ?? true;
+  // 지금 가장 위험한 발생이 해충인지 (12-23: 예전엔 상위 3개 점수에서만 찾아 못 찾으면 해충으로 봐서 병에 살충제를 권함)
+  const isPest = result.outbreakIsPest?.[0] ?? result.risks.find((r) => r.name === outbreak)?.pest ?? true;
   const verdict = result.coldHours > 0
     ? `실내가 ${result.minTemp.toFixed(1)}℃까지 내려가 ${result.coldHours}시간 생육이 멈췄어요.${heatNight === null ? ' 난방비는 아꼈어요.' : ''}`
     : result.minTemp < 15

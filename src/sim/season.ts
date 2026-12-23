@@ -161,6 +161,10 @@ export type WeekResult = {
   /** 위험 점수 높은 순 (상위 3개) */
   risks: { id: RiskId; name: string; value: number; pest: boolean }[];
   outbreaks: string[];
+  /** outbreaks와 같은 순서: 해충이면 true (방제 종류 고르기, 12-23. 예전 저장본엔 없음) */
+  outbreakIsPest?: boolean[];
+  /** 이번 주 진정된 병해충 (12-23) */
+  calmed?: string[];
   /** 이번 주에 새로 위험 단계에 든 병해충 (12-18, 리포트 "피해" 칸 판정용) */
   newOutbreaks: string[];
   pestText: string | null;
@@ -287,8 +291,11 @@ export function runWeek(
       milestones: g.report.milestones,
       trusses: trussViews(g.growth, endDate),
       risks,
-      outbreaks: pest.outbreaks.map((id) => RISK_NAME[id]),
+      // 지금 번지는 것, 위험 점수 높은 순 (화면은 맨 앞 것으로 방제를 물음)
+      outbreaks: [...pest.outbreaks].sort((a, b) => pest.risk[b] - pest.risk[a]).map((id) => RISK_NAME[id]),
+      outbreakIsPest: [...pest.outbreaks].sort((a, b) => pest.risk[b] - pest.risk[a]).map((id) => PEST_IDS.includes(id)),
       newOutbreaks: pest.outbreaks.filter((id) => !outbreaksBefore.has(id)).map((id) => RISK_NAME[id]),
+      calmed: [...outbreaksBefore].filter((id) => !pest.outbreaks.includes(id)).map((id) => RISK_NAME[id]),
       pestText: pestAdviceText(state),
       changes,
       handWork,

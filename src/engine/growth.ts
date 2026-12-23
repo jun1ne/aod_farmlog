@@ -126,6 +126,16 @@ export const GROWTH_RULES = {
    */
   fruitWeightG: 200,
   minFruitWeightRatio: 0.5,
+  /**
+   * 열매 크기의 온도 몫 (12-23, 박서우 인수인계 2번 안): 그 화방이 크는 동안(꽃 핀 다음 날 ~ 수확일) 하루 평균 온도의 평균이
+   * fruitHeatOkC 이하면 1, fruitHeatHalfC면 0.5, 그 사이 직선, 그 위는 0.5.
+   * 열매 크기 = fruitWeightG × 온도 몫 × 활력 몫. 더위는 "그 화방에만" 남고 몇 달 뒤 화방까지 작게 만들지 않음.
+   * 방향: 30℃ 이상이면 호흡 소모가 커져 열매 비대가 나빠짐(제주 농업기술원 토마토, B). 25℃·크기는 게임 설정값(D).
+   * 예전엔 고온 시간이 활력을 깎아(−0.2/시간) 한여름 더위가 그 뒤 모든 화방을 작게 만들었는데, 실제 농가 15작기에서는
+   * 더운 작기일수록 열매가 작다는 흔적이 없었음(scripts/validate/vitality-size-check.py)
+   */
+  fruitHeatOkC: 25,
+  fruitHeatHalfC: 33,
 
   /** 개화 후 며칠 동안 착과 판정을 하나 (꽃가루·수정 시기) */
   setWindowDays: 7,
@@ -185,8 +195,9 @@ export const GROWTH_RULES = {
   /** 활력: 시작값과 시간당 변화 */
   startVitality: 80,
   goodHourVitality: 0.04,
-  hotHourVitality: -0.2,
-  extremeHotHourVitality: -0.2,
+  /** 12-23: 고온은 활력에서 뺌(→ 열매 크기의 온도 몫으로). 활력에는 저온·물 부족·곁순만 남김. 예전 값 −0.2·−0.2 */
+  hotHourVitality: 0,
+  extremeHotHourVitality: 0,
   coldHourVitality: -0.15,
 
   /**
@@ -527,8 +538,12 @@ export function growWeek(
         losses.cold += mal * t.setRate * F;
       }
 
-      // 열매가 크는 동안: 빛 부족
+      // 열매가 크는 동안: 빛 부족, 하루 평균 온도 (열매 크기의 온도 몫)
       if (day > t.flowerDay && c.lowLight) t.lowLightDays += 1;
+      if (day > t.flowerDay && c.mean !== null) {
+        t.growTempSum = (t.growTempSum ?? 0) + c.mean;
+        t.growTempDays = (t.growTempDays ?? 0) + 1;
+      }
 
       // 익을 무렵: 온도차 큰 습한 날과 급수(첫날 한 번)가 열과를 만듦. 흙이 너무 젖어 있으면 두 배
       if (t.harvestDay !== null && t.harvestDay - day < r.crackWindowDays) {
@@ -577,6 +592,14 @@ export function growWeek(
 
 /* ─────────────── 3) 결과 ─────────────── */
 
+/** 그 화방 열매 크기의 온도 몫 (0.5~1). 기록이 없으면(예전 저장본) 1 */
+export function fruitHeatShare(t: { growTempSum?: number; growTempDays?: number }) {
+  const r = GROWTH_RULES;
+  if (!t.growTempDays) return 1;
+  const mean = (t.growTempSum ?? 0) / t.growTempDays;
+  return 1 - 0.5 * clamp((mean - r.fruitHeatOkC) / (r.fruitHeatHalfC - r.fruitHeatOkC), 0, 1);
+}
+
 /** 작기가 끝난 뒤 수확량 계산 (포기 1그루 기준) */
 export function growthResult(growth: GrowthState): GrowthResult {
   const r = GROWTH_RULES;
@@ -605,7 +628,7 @@ export function growthResult(growth: GrowthState): GrowthResult {
     lostBy.crack += set * t.cracked;
     marketable += good;
     const premiumShare = 1 - Math.min(r.maxLowLightPremiumLoss, t.lowLightDays * r.lowLightPremiumLossPerDay);
-    const fruitG = r.fruitWeightG * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
+    const fruitG = r.fruitWeightG * fruitHeatShare(t) * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
     premium += good * premiumShare;
     grams += good * fruitG;
     premiumGrams += good * premiumShare * fruitG;
