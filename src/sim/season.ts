@@ -375,7 +375,8 @@ export function summarizeSeason(plan: FarmPlan, core: SeasonCore, results: WeekR
     revenueWon: kg * priceOf(harvestMonth),
     lost: {
       cold: (r.lostBy.cold / pot) * 100,
-      heat: ((r.lostBy.heat + r.lostBy.warmNight) / pot) * 100,
+      // 더위: 덜 맺힌 열매(열매 수 %) + 더워서 작아진 열매(무게 %, 12-23)
+      heat: ((r.lostBy.heat + r.lostBy.warmNight) / pot) * 100 + r.heatSizeLossPct,
       crack: (r.lostBy.crack / pot) * 100,
     },
   };

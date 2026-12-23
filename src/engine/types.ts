@@ -321,8 +321,10 @@ export type GrowthResult = {
    * 양(착과·크기)과 품질(빛 부족)을 한 숫자로 — 등급 점수의 생육 쪽 값 (12-09)
    */
   premiumHarvestPct: number;
-  /** 활력이 낮아(물 부족·곁순·고온·저온) 열매가 작아져 줄어든 수확 % (무게 기준) */
+  /** 활력이 낮아(물 부족·곁순·저온) 열매가 작아져 줄어든 수확 % (무게 기준). 12-23부터 고온은 heatSizeLossPct로 따로 */
   sizeLossPct: number;
+  /** 열매가 크는 동안 더워(하루 평균 25℃↑, 온도 몫) 열매가 작아져 줄어든 수확 % (무게 기준, 12-23) */
+  heatSizeLossPct: number;
   /** 상품 비율 % = 상품 ÷ 팔 수 있는 열매 */
   premiumPct: number;
   /** 포기당 예상 수확량(kg), 열매 크기에 활력 반영. potentialKg처럼 게임 안 값이라 화면에 보여 주지 않음 (점검 스크립트용) */

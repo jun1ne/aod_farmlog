@@ -642,8 +642,9 @@ export function growthResult(growth: GrowthState): GrowthResult {
   let grams = 0;
   /** 상품으로 거둔 무게(g) */
   let premiumGrams = 0;
-  /** 팔 수 있는 열매가 모두 활력 100 크기였다면의 무게(g) — 활력 부족으로 작아진 양 계산용 */
-  let fullSizeGrams = 0;
+  /** 더위(온도 몫)로 작아진 무게(g), 활력(활력 몫)으로 작아진 무게(g) — 12-23 원인을 나눠 보여 주려고 */
+  let heatSmallGrams = 0;
+  let vitalitySmallGrams = 0;
 
   for (const t of growth.trusses) {
     lostBy.heat += t.heatLoss * F;
@@ -659,11 +660,15 @@ export function growthResult(growth: GrowthState): GrowthResult {
     lostBy.crack += set * t.cracked;
     marketable += good;
     const premiumShare = 1 - Math.min(r.maxLowLightPremiumLoss, t.lowLightDays * r.lowLightPremiumLossPerDay);
-    const fruitG = r.fruitWeightG * fruitHeatShare(t) * (r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100);
+    const heatShare = fruitHeatShare(t);
+    const vitalityShare = r.minFruitWeightRatio + ((1 - r.minFruitWeightRatio) * t.vitalityAtHarvest) / 100;
+    const fruitG = r.fruitWeightG * heatShare * vitalityShare;
     premium += good * premiumShare;
     grams += good * fruitG;
     premiumGrams += good * premiumShare * fruitG;
-    fullSizeGrams += good * r.fruitWeightG;
+    // 작아진 양 = 200g × (1 − 온도 몫 × 활력 몫) = 더위 몫 200g × (1 − 온도 몫) + 활력 몫 200g × 온도 몫 × (1 − 활력 몫)
+    heatSmallGrams += good * r.fruitWeightG * (1 - heatShare);
+    vitalitySmallGrams += good * r.fruitWeightG * heatShare * (1 - vitalityShare);
   }
 
   // 마지막 화방까지 못 피었으면(작기 상한) 피지 못한 화방도 못 거둔 열매로 셈
@@ -683,7 +688,8 @@ export function growthResult(growth: GrowthState): GrowthResult {
     premiumFruits: round1(premium),
     harvestPct: Math.round((grams / potentialGrams) * 100),
     premiumHarvestPct: Math.round((premiumGrams / potentialGrams) * 1000) / 10,
-    sizeLossPct: Math.round(((fullSizeGrams - grams) / potentialGrams) * 1000) / 10,
+    sizeLossPct: Math.round((vitalitySmallGrams / potentialGrams) * 1000) / 10,
+    heatSizeLossPct: Math.round((heatSmallGrams / potentialGrams) * 1000) / 10,
     premiumPct: marketable ? Math.round((premium / marketable) * 100) : 0,
     yieldKg: Math.round(grams / 100) / 10,
     lostBy: {

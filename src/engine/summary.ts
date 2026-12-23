@@ -78,7 +78,20 @@ export function summarize(state: GameState): GameSummary {
     }
   }
 
-  // 활력이 낮아 열매가 작아진 만큼 (물 부족으로 시듦, 곁순 방치, 고온·저온). 처음 마른 주 또는 활력이 가장 낮았던 주에 표시
+  // 더위로 열매가 작아진 만큼 (12-23: 열매 크기의 온도 몫, 그 화방에만). 낮 고온 시간이 가장 길었던 주에 표시
+  const hotSmall = round(outcome.growth.heatSizeLossPct);
+  if (hotSmall >= 1) {
+    const hottest = state.log.reduce((a, b) => (b.growth.hotHours > a.growth.hotHours ? b : a), state.log[0]);
+    losses.push({
+      week: hottest?.week ?? 1,
+      kind: 'heat',
+      title: '더위로 열매가 작아짐',
+      detail: '열매가 크는 동안 하루 평균 온도가 25°C를 넘으면 호흡으로 쓰는 양이 늘어 열매가 덜 커요(33°C면 절반). 환기·차광으로 한낮 온도를 낮춰요.',
+      lossPct: hotSmall,
+    });
+  }
+
+  // 활력이 낮아 열매가 작아진 만큼 (물 부족으로 시듦, 곁순 방치, 저온). 처음 마른 주 또는 활력이 가장 낮았던 주에 표시
   const small = round(outcome.growth.sizeLossPct);
   if (small >= 1) {
     const dryWeek = state.log.find((l) => l.growth.dryDays > 0);
@@ -89,7 +102,7 @@ export function summarize(state: GameState): GameSummary {
       title: dryWeek ? '물 부족으로 열매가 작아짐' : '활력이 떨어져 열매가 작아짐',
       detail: dryWeek
         ? '흙이 마른 날이 이어져 포기가 시들고 활력이 떨어져, 열매가 덜 컸어요. 물 주기는 매주 챙겨야 해요.'
-        : '곁순을 오래 두거나 덥고 추운 날이 이어져 활력이 떨어져, 열매가 덜 컸어요.',
+        : '곁순을 오래 두거나 추운 날이 이어져 활력이 떨어져, 열매가 덜 컸어요.',
       lossPct: small,
     });
   }
