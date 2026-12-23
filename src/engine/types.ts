@@ -254,6 +254,8 @@ export type GrowthState = {
   water: number;
   /** 곁순을 마지막으로 딴 뒤 지난 주 수 */
   suckerWeeks: number;
+  /** 최근 날들의 하루 광량 합(mol/㎡) — 흐린 날 판정 기준 (12-23, 예전 저장본엔 없음) */
+  lightHistory?: number[];
 };
 
 /** 한 주 동안 생육에 일어난 일 (원인 분석·조언·화면 표시에 사용) */

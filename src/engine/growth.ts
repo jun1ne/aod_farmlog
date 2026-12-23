@@ -60,11 +60,16 @@ export const trussCountOf = (calendar: CropCalendar) => calendar.trussCount ?? T
  * 근거: 농촌진흥청 스마트팜 현장 농가 데이터(완숙토마토 2022~2023) 출하 기록 ÷ (식부면적 × 재식밀도) ÷ 생육 조사 마지막 화방 번호.
  * 출하 20줄↑·4개월↑, 밀도 5~12주/평, 평당 150kg↓, 화방 20개↑(조사가 끝까지 된 작기)인 15작기의 중간값 0.268
  * (25~75% 0.166~0.37, 평당 출하 중간 62kg). 대표 농가: 사천 2023 31번 0.34, 김제 2023 18번 0.378.
- * 수확률 100% = 이 중간 농가 수준으로 봄(실제 농가 손실이 이미 들어 있어 보수적). 병해충 로직을 고친 뒤
- * "실제 농부 수준 관리의 게임 수확률"로 나눠 피해 없을 때 값으로 바꿀 예정. 분석: scripts/validate/kg-per-truss-check.py
- * (fruitsPerTruss × fruitWeightG = 0.95kg은 게임 설정값이라 kg 계산에 쓰지 않음)
+ * 분석: scripts/validate/kg-per-truss-check.py (fruitsPerTruss × fruitWeightG는 게임 설정값이라 kg 계산에 쓰지 않음)
  */
-export const FARM_KG_PER_TRUSS = 0.268;
+export const FARM_KG_PER_TRUSS_MEASURED = 0.268;
+/**
+ * 실제 농부처럼 관리했을 때 게임 최종 수확률 (12-23) — 기본 설정 + 병해충이 발생하면 묻는 대로 방제, 5개 작기(광주 2·사천·김제·철원)
+ * 연동 판의 평균 78%(70·82·83·80·77). 농가 출하(0.268kg)엔 실제 손실이 이미 들어 있으므로 이 값으로 나눠 "피해 없을 때" 기준을 만듦 (D)
+ */
+export const FARMER_PLAY_HARVEST = 0.78;
+/** 수확률 100%(피해 없음)일 때 포기당 화방 하나 수량 kg = 0.268 ÷ 0.78 ≈ 0.344. 농부처럼 관리하면 수확률 ≈ 78% → 실제 중간 농가 수량 */
+export const FARM_KG_PER_TRUSS = FARM_KG_PER_TRUSS_MEASURED / FARMER_PLAY_HARVEST;
 
 /**
  * 하루 화방 출현 속도 (화방/일) = 0.1105 + 0.0067 × (일평균 기온 − 20). 20°C 초과는 20°C로 계산
@@ -113,8 +118,11 @@ export const GROWTH_RULES = {
   dayStartHour: DAY_START_HOUR,
   dayEndHour: NIGHT_START_HOUR,
 
-  /** 피해가 없을 때 화방 하나에 맺히는 열매 수 (팜로그 기본값) */
-  fruitsPerTruss: 5,
+  /**
+   * 피해가 없을 때 화방 하나에 남기는 열매 수. 12-23 5 → 4: 농진청 현장 농가 데이터에서 농가가 화방당 3~4개로 솎음(heat-set-check.py 기록, A).
+   * 수확률은 무게 비율이라 결과엔 닿지 않고, 화면의 열매 개수·"잃은 열매 n개"에만 쓰임
+   */
+  fruitsPerTruss: 4,
   /** 피해가 없을 때 착과율 */
   baseSetRate: 0.95,
   /** 착과율 최저값 (아무리 나빠도 이만큼은 맺힘) */
@@ -188,6 +196,16 @@ export const GROWTH_RULES = {
    * 그래서 이 온실에서도 유난히 어두운 날만 잡도록 정한 게임 설정값
    */
   lowLightDli: 1,
+  /**
+   * 12-23: 빛 부족한 날 = 병해충 "흐린 날"과 같은 정의 — 그날 광량 합이 최근 28일(7일 이상 쌓인 뒤) 상위 10% 날의 절반 미만.
+   * 농가 데이터(바깥 일사 × 피복 투과 0.7)의 하루 광량 월 중앙값이 10~43mol이라 고정 기준 1mol은 거의 안 걸렸고,
+   * 토마토 최소 광량의 국내 기준은 못 찾음 → 그 온실·그 계절에서 유난히 어두운 날로 (흐린 날 정의: pest.ts, 농사로 역병 자료, D)
+   * lowLightDli는 광량 기록이 7일 안 쌓였을 때만 씀
+   */
+  lowLightRefDays: 28,
+  lowLightRefMinDays: 7,
+  lowLightRefQuantile: 0.9,
+  lowLightRatio: 0.5,
   /** 빛 부족한 날 하루마다 줄어드는 상품 비율 */
   lowLightPremiumLossPerDay: 0.01,
   maxLowLightPremiumLoss: 0.5,
@@ -392,6 +410,8 @@ type DayCounts = {
   /** 하루 온도차(낮 최고 − 밤 최저), 값이 없으면 0 */
   swing: number;
   lowLight: boolean;
+  /** 그날 광량 합(mol/㎡), 기록이 없으면 null */
+  lightMol?: number | null;
 };
 
 /** 하루(48칸)의 판정 시간 세기 */
@@ -434,6 +454,7 @@ function countDay(
     }
   }
   c.lowLight = lightSeen && lightMol < r.lowLightDli;
+  c.lightMol = lightSeen ? lightMol : null;
   if (dayMax > -Infinity && nightMin < Infinity) c.swing = dayMax - nightMin;
   if (tempN > 0) c.mean = tempSum / tempN;
   return c;
@@ -458,6 +479,7 @@ export function growWeek(
   const trusses = growth.trusses.map((t) => ({ ...t }));
   let vitality = growth.vitality;
   const startVitality = vitality;
+  let lightHistory = growth.lightHistory ?? [];
 
   // 내 선택을 더한 환경 (실측 + 카드 효과)
   const env = adjustEnvironment(weekData, cards, choice);
@@ -481,6 +503,15 @@ export function growWeek(
     if (from >= temps.length) break;
     const day = dayBase + d;
     const c = countDay(temps.slice(from, to), env.humidity.slice(from, to), env.light.slice(from, to));
+    // 흐린 날: 최근 광량 기록이 쌓였으면 상대 기준으로 (12-23)
+    if (c.lightMol != null) {
+      if (lightHistory.length >= r.lowLightRefMinDays) {
+        const sorted = [...lightHistory].sort((a, b) => a - b);
+        const ref = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * r.lowLightRefQuantile))];
+        c.lowLight = c.lightMol < ref * r.lowLightRatio;
+      }
+      lightHistory = [...lightHistory, c.lightMol].slice(-r.lowLightRefDays);
+    }
 
     // 수분: 하루마다 마름 (더운 날 더 빨리)
     water = clamp(water - r.dailyDry - c.hot * r.dryPerHotHour, 0, 100);
@@ -562,7 +593,7 @@ export function growWeek(
 
   const round1 = (v: number) => Math.round(v * 10) / 10;
   return {
-    growth: { ...growth, trusses, vitality, water, suckerWeeks },
+    growth: { ...growth, trusses, vitality, water, suckerWeeks, lightHistory },
     report: {
       week: weekData.week,
       stage: growthStageOfWeek(growth.calendar, weekData.week),
